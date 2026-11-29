@@ -1394,9 +1394,9 @@
       "additionalProperties": false,
       "properties": {
         "configuration_mode": {
-          "description": "ARM configurationMode: express (Express), infra_only (InfraOnly) or keep_storage (KeepStorage). Unset: express (the default of Microsoft's template), or infra_only when scenario.storage_architecture is san.",
+          "description": "ARM configurationMode: express (Express: the deployment creates the infrastructure volume and one workload volume per machine), infra_only (InfraOnly: the deployment creates only the infrastructure volume; no workload volumes) or keep_storage (KeepStorage: keep the existing data drives). Unset: infra_only, so the cluster deployment creates no user storage; the workload volumes come from storage.volumes after the deployment (phase 06, task 05). Owner default since 2026-11-28; Microsoft's template default is Express, set express to get it.",
           "type": "string",
-          "default": "express",
+          "default": "infra_only",
           "enum": [
             "express",
             "infra_only",

@@ -477,7 +477,7 @@ function New-AzlArmParameterSet {
     $witnessType = [string](& $g 'cluster.witness.type' '')
     if ($witnessType -eq 'file_share') { throw 'A file share witness is for disconnected operations; Microsoft''s quickstart templates take a cloud witness or none.' }
     $modeMap = @{ express = 'Express'; infra_only = 'InfraOnly'; keep_storage = 'KeepStorage' }
-    $configurationMode = $modeMap[[string](& $g 'storage.configuration_mode' $(if ($storage -eq 'san') { 'infra_only' } else { 'express' }))]
+    $configurationMode = $modeMap[[string](& $g 'storage.configuration_mode' 'infra_only')]
     $switchless = ([string](& $g 'scenario.storage_connectivity' 'switched')) -eq 'switchless'
     $networkingType = if ($nodes.Count -eq 1) { 'singleServerDeployment' } elseif ($switchless) { 'switchlessMultiServerDeployment' } else { 'switchedMultiServerDeployment' }
 

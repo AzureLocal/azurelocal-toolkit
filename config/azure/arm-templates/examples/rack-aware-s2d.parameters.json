@@ -97,7 +97,7 @@
       "value": true
     },
     "configurationMode": {
-      "value": "Express"
+      "value": "InfraOnly"
     },
     "subnetMask": {
       "value": "255.255.255.0"

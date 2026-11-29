@@ -550,7 +550,7 @@ Storage of the instance: the deployment's storage mode, the volumes, and the SAN
 | Path | What it is | Type | Required: full / ztp | Default | Example | Where to get the value | Read by |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `storage` | Storage of the instance: the deployment's storage mode, the volumes, and the SAN of a disaggregated or hybrid deployment (the san block applies only... | object | when scenario.storage_architecture is san or hybrid / no |  |  |  | OS configuration, ARM deployment, Trailwright |
-| `storage.configuration_mode` | ARM configurationMode: express (Express), infra_only (InfraOnly) or keep_storage (KeepStorage). | one of `express`, `infra_only`, `keep_storage` | no / no | `express` | `express` | Your storage design. | ARM deployment, Trailwright |
+| `storage.configuration_mode` | ARM configurationMode: express (Express: the deployment creates the infrastructure volume and one workload volume per machine), infra_only (InfraOnly... | one of `express`, `infra_only`, `keep_storage` | no / no | `infra_only` | `express` | Your storage design. | ARM deployment, Trailwright |
 | `storage.pool` | The Storage Spaces Direct pool of the instance. (since 5.6.9) | object | no / no |  |  | Your storage design. | ARM deployment, Trailwright |
 | `storage.pool.name` | Name of the storage pool the volumes are created in. | string | no / no |  |  | Your storage design. | ARM deployment, Trailwright |
 | `storage.pool.thin_provisioning_alert_threshold_percent` | Share of the pool, in percent, at which Azure Local raises the thin provisioning alert (Set-StoragePool -ThinProvisioningAlertThresholds). | integer | no / no |  |  | Your storage design. | ARM deployment, Trailwright |

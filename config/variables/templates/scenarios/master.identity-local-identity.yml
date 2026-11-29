@@ -1081,9 +1081,9 @@ identity:
 
 # Storage of the instance: the deployment's storage mode, the volumes, and the SAN of a disaggregated or hybrid deployment (the san block app...
 storage:
-  # ARM configurationMode: express (Express), infra_only (InfraOnly) or keep_storage (KeepStorage).
-  # one of: express | infra_only | keep_storage; default: "express"; used by: deployment, trailwright
-  configuration_mode: "express"
+  # ARM configurationMode: express (Express: the deployment creates the infrastructure volume and one workload volume per machine), infra_only...
+  # one of: express | infra_only | keep_storage; default: "infra_only"; used by: deployment, trailwright
+  configuration_mode: "infra_only"
   # (since 5.6.9) The Storage Spaces Direct pool of the instance.
   # used by: deployment
   pool:
