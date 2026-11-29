@@ -271,15 +271,19 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.78"
+  version: "5.0.79"
   schema_version: "5.0.0"
   infrastructure_schema_version: "5.6.38"
-  last_updated: "2026-11-25"
+  last_updated: "2026-11-28"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-11-28"
+      version: "5.0.79"
+      change: "storage.configuration_mode defaults to infra_only (was express): with the key unset the cluster deployment creates only the infrastructure volume and no user (workload) volumes, for every storage architecture; workload volumes are created after the deployment from storage.volumes (phase 06, task 05). New-AzlArmParameterSet falls back to infra_only. No infrastructure key is added or removed, so infrastructure schema stays 5.6.38; only the default changes."
+      reason: "Owner directive 2026-11-28: the default must not create user storage during the cluster deployment (a deployment with the Express default created workload volumes)."
     - date: "2026-11-25"
       version: "5.0.78"
       change: "The registry follows azurelocal-loadtools cd10268 (the VMFleet 2.1 one-shot node tasks and the infrastructure.yml route; no infrastructure key is added or removed, so infrastructure schema stays 5.6.38). tools.loadtools: the variables.yml key vmfleet_version is registered; the group of the solution JSON keys tools/vmfleet/config/vmfleet.json (vmfleet_vm_count to diskspd_version, 15 keys) is removed because no script reads them any more (the scripts read the variables.yml names vm_count_per_node, vm_memory_gb, vm_vcpu_count, base_vhd_path and vmfleet_version through Get-VMFleetConfigValue); the script parameters that the VMFleet scripts gained are registered: Invoke-VMFleetPipeline.ps1 (FleetConnectCredential, VMCount, BaseVHDPath, VMFleetVersion), Prepare-VMFleetBaseImage.ps1 (SubscriptionId, ResourceGroup, Location with source_key azure.subscription_id, azure.resource_group and azure.location; CustomLocationId, StoragePathId, Sku), Collect-VMFleetResults.ps1 (TimeoutMinutes), Deploy-VMFleet.ps1 (RunId, FleetConnectCredential, WaitMinutes, TimeoutMinutes), Install-VMFleet.ps1 (RunId, KeepBlockCache, NoTools, TimeoutMinutes), Invoke-Day2Smoke.ps1 (FleetConnectCredential, VMCount, BaseVHDPath, VMFleetVersion, SkipCleanup, SkipInstall, SkipDeploy), Remove-VMFleet.ps1 (RunId, RemoveCollectData with the alias RemoveVHDs, TimeoutMinutes; RemoveVHDs is no longer a parameter name), Start-VMFleetTest.ps1 (RunId, CooldownSeconds, NoWait, GraceMinutes) and Stop-VMFleetTest.ps1 (RunId, TimeoutMinutes). The read_at line numbers of those scripts and the stale defaults and descriptions are corrected (ReportFormats default HTML, ImageName vmfleet-base-ws2025, ConfigPath has no default, the profile keys under profile.parameters are read by Start-VMFleetTest.ps1, the data disk parameters are not applied). All of these are settings private to the tool (a test setting of its own variables.yml or a parameter of its scripts), so they stay under tools.loadtools like the other tools private settings and are not keys of infrastructure.yml; the three that repeat an infrastructure fact carry source_key."
@@ -16809,11 +16813,11 @@ storage:
   properties:
     configuration_mode:
       type: string
-      description: "ARM configurationMode: express (Express), infra_only (InfraOnly) or keep_storage (KeepStorage). Unset: express (the default of Microsoft's template), or infra_only when scenario.storage_architecture is san."
+      description: "ARM configurationMode: express (Express: the deployment creates the infrastructure volume and one workload volume per machine), infra_only (InfraOnly: the deployment creates only the infrastructure volume; no workload volumes) or keep_storage (KeepStorage: keep the existing data drives). Unset: infra_only, so the cluster deployment creates no user storage; the workload volumes come from storage.volumes after the deployment (phase 06, task 05). Owner default since 2026-11-28; Microsoft's template default is Express, set express to get it."
       required: false
       enum: ["express", "infra_only", "keep_storage"]
-      default: "express"
-      example: "express"
+      default: "infra_only"
+      example: "infra_only"
       used_by: [deployment, trailwright]
     pool:
       description: "Schema 5.6.9. The Storage Spaces Direct pool of the instance. Read by New-StorageVolume.ps1 (phase 06, task 05)."

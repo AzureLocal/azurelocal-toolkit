@@ -241,7 +241,7 @@ Describe 'An empty fallback means the key has no default' {
 
 Describe 'The fallbacks that are expressions are named here, with the reason' {
     It 'every expression fallback is one of the three known (found: <Key>)' -ForEach @($expressionCase) {
-        $Key | Should -BeIn 'storage.configuration_mode', 'azure.custom_location', 'networking.intents[].overrides.adapter.jumbo_packet'
+        $Key | Should -BeIn 'azure.custom_location', 'networking.intents[].overrides.adapter.jumbo_packet'
     }
     It 'networking.intents[].overrides.adapter.jumbo_packet: the fallback depends on the traffic of the intent (9014 with storage, 1514 without), so the key has no default' {
         (Get-RegistryDefault 'networking.intents[].overrides.adapter.jumbo_packet').Has | Should -BeFalse
@@ -249,13 +249,6 @@ Describe 'The fallbacks that are expressions are named here, with the reason' {
             foreach ($t in @(@('storage'), @('management', 'compute'))) { (ConvertTo-AzlArmIntent -Intent ([ordered]@{ name = 'x'; traffic = $t; adapters = @('A') }) -Resolve { param($a) $a }).adapterPropertyOverrides.jumboPacket }
         }
         $both | Should -Be @('9014', '1514')
-    }
-    It 'storage.configuration_mode: the Storage Spaces Direct value is the registry default and the SAN value is one of its allowed values' -ForEach $configurationModeCase {
-        # $(if ($storage -eq 'san') { 'infra_only' } else { 'express' }): the quoted words are 'san', the SAN value, the Storage Spaces Direct value
-        $words = @([regex]::Matches($Value, "'([a-z_]+)'") | ForEach-Object { $_.Groups[1].Value })
-        $words[0] | Should -Be 'san'
-        $words[1] | Should -BeIn @($script:RegistryByPath['storage.configuration_mode'].Enum -split '\|')
-        $words[2] | Should -Be ([string]$script:RegistryByPath['storage.configuration_mode'].Default)
     }
     It 'azure.custom_location: the fallback is built from the cluster name, so the key has no default' {
         (Get-RegistryDefault 'azure.custom_location').Has | Should -BeFalse
@@ -275,7 +268,8 @@ Describe 'A file without the optional keys gives the registry defaults' {
         }
         It 'configurationMode is the registry default of storage.configuration_mode and the storage is switched' {
             $mode = [string](Get-RegistryDefault 'storage.configuration_mode').Value
-            $script:S2d.configurationMode | Should -Be ($mode.Substring(0, 1).ToUpperInvariant() + $mode.Substring(1))
+            $mode | Should -Be 'infra_only' -Because 'the owner default creates no user storage during the deployment'
+            $script:S2d.configurationMode | Should -Be (@{ express = 'Express'; infra_only = 'InfraOnly'; keep_storage = 'KeepStorage' }[$mode])
             $script:S2d.storageConnectivitySwitchless | Should -Be ((Get-RegistryDefault 'scenario.storage_connectivity').Value -eq 'switchless')
         }
     }
