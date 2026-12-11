@@ -32,9 +32,10 @@ BeforeAll {
         $copy
     }
     function New-InfraFile {
-        param([switch]$NoCluster, [switch]$NoTenant, [string]$Subscription = '11111111-1111-1111-1111-111111111111')
+        param([switch]$NoCluster, [switch]$NoTenant, [string]$Subscription = '11111111-1111-1111-1111-111111111111', [System.Collections.IDictionary]$Automation)
         $az = [ordered]@{ subscription_id = $Subscription }
         if (-not $NoTenant) { $az.tenant_id = '22222222-2222-2222-2222-222222222222' }
+        if ($Automation) { $az.automation_identity = $Automation }
         $doc = [ordered]@{ azure = $az }
         if (-not $NoCluster) { $doc.cluster = [ordered]@{ name = 'iic-azl-01' } }
         $file = Join-Path $TestDrive "infra-$([guid]::NewGuid().ToString('N').Substring(0, 6)).yml"
@@ -46,7 +47,7 @@ BeforeAll {
 
 Describe 'Connect-AzureSession.ps1 and Connect-AzureCliSession.ps1' {
     BeforeAll {
-        function Connect-AzAccount { param($TenantId, $SubscriptionId, $Scope, [switch]$UseDeviceAuthentication) $null }
+        function Connect-AzAccount { param($TenantId, $SubscriptionId, $Scope, [switch]$UseDeviceAuthentication, [switch]$Identity, $AccountId, [switch]$ServicePrincipal, $ApplicationId, $CertificateThumbprint, [pscredential]$Credential) $null }
         function Get-AzContext { [pscustomobject]@{ Account = [pscustomobject]@{ Id = 'a@improbability.cloud' }; Subscription = [pscustomobject]@{ Name = 's'; Id = '11111111-1111-1111-1111-111111111111' }; Tenant = [pscustomobject]@{ Id = '22222222-2222-2222-2222-222222222222' }; Environment = [pscustomobject]@{ Name = 'AzureCloud' } } }
         function az {
             $global:AzlHelperAzCalls += , ($args -join ' ')
@@ -72,6 +73,41 @@ Describe 'Connect-AzureSession.ps1 and Connect-AzureCliSession.ps1' {
         $null = & $copy -InfrastructureFile (New-InfraFile -NoTenant) 6>&1 2>&1
         $LASTEXITCODE | Should -Be 2
         $null = & $copy -InfrastructureFile (New-InfraFile -Subscription '00000000-0000-0000-0000-000000000000') 6>&1 2>&1
+        $LASTEXITCODE | Should -Be 2
+        Should -Invoke Connect-AzAccount -Times 0 -Exactly
+    }
+
+    It 'Connect-AzureSession.ps1 -AsAutomationIdentity signs in as the managed identity of the file, by its client ID' {
+        $copy = New-ScriptCopy $script:AzSession
+        $file = New-InfraFile -Automation ([ordered]@{ type = 'managed_identity'; name = 'id-iic-deploy-01'; client_id = '33333333-3333-3333-3333-333333333333' })
+        $null = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1
+        Should -Invoke Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $Identity -and $AccountId -eq '33333333-3333-3333-3333-333333333333' -and $TenantId -eq '22222222-2222-2222-2222-222222222222' -and -not $ServicePrincipal }
+    }
+
+    It 'Connect-AzureSession.ps1 -AsAutomationIdentity signs in as the service principal with its certificate first' {
+        $copy = New-ScriptCopy $script:AzSession
+        $file = New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333'; certificate_thumbprint = ('A' * 40); client_secret = 'env://AZL_TEST_SP_SECRET' })
+        $null = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1
+        Should -Invoke Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $ServicePrincipal -and $ApplicationId -eq '33333333-3333-3333-3333-333333333333' -and $CertificateThumbprint -eq ('A' * 40) -and -not $Credential }
+    }
+
+    It 'Connect-AzureSession.ps1 -AsAutomationIdentity signs in as the service principal with the secret its reference names' {
+        $copy = New-ScriptCopy $script:AzSession
+        $env:AZL_TEST_SP_SECRET = 'not-a-real-secret'
+        try {
+            $file = New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333'; client_secret = 'env://AZL_TEST_SP_SECRET' })
+            $out = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1 | Out-String
+            Should -Invoke Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $ServicePrincipal -and $Credential.UserName -eq '33333333-3333-3333-3333-333333333333' -and $Credential.GetNetworkCredential().Password -eq 'not-a-real-secret' }
+            $out | Should -Not -Match 'not-a-real-secret'
+        }
+        finally { Remove-Item Env:AZL_TEST_SP_SECRET -ErrorAction SilentlyContinue }
+    }
+
+    It 'Connect-AzureSession.ps1 -AsAutomationIdentity ends with exit code 2 and signs in to nothing when the service principal has no client ID or no credential' {
+        $copy = New-ScriptCopy $script:AzSession
+        $null = & $copy -InfrastructureFile (New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_secret = 'env://X' })) -AsAutomationIdentity 6>&1 2>&1
+        $LASTEXITCODE | Should -Be 2
+        $null = & $copy -InfrastructureFile (New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333' })) -AsAutomationIdentity 6>&1 2>&1
         $LASTEXITCODE | Should -Be 2
         Should -Invoke Connect-AzAccount -Times 0 -Exactly
     }
