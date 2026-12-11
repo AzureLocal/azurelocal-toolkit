@@ -1151,7 +1151,7 @@
               "additionalProperties": false,
               "properties": {
                 "name": {
-                  "description": "Name of the Azure Arc gateway resource (Azure public cloud only; not supported with simplified machine provisioning in the preview).",
+                  "description": "Name of the Azure Arc gateway resource (Azure public cloud only). Simplified machine provisioning takes it through the site's Arc gateway configuration.",
                   "type": "string"
                 },
                 "resource_group": {

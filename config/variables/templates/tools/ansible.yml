@@ -140,7 +140,7 @@ networking:
     # The Arc gateway resource, in the same subscription as the machines.
     # when scenario.outbound_path is arc_gateway or proxy_arc_gateway
     arc_gateway:
-      # Name of the Azure Arc gateway resource (Azure public cloud only; not supported with simplified machine provisioning in the preview).
+      # Name of the Azure Arc gateway resource (Azure public cloud only).
       # required; used by: os_configuration, trailwright, ansible
       name: ""
       # Resource group of the Azure Arc gateway resource.
