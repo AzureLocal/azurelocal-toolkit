@@ -292,7 +292,11 @@ try {
                     $path = $null
                     try { $path = Get-AzStackHCIVMStoragePath -Name $plan.StoragePath -ResourceGroupName $group -SubscriptionId $subscriptionId -ErrorAction Stop }
                     catch { if ($_.Exception.Message -notmatch $NotFound) { throw } }
-                    if (-not $path) { throw "The storage path '$($plan.StoragePath)' does not exist in '$group'. Run New-StoragePath.ps1 (task 05) first." }
+                    if (-not $path) {
+                        # A plan (-WhatIf) of the whole phase runs before task 05 has created the path: the path is in storage.paths[] (checked above), so it will exist.
+                        if ($WhatIfPreference) { Write-Line "[plan]    storage path '$($plan.StoragePath)' does not exist yet: it will be created by task 05 (New-StoragePath.ps1)" }
+                        else { throw "The storage path '$($plan.StoragePath)' does not exist in '$group'. Run New-StoragePath.ps1 (task 05) first." }
+                    }
                 }
 
                 $version = if ($plan.Version -eq 'latest') { Resolve-EdgeMarketplaceVersion $plan } else { $plan.Version }
