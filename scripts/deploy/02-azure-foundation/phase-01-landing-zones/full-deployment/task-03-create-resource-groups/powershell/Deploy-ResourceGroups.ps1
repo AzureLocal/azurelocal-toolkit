@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     Phase 01 (landing zones), Task 03 (resource groups). For each entry of landing_zone.resource_groups the script creates the resource group in
-    the subscription the entry names, in the entry's location (azure.location when the entry has none), with the file-level tags
-    (Microsoft Learn, Manage Azure resource groups by using Azure PowerShell: New-AzResourceGroup -Name -Location -Tag).
+    the subscription the entry names, in the entry's location (azure.location when the entry has none), with the file-level tags merged with the
+    tags of the entry (an entry tag wins over a file tag of the same name; Microsoft Learn, Manage Azure resource groups by using Azure PowerShell: New-AzResourceGroup -Name -Location -Tag).
 
     When the file has no landing_zone.resource_groups the script creates the one resource group of the instance, azure.resource_group, in
     azure.subscription_id (the simplified deployment has no landing zone). When neither is in the file there is nothing to do.
@@ -24,8 +24,8 @@
     Values come only from infrastructure.yml (read through Import-AzlInfrastructure):
         azure.tenant_id, azure.subscription_id, azure.resource_group, azure.location, tags
         landing_zone.subscriptions[].name, .id                     the subscription of each entry
-        landing_zone.resource_groups[].name, .subscription, .location, .purpose
-            (purpose is shown in the progress lines and in the result; it is not written to Azure)
+        landing_zone.resource_groups[].name, .subscription, .location, .purpose, .tags
+            (purpose is shown in the progress lines and in the result; it is not written to Azure. tags are written, merged over the file-level tags)
 
     Exit codes: 0 every resource group is in place (created now, already there, planned under -WhatIf) or the file lists none; 1 an Azure call
     failed or a precondition failed (not signed in, wrong tenant, Az module missing, a creation failed); 2 a value in the file is missing or
@@ -129,7 +129,12 @@ foreach ($entry in $wanted) {
     $key = "$($subscriptionId.ToLowerInvariant())/$($name.ToLowerInvariant())"
     if ($seen.ContainsKey($key)) { Exit-InputProblem "$at name '$name' is listed twice for the subscription '$subscriptionName'." }
     $seen[$key] = $true
-    $plan.Add([pscustomobject]@{ Name = $name; Subscription = $subscriptionName; SubscriptionId = $subscriptionId; Location = $location; Purpose = (Get-Entry $entry 'purpose') })
+    # The tags of this group: the file-level tags, with the tags of the entry over them.
+    $groupTags = @{} + $tags
+    $entryTags = if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('tags')) { $entry['tags'] } else { $null }
+    if ($null -ne $entryTags -and $entryTags -isnot [System.Collections.IDictionary]) { Exit-InputProblem "$at.tags must be a map of tag names to values." }
+    if ($entryTags) { foreach ($k in $entryTags.Keys) { if ($null -ne $entryTags[$k]) { $groupTags[[string]$k] = [string]$entryTags[$k] } } }
+    $plan.Add([pscustomobject]@{ Name = $name; Subscription = $subscriptionName; SubscriptionId = $subscriptionId; Location = $location; Purpose = (Get-Entry $entry 'purpose'); Tags = $groupTags })
 }
 
 # ---- preconditions (read only)
@@ -141,6 +146,7 @@ if (-not $context) { Exit-Failed 'Not signed in to Azure. Run Connect-AzAccount 
 if ([string]$context.Tenant.Id -ne $tenantId) { Exit-Failed "Signed in to tenant $($context.Tenant.Id), but azure.tenant_id is $tenantId. Sign in to the right tenant." }
 $originalContext = $context
 $currentSubscription = ''
+$currentSubscriptionName = ''
 
 Write-Line "Resource groups: $($plan.Count) in the file"
 $rows = [System.Collections.Generic.List[object]]::new()
@@ -150,9 +156,13 @@ try {
         $what = if ($item.Purpose) { "'$($item.Name)' ($($item.Purpose))" } else { "'$($item.Name)'" }
         try {
             if ($currentSubscription -ne $item.SubscriptionId) {
-                $null = Set-AzContext -SubscriptionId $item.SubscriptionId -Tenant $tenantId -ErrorAction Stop
+                $switched = Set-AzContext -SubscriptionId $item.SubscriptionId -Tenant $tenantId -ErrorAction Stop
                 $currentSubscription = $item.SubscriptionId
+                # An entry that names no subscription is labelled with the name Azure reports for azure.subscription_id, not with the key.
+                $azureName = if ($switched -and $switched.PSObject.Properties['Subscription'] -and $switched.Subscription -and $switched.Subscription.PSObject.Properties['Name']) { [string]$switched.Subscription.Name } else { '' }
+                if ($azureName -and $item.Subscription -eq 'azure.subscription_id') { $currentSubscriptionName = $azureName } else { $currentSubscriptionName = $item.Subscription }
             }
+            $row.Subscription = $currentSubscriptionName
             $existing = $null
             try { $existing = Get-AzResourceGroup -Name $item.Name -ErrorAction Stop }
             catch { if ($_.Exception.Message -notmatch $NotFound) { throw } }
@@ -166,9 +176,9 @@ try {
                     Write-Warning "$($item.Name): $($row.Detail)"
                 }
             }
-            elseif ($PSCmdlet.ShouldProcess("resource group '$($item.Name)' in subscription '$($item.Subscription)'", "Create ($($item.Location))")) {
+            elseif ($PSCmdlet.ShouldProcess("resource group '$($item.Name)' in subscription '$currentSubscriptionName'", "Create ($($item.Location))")) {
                 $arguments = @{ Name = $item.Name; Location = $item.Location; Force = $true; ErrorAction = 'Stop' }
-                if ($tags.Count) { $arguments.Tag = $tags }
+                if ($item.Tags.Count) { $arguments.Tag = $item.Tags }
                 $null = New-AzResourceGroup @arguments
                 $row.Action = 'Created'
                 Write-Line "[created] $what in $($item.Location)."

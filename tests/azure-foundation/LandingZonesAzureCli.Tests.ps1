@@ -421,6 +421,13 @@ Describe 'Deploy-ResourceGroups.azcli.ps1' {
         $r.Rows[1].Detail | Should -Match 'cannot change location'
     }
 
+    It 'merges the tags of an entry over the file tags' {
+        $lz = @{ resource_groups = @([ordered]@{ name = 'rg-iic-home'; location = 'westus3'; tags = [ordered]@{ Workload = 'hub'; Project = 'other' } }) }
+        $r = Invoke-Tool $script:RgCreate (New-InfraFile -Azure @{ subscription_id = $global:AzlK6Home } -Tags ([ordered]@{ Project = 'azl'; Owner = 'ops' }) -LandingZone $lz)
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        @(Get-Call '^group create') | Should -Be @("group create --name rg-iic-home --location westus3 --subscription $($global:AzlK6Home) --tags Project=other Owner=ops Workload=hub --output none")
+    }
+
     It 'creates nothing under -WhatIf' {
         $r = Invoke-Tool $script:RgCreate (New-InfraFile -Azure @{ subscription_id = $global:AzlK6Home } -LandingZone $script:Lz) -DryRun
         $r.ExitCode | Should -Be 0 -Because $r.Text

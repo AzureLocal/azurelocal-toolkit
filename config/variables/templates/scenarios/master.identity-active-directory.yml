@@ -1992,6 +1992,10 @@ landing_zone:
       # What the resource group is for, in words.
       # used by: cicd_infra, trailwright
       purpose: "hub network"
+      # Tags of this resource group only, merged over the file-level tags (a key here wins).
+      # used by: cicd_infra
+      tags:
+        example_name: "value"
   # Cost Management budgets of the landing zone (schema 5.6.30; Microsoft Learn: Tutorial: Create and manage budgets).
   # used by: cicd_infra
   budgets:
