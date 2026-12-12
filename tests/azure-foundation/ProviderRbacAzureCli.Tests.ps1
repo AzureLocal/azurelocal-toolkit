@@ -331,7 +331,9 @@ Describe 'New-EntraSecurityGroups.azcli.ps1' {
         (Invoke-Tool $script:Groups (New-InfraFile -EntraGroups $script:GroupsInFile)).ExitCode | Should -Be 1
         (Get-Call 'ad group').Count | Should -Be 0
         (Invoke-Tool $script:Groups (New-InfraFile -Tenant $null -EntraGroups $script:GroupsInFile)).ExitCode | Should -Be 2
-        (Invoke-Tool $script:Groups (New-InfraFile)).ExitCode | Should -Be 2
+        $none = Invoke-Tool $script:Groups (New-InfraFile)
+        $none.ExitCode | Should -Be 0 -Because $none.Text   # no group in the file: nothing to do
+        $none.Text | Should -Match 'nothing to do'
         (Invoke-Tool $script:Groups (New-InfraFile -EntraGroups @([ordered]@{ purpose = 'no name' }))).ExitCode | Should -Be 2
         (Invoke-Tool $script:Groups (New-InfraFile -EntraGroups @($script:GroupsInFile[0], $script:GroupsInFile[0]))).ExitCode | Should -Be 2
     }
@@ -406,7 +408,7 @@ Describe 'Set-EntraGroupRoleAssignments.azcli.ps1' {
         (Invoke-Tool $script:Roles (New-InfraFile -Azure $script:Azure -EntraGroups $script:GroupsInFile)).ExitCode | Should -Be 1
         (Get-Call 'role|ad group').Count | Should -Be 0
         (Invoke-Tool $script:Roles (New-InfraFile -Tenant $null -Azure $script:Azure -EntraGroups $script:GroupsInFile)).ExitCode | Should -Be 2
-        (Invoke-Tool $script:Roles (New-InfraFile -Azure $script:Azure)).ExitCode | Should -Be 2
+        (Invoke-Tool $script:Roles (New-InfraFile -Azure $script:Azure)).ExitCode | Should -Be 0   # no group in the file: nothing to do
         (Invoke-Tool $script:Roles (New-InfraFile -Azure $script:Azure -EntraGroups @($script:GroupsInFile[2]))).ExitCode | Should -Be 2
         (Invoke-Tool $script:Roles (New-InfraFile -EntraGroups @($script:GroupsInFile[0]))).ExitCode | Should -Be 2
         (Invoke-Tool $script:Roles (New-InfraFile -Azure $script:Azure -EntraGroups @([ordered]@{ name = 'g'; roles = @('Reader'); scope = 'not/a/scope' }))).ExitCode | Should -Be 2
