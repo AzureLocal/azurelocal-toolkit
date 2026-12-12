@@ -461,7 +461,14 @@ function Invoke-AzlVerReadinessDefault {
                 }
                 else {
                     $where = $first.Name
-                    $raw = & $remote $first.Name $wrapper @($Validator, $param, $targets, $cred, $script:ValidatorScript.ToString())
+                    try { $raw = & $remote $first.Name $wrapper @($Validator, $param, $targets, $cred, $script:ValidatorScript.ToString()) }
+                    catch {
+                        # Credential Guard (on by default on Azure Local) refuses the second hop from a node to the other nodes: 0x8009030e. Say what to do, not only the error.
+                        if ($_.Exception.Message -match '0x8009030e|logon session does not exist') {
+                            return @{ Available = $false; Reason = "the module AzStackHci.EnvironmentChecker is not installed on the host that runs the gate, so the $Validator validator was run from $where, and a node cannot open the sessions to the other nodes (Credential Guard refuses the second hop, 0x8009030e). Install the module on this host (Learn, Install Environment Checker: Install-Module -Name AzStackHci.EnvironmentChecker, Windows PowerShell 5.1 or PowerShell 7) and run the gate again; the validator then runs from this host with sessions to all the nodes"; Remedy = 'Install-Module -Name AzStackHci.EnvironmentChecker -Scope CurrentUser' }
+                        }
+                        throw
+                    }
                 }
                 $r = & $convert '*' $raw
                 if (-not $r.Available) { return @{ Available = $false; Reason = "${where}: $($r.Reason)" } }

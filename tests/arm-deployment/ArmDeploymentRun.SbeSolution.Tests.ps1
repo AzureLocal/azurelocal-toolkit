@@ -91,11 +91,20 @@ Describe 'Test-AzlArmSolutionVersionMatch (wildcards)' {
 }
 
 Describe 'ConvertFrom-AzlArmOsBuild (solution version from the OS build)' {
-    It 'maps the build the lab runs (10.0.26100.33650) to the 12.2610.1004 line, and says it is derived' {
-        $s = ConvertFrom-AzlArmOsBuild -OsBuild '10.0.26100.33650'
-        $s.Version | Should -Be '12.2610.1004'
-        $s.Derived | Should -BeTrue
-        $s.Note | Should -Match 'derived'
+    It 'does not derive a line from 10.0.26100.33650 (the lab saw it with 12.2610.1004.50 and with 12.2701.1004.24), and the table lists both' {
+        ConvertFrom-AzlArmOsBuild -OsBuild '10.0.26100.33650' | Should -BeNullOrEmpty
+        @(Get-AzlArmSolutionOsBuild | Where-Object OsBuild -EQ '10.0.26100.33650' | ForEach-Object Solution) | Should -Be @('12.2610.1004', '12.2701.1004')
+    }
+    It 'maps a build that ships with one solution line to it, and says it is derived (test-only table row)' {
+        InModuleScope AzlArmDeploymentRun { $script:SolutionOsBuilds += [pscustomobject]@{ OsBuild = '10.0.26100.99001'; Solution = '12.2610.1004'; Evidence = 'test row' } }
+        try {
+            $s = ConvertFrom-AzlArmOsBuild -OsBuild '10.0.26100.99001'
+            $s.Version | Should -Be '12.2610.1004'
+            $s.Derived | Should -BeTrue
+            $s.Note | Should -Match 'derived'
+        } finally {
+            InModuleScope AzlArmDeploymentRun { $script:SolutionOsBuilds = @($script:SolutionOsBuilds | Where-Object OsBuild -NE '10.0.26100.99001') }
+        }
     }
     It 'returns nothing for a build that does not map unambiguously' -ForEach @(
         @{ Build = '10.0.26100.32230' }, @{ Build = '10.0.25398.1' }, @{ Build = '' }, @{ Build = 'not a build' }
@@ -188,15 +197,20 @@ Describe 'Precondition SbeValidatedWithSolution' {
         $p.evidence | Should -Match '12\.2610\.1004\.50'
         $p.evidence | Should -Match 'run setting solutionVersion'
     }
-    It 'derives the solution version from the OS build the Arc machines report (10.0.26100.33650), and says so' {
-        $r = Invoke-TestRun -World (Get-BuildWorld '10.0.26100.33650') -Infra (Get-SbeInfra) -Mode Plan -Settings @{ sbeCatalogPath = $script:Catalog }
+    It 'derives the solution version from the OS build the Arc machines report (10.0.26100.99001), and says so' {
+        InModuleScope AzlArmDeploymentRun { $script:SolutionOsBuilds += [pscustomobject]@{ OsBuild = '10.0.26100.99001'; Solution = '12.2610.1004'; Evidence = 'test row' } }
+        try {
+        $r = Invoke-TestRun -World (Get-BuildWorld '10.0.26100.99001') -Infra (Get-SbeInfra) -Mode Plan -Settings @{ sbeCatalogPath = $script:Catalog }
         $p = Get-Pre $r SbeValidatedWithSolution
         $p.result | Should -Be 'Failed'
-        $p.evidence | Should -Match 'derived from OS build 10\.0\.26100\.33650'
+        $p.evidence | Should -Match 'derived from OS build 10\.0\.26100\.99001'
         $p.evidence | Should -Match '12\.2610\.1004'
-        $ok = Invoke-TestRun -World (Get-BuildWorld '10.0.26100.33650') -Infra (Get-SbeInfra -Version '5.0.2609.1611') -Mode Plan -Settings @{ sbeCatalogPath = $script:Catalog }
+        $ok = Invoke-TestRun -World (Get-BuildWorld '10.0.26100.99001') -Infra (Get-SbeInfra -Version '5.0.2609.1611') -Mode Plan -Settings @{ sbeCatalogPath = $script:Catalog }
         (Get-Pre $ok SbeValidatedWithSolution).result | Should -Be 'Passed'
         (Get-Pre $ok SbeValidatedWithSolution).evidence | Should -Match 'derived'
+            } finally {
+            InModuleScope AzlArmDeploymentRun { $script:SolutionOsBuilds = @($script:SolutionOsBuilds | Where-Object OsBuild -NE '10.0.26100.99001') }
+        }
     }
     It 'the explicit run setting wins over the OS build' {
         $r = Invoke-TestRun -World (Get-BuildWorld '10.0.26100.33650') -Infra (Get-SbeInfra) -Mode Plan -Settings @{ sbeCatalogPath = $script:Catalog; solutionVersion = '12.2609.1003.9' }
