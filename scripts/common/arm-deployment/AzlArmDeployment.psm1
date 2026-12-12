@@ -270,7 +270,7 @@ function Resolve-AzlAdapterName {
 
 function ConvertTo-AzlArmIntent {
     # One networking.intents[] entry in the shape of the template's intentList.
-    param([System.Collections.IDictionary]$Intent, [scriptblock]$Resolve)
+    param([System.Collections.IDictionary]$Intent, [scriptblock]$Resolve, [System.Collections.IDictionary]$PortRdma)
     $overrides = $Intent['overrides']
     $qos = Get-AzlProp $overrides 'qos'
     $adapter = Get-AzlProp $overrides 'adapter'
@@ -295,7 +295,16 @@ function ConvertTo-AzlArmIntent {
     # defaults: SMB Direct priority 3 with 50 percent of the bandwidth and cluster heartbeat priority 7 (Microsoft Learn: Deploy host networking with Network ATC,
     # Default Data Center Bridging (DCB) configuration), and RoCEv2, the technology of Microsoft's quickstart parameters file and one of the two Learn names
     # (Network considerations for cloud deployments of Azure Local, Decision 6).
-    if ($networkDirect -eq 'Enabled') { $directTech = $tech[[string](Get-AzlProp $adapter 'network_direct_technology' 'roce_v2')] }
+    # The technology the ports of the intent declare in the file (nodes[].network_adapters[].rdma: iwarp, roce or roce_v2) is what the hardware and the switch
+    # were set up for, so it comes before the RoCEv2 default. The intent's own overrides.adapter.network_direct_technology still wins. Ports that disagree are an error,
+    # not a guess.
+    $declared = ''
+    if ($PortRdma -and $null -eq (Get-AzlProp $adapter 'network_direct_technology')) {
+        $values = @(ConvertTo-List $Intent['adapters'] | ForEach-Object { $PortRdma[[string]$_] } | Where-Object { $_ } | Select-Object -Unique)
+        if ($values.Count -gt 1) { throw "The ports of the intent '$($Intent['name'])' declare different RDMA technologies ($($values -join ', ')); one intent has one technology. Fix nodes[].network_adapters[].rdma or set overrides.adapter.network_direct_technology." }
+        if ($values.Count -eq 1) { $declared = [string]$values[0] }
+    }
+    if ($networkDirect -eq 'Enabled') { $directTech = $(if ($declared) { $tech[$declared] } else { $tech[[string](Get-AzlProp $adapter 'network_direct_technology' 'roce_v2')] }) }
     [ordered]@{
         name                               = [string]$Intent['name']
         trafficType                        = @(ConvertTo-List $Intent['traffic'] | ForEach-Object { (Get-Culture).TextInfo.ToTitleCase([string]$_) })
@@ -463,7 +472,15 @@ function New-AzlArmParameterSet {
     $resolveSources = $mapSources
     $resolveGaps = $gaps
     $resolve = { param($fileName) Resolve-AzlAdapterName -Infrastructure $Infrastructure -FileName $fileName -AdapterMap $resolveMap -Warnings $resolveLog -AdapterMapSource $resolveSources -NoMapReason $noMapReason -Gaps $resolveGaps }
-    $intents = @(ConvertTo-List (& $g 'networking.intents' @()) | ForEach-Object { ConvertTo-AzlArmIntent -Intent $_ -Resolve $resolve })
+    $portRdma = @{}
+    foreach ($n in $nodes) {
+        foreach ($a in @(ConvertTo-List $n['network_adapters'])) {
+            $rd = ([string](Get-AzlProp $a 'rdma' '')).ToLowerInvariant()
+            $nm = [string](Get-AzlProp $a 'name' '')
+            if ($nm -and $rd -in 'iwarp', 'roce', 'roce_v2') { $portRdma[$nm] = @(@($portRdma[$nm]) + $rd | Where-Object { $_ } | Select-Object -Unique) }
+        }
+    }
+    $intents = @(ConvertTo-List (& $g 'networking.intents' @()) | ForEach-Object { ConvertTo-AzlArmIntent -Intent $_ -Resolve $resolve -PortRdma $portRdma })
     if (-not $intents) { throw 'networking.intents is empty.' }
 
     # ---- the management network

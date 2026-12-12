@@ -478,3 +478,21 @@ Describe 'The Solution Builder Extension is opt-in (New-AzlArmParameterSet)' {
         $a.Parameters.Keys.Count | Should -BeLessThan $b.Parameters.Keys.Count
     }
 }
+
+Describe 'RDMA technology of an intent follows the ports of the file' {
+    It 'uses the technology the ports declare (iwarp), not the RoCEv2 default' {
+        $s = InModuleScope AzlArmDeployment { ConvertTo-AzlArmIntent -Intent @{ name = 'storage'; traffic = @('storage'); adapters = @('Port4', 'Port6') } -Resolve { param($n) $n } -PortRdma @{ Port4 = 'iwarp'; Port6 = 'iwarp' } }
+        $s.adapterPropertyOverrides.networkDirectTechnology | Should -Be 'iWARP'
+    }
+    It 'keeps RoCEv2 when no port declares one' {
+        $s = InModuleScope AzlArmDeployment { ConvertTo-AzlArmIntent -Intent @{ name = 'storage'; traffic = @('storage'); adapters = @('Port4', 'Port6') } -Resolve { param($n) $n } -PortRdma @{} }
+        $s.adapterPropertyOverrides.networkDirectTechnology | Should -Be 'RoCEv2'
+    }
+    It 'the intent override wins over the ports' {
+        $s = InModuleScope AzlArmDeployment { ConvertTo-AzlArmIntent -Intent @{ name = 'storage'; traffic = @('storage'); adapters = @('Port4'); overrides = @{ adapter = @{ network_direct_technology = 'roce_v2' } } } -Resolve { param($n) $n } -PortRdma @{ Port4 = 'iwarp' } }
+        $s.adapterPropertyOverrides.networkDirectTechnology | Should -Be 'RoCEv2'
+    }
+    It 'ports of one intent that declare different technologies are an error' {
+        { InModuleScope AzlArmDeployment { ConvertTo-AzlArmIntent -Intent @{ name = 'storage'; traffic = @('storage'); adapters = @('Port4', 'Port6') } -Resolve { param($n) $n } -PortRdma @{ Port4 = 'iwarp'; Port6 = 'roce_v2' } } } | Should -Throw '*different RDMA technologies*'
+    }
+}
