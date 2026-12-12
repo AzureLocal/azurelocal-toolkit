@@ -1,0 +1,119 @@
+{
+  "properties": {
+    "displayName": "Azure Local nodes should have Remote Desktop enabled (remediates with Run Command)",
+    "policyType": "Custom",
+    "mode": "Indexed",
+    "description": "Targets Windows Azure Arc-enabled servers (Microsoft.HybridCompute/machines), such as Azure Local nodes. With the deployIfNotExists effect, a machine that has no Run Command resource with the configured name gets one that enables Remote Desktop (Enable-ASRemoteDesktop, or the registry value and the built-in Remote Desktop firewall rule group where that cmdlet is missing). The script changes no firewall scope: access stays limited by the node firewall settings.",
+    "metadata": {
+      "category": "Azure Local",
+      "version": "1.0.0",
+      "preview": true
+    },
+    "parameters": {
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Effect",
+          "description": "DeployIfNotExists remediates; Disabled turns the policy off."
+        },
+        "allowedValues": [
+          "DeployIfNotExists",
+          "Disabled"
+        ],
+        "defaultValue": "DeployIfNotExists"
+      },
+      "runCommandName": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Run Command resource name",
+          "description": "Name of the Run Command resource the policy creates on each machine. A machine that has a resource of this name counts as compliant. Change the name (for example Enable-RDP-v2) to make every machine run the script again."
+        },
+        "defaultValue": "Enable-RDP-v1"
+      },
+      "timeoutInSeconds": {
+        "type": "Integer",
+        "metadata": {
+          "displayName": "Script timeout (seconds)",
+          "description": "How long the Connected Machine agent lets the script run."
+        },
+        "defaultValue": 600
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.HybridCompute/machines"
+          },
+          {
+            "field": "Microsoft.HybridCompute/imageOffer",
+            "like": "windows*"
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]",
+        "details": {
+          "type": "Microsoft.HybridCompute/machines/runCommands",
+          "name": "[parameters('runCommandName')]",
+          "roleDefinitionIds": [
+            "/providers/Microsoft.Authorization/roleDefinitions/cd570a14-e51a-42ad-bac8-bafd67325302"
+          ],
+          "deployment": {
+            "properties": {
+              "mode": "incremental",
+              "template": {
+                "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                "contentVersion": "1.0.0.0",
+                "parameters": {
+                  "machineName": {
+                    "type": "string"
+                  },
+                  "location": {
+                    "type": "string"
+                  },
+                  "runCommandName": {
+                    "type": "string"
+                  },
+                  "timeoutInSeconds": {
+                    "type": "int"
+                  }
+                },
+                "resources": [
+                  {
+                    "type": "Microsoft.HybridCompute/machines/runCommands",
+                    "apiVersion": "2025-06-01",
+                    "name": "[concat(parameters('machineName'), '/', parameters('runCommandName'))]",
+                    "location": "[parameters('location')]",
+                    "properties": {
+                      "source": {
+                        "script": "$ErrorActionPreference = 'Stop'\n$ts = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server'\nif ((Get-ItemProperty -Path $ts -Name fDenyTSConnections).fDenyTSConnections -ne 0) {\n    if (Get-Command -Name Enable-ASRemoteDesktop -ErrorAction SilentlyContinue) {\n        Enable-ASRemoteDesktop\n    }\n    else {\n        Set-ItemProperty -Path $ts -Name fDenyTSConnections -Value 0\n        Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752'\n    }\n}\nif ((Get-ItemProperty -Path $ts -Name fDenyTSConnections).fDenyTSConnections -ne 0) { throw 'Remote Desktop is still disabled.' }\nWrite-Output 'Remote Desktop is enabled.'"
+                      },
+                      "asyncExecution": false,
+                      "timeoutInSeconds": "[parameters('timeoutInSeconds')]"
+                    }
+                  }
+                ]
+              },
+              "parameters": {
+                "machineName": {
+                  "value": "[field('name')]"
+                },
+                "location": {
+                  "value": "[field('location')]"
+                },
+                "runCommandName": {
+                  "value": "[parameters('runCommandName')]"
+                },
+                "timeoutInSeconds": {
+                  "value": "[parameters('timeoutInSeconds')]"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
