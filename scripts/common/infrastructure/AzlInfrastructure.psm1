@@ -1199,10 +1199,12 @@ function Get-SemanticFinding {
     } elseif ($osVersion -eq 'latest' -and $hasSbe) {
         New-Finding 'AZL-013' warning 'provisioning.os_version' "os_version is 'latest' and an SBE is configured. Check that the OEM has validated the SBE for the build 'latest' resolves to, or pin that build."
     }
-    # Arc gateway (and the private path, which uses it): not with simplified provisioning, and only in the public cloud.
+    # Arc gateway: only in the public cloud. Simplified provisioning takes it (the Microsoft.Edge site configuration has an
+    # arcGatewayConfigurations child; Learn's simplified provisioning page still says it doesn't). The private path is not
+    # shown to work with simplified provisioning, so it stays refused there.
     if ($scenario['outbound_path'] -in @('arc_gateway', 'proxy_arc_gateway', 'private_path')) {
-        if ($scenario['os_install'] -eq 'simplified') {
-            New-Finding 'AZL-016' error 'scenario.outbound_path' "Arc gateway isn't supported with simplified machine provisioning; use direct or proxy." $script:Learn.Simplified
+        if ($scenario['os_install'] -eq 'simplified' -and $scenario['outbound_path'] -eq 'private_path') {
+            New-Finding 'AZL-016' error 'scenario.outbound_path' "The private path isn't supported with simplified machine provisioning; use direct, proxy, arc_gateway or proxy_arc_gateway." $script:Learn.Simplified
         }
         if ($scenario['cloud'] -eq 'government') {
             New-Finding 'AZL-016' error 'scenario.outbound_path' 'Arc gateway is available only in the Azure public cloud.' 'https://learn.microsoft.com/azure/azure-arc/servers/arc-gateway#current-limitations'

@@ -144,9 +144,13 @@ Describe 'Semantic rules' {
     It 'AZL-014 refuses public DNS servers' {
         (Get-FindingFor { param($d) $d.networking.management.dns_servers = @('8.8.8.8') }).Id | Should -Contain 'AZL-014'
     }
-    It 'AZL-016 refuses Arc gateway with simplified provisioning' {
+    It 'AZL-016 accepts Arc gateway with simplified provisioning' {
         $f = Get-FindingFor { param($d) $d.scenario.outbound_path = 'arc_gateway'; $d.networking['outbound'] = [ordered]@{ arc_gateway = [ordered]@{ name = 'arcgw-iic-01' } } }
-        $f.Id | Should -Contain 'AZL-016'
+        $f.Id | Should -Not -Contain 'AZL-016'
+    }
+    It 'AZL-016 refuses the private path with simplified provisioning' {
+        $f = Get-FindingFor { param($d) $d.scenario.outbound_path = 'private_path' }
+        $f | Where-Object { $_.Id -eq 'AZL-016' -and $_.Message -like '*private path*' } | Should -Not -BeNullOrEmpty
     }
     It 'AZL-016 refuses Arc gateway in Azure Government' {
         $f = Get-FindingFor -From (Join-Path $repo 'config\variables\examples\scenarios\local-identity-switchless-iso.yml') { param($d) $d.scenario.cloud = 'government' }

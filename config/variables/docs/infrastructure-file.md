@@ -321,7 +321,7 @@ The pre-cluster verification checks the package (SB-001 to SB-006): source confi
 | AZL-013 | Warnings: os_version is latest-preview, or latest with an SBE configured; simplified provisioning outside eastus |
 | AZL-014 | No public DNS servers |
 | AZL-015 | Simplified provisioning has a BMC login for every machine. The SBE package is a requirement (AZL-033, SB-001); a `hardware.sbe` that is there needs `source_path` or `bundle_path` (publisher, family and version are read from the package), or `requirement` (`not_applicable` with a reason), or `publisher`, `family` and `version` for an SBE you placed in `C:\SBE` yourself; in a `ztp` file, `bundle_path` or `requirement` |
-| AZL-016 | Arc gateway (and the private path) isn't used with simplified provisioning or in Azure Government |
+| AZL-016 | Arc gateway is public cloud only (not Azure Government). With simplified provisioning, Arc gateway and proxy plus Arc gateway are allowed; the private path is not |
 | AZL-017 | Management ports: no MAC is used by two nodes; with `ip_assignment: dhcp`, a warning per node to reserve its address for its MAC |
 | AZL-018 | Arc machine names (`arc_machine_name`, default the node name) are unique; the deprecated `arc_resource_name` is a warning, or an error when it disagrees with `arc_machine_name`; `arc_machine_name` on an ISO install is a warning, because the Arc machine takes the host name |
 | AZL-019 | Ports (5.2): listed on every node or none, names unique on a machine, every MAC on one port only |
