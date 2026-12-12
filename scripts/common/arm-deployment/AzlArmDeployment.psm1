@@ -512,6 +512,11 @@ function New-AzlArmParameterSet {
     if (-not $sbeConfigured) {
         $leftover = @($sbe.Keys | Where-Object { $sbe[$_] } | Sort-Object)
         if ($leftover) { $warnings.Add("hardware.sbe gives $($leftover -join ', ') but no version, so no SBE is configured and none of the SBE parameters is passed. Set hardware.sbe.version to deploy with an SBE.") }
+        # hardware.sbe.requirement: required says the deployment must use an SBE. Without a version it would deploy without one, so it is a gap: a Validate warns, a Deploy refuses it.
+        if (([string](Get-AzlProp $sbeFile 'requirement' '')) -eq 'required') {
+            $requiredText = "hardware.sbe.requirement is 'required' but hardware.sbe.version is empty, so no SBE is configured and none of the SBE parameters is passed. Set hardware.sbe.version (and family and publisher), or set hardware.sbe.requirement to something other than required."
+            $warnings.Add($requiredText); $gaps.Add($requiredText)
+        }
     }
     else {
         # A version alone does not tell the deployment which SBE package to install (K2): the family and the publisher select it. They come from hardware.sbe or from a readable

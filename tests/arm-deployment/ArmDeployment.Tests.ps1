@@ -439,6 +439,16 @@ Describe 'The Solution Builder Extension is opt-in (New-AzlArmParameterSet)' {
         $set = New-AzlArmParameterSet -Infrastructure (Get-Infra) -AllowUnresolvedSanLun -Catalog $script:Catalog
         foreach ($n in $script:SbeNames) { $set.Parameters.Contains($n) | Should -BeFalse -Because "$n must not be passed without an SBE" }
     }
+    It 'makes a gap of hardware.sbe.requirement required with no version, so a Deploy refuses it, and a gap of nothing when it is not required' {
+        $i = Get-InfraWithoutSbe
+        $i.hardware.sbe = [ordered]@{ publisher = 'Dell'; requirement = 'required' }
+        $set = New-AzlArmParameterSet -Infrastructure $i -AllowUnresolvedSanLun -Catalog $script:Catalog
+        ($set.Gaps -join ' ') | Should -Match "requirement is 'required' but hardware.sbe.version is empty"
+        $j = Get-InfraWithoutSbe
+        $j.hardware.sbe = [ordered]@{ publisher = 'Dell'; requirement = 'vendor' }
+        $set2 = New-AzlArmParameterSet -Infrastructure $j -AllowUnresolvedSanLun -Catalog $script:Catalog
+        ($set2.Gaps -join ' ') | Should -Not -Match 'requirement is'
+    }
     It 'passes NO SBE parameter when the bundle gives only a publisher and the file has no version' {
         $set = New-AzlArmParameterSet -Infrastructure (Get-InfraWithoutSbe) -AllowUnresolvedSanLun -Catalog $script:Catalog -SbeDeployment ([ordered]@{ sbePublisher = 'Dell'; sbeFamily = '16G' })
         foreach ($n in $script:SbeNames) { $set.Parameters.Contains($n) | Should -BeFalse }
