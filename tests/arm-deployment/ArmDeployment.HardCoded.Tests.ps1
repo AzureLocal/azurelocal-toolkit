@@ -84,7 +84,7 @@ Describe 'The run settings that replace the literals of the run' {
         $s.verificationPortTimeoutSeconds | Should -Be 3
         $s.verificationWebTimeoutSeconds | Should -Be 6
         $s.verificationResultFutureToleranceMinutes | Should -Be 5
-        @($s.verificationAdvisedFeatures) | Should -Be @('FS-Data-Deduplication', 'RSAT-AD-PowerShell', 'RSAT-Clustering-PowerShell')
+        @($s.verificationAdvisedFeatures) | Should -Be @('RSAT-AD-PowerShell', 'RSAT-Clustering-PowerShell')
     }
     It 'take a value from -Settings' {
         $s = Get-AzlArmRunSetting -Settings @{ providerRegistrationTimeoutMinutes = 30; verificationLdapTimeoutSeconds = 45; deploymentNamePrefix = 'IIC-Prod'; verificationAdvisedFeatures = @('RSAT-AD-PowerShell') }
@@ -108,7 +108,7 @@ Describe 'The run settings that replace the literals of the run' {
         Get-AzlArmRunSettingValue -Settings ([ordered]@{}) -Name verificationWebTimeoutSeconds | Should -Be 6
         Get-AzlArmRunSettingValue -Settings $null -Name verificationWebTimeoutSeconds | Should -Be 6
         $list = Get-AzlArmRunSettingValue -Settings $null -Name verificationAdvisedFeatures
-        @($list).Count | Should -Be 3
+        @($list).Count | Should -Be 2
         { Get-AzlArmRunSettingValue -Settings $null -Name noSuchSetting } | Should -Throw "*Unknown run setting*"
     }
 }

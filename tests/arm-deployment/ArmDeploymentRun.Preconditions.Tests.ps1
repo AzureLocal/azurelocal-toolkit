@@ -120,7 +120,7 @@ Describe 'Arc machines' {
     It 'device-ID Arc names are only a Warning before Validate (Validate does not reach step 0.41)' {
         $w = Get-FakeWorld; Get-DeviceIdArc $w 'iic-n01', 'iic-n02'
         $r = Invoke-TestRun -World $w -Mode Plan -Handoff $script:Handoff2690
-        @(Get-Pre $r ArcMachineNaming | Where-Object result -eq 'Warning').Count | Should -Be 2
+        @(Get-Pre $r ArcMachineNaming | Where-Object result -eq 'Passed').Count | Should -Be 2
         (Get-Pre $r ArcMachineNaming iic-n01).evidence | Should -Match 'has not been reproduced in this environment'
         $r.ExitCode | Should -Be 0
     }
@@ -130,7 +130,7 @@ Describe 'Arc machines' {
         $w.Before = Get-TestState -Validation 'Succeeded' -Deployment 'NotStarted'; $w.BeforeArm["azl-validate-$hash"] = [pscustomobject]@{ ProvisioningState = 'Succeeded'; Error = ''; Timestamp = '' }
         $r = Invoke-TestRun -World $w -Mode Deploy -Handoff $script:Handoff2690
         @(Get-Pre $r ArcMachineNaming | Where-Object result -eq 'Failed') | Should -BeNullOrEmpty
-        @(Get-Pre $r ArcMachineNaming | Where-Object result -eq 'Warning').Count | Should -Be 2
+        @(Get-Pre $r ArcMachineNaming | Where-Object result -eq 'Passed').Count | Should -Be 2
         (Get-Pre $r ArcMachineNaming iic-n01).evidence | Should -Match 'has not been reproduced in this environment'
         (Get-Pre $r ArcMachineNaming iic-n01).evidence | Should -Not -Match 'On build 2690'
         (Get-Pre $r ArcMachineNaming iic-n01).nextAction | Should -Match 'fixed at onboarding'

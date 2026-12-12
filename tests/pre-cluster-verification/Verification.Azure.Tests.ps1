@@ -562,9 +562,9 @@ Describe 'AZ-016 the Arc machines are named after the host (ARM precondition Arc
         $script:Handoff2690 = [pscustomobject]@{ VsrVersion = '12.2690.1003.15'; Nodes = @{} }
     }
     It 'passes when named after the host' { (Invoke-AzCheck 'AZ-016' (New-AzContext))[0].Status | Should -Be 'Passed' }
-    It 'is a non-blocking Warning, with the reported-not-reproduced wording, even on the build the report named' {
+    It 'is a informational (Passed), with the reported-not-reproduced wording, even on the build the report named' {
         $r = (Invoke-AzCheck 'AZ-016' (New-AzContext -Override @{ GetArcMachine = $script:DeviceId } -Handoff $script:Handoff2690))[0]
-        $r.Status | Should -Be 'Warning'
+        $r.Status | Should -Be 'Passed'
         $r.Message | Should -Match 'is named by device ID, not after the host'
         $r.Message | Should -Match 'reported against a prerelease build in another environment'
         $r.Message | Should -Match 'has not been reproduced in this environment'
@@ -573,7 +573,7 @@ Describe 'AZ-016 the Arc machines are named after the host (ARM precondition Arc
     }
     It 'warns when the operator acknowledged the known issue' {
         $r = (Invoke-AzCheck 'AZ-016' (New-AzContext -Override @{ GetArcMachine = $script:DeviceId } -Handoff $script:Handoff2690 -Settings @{ acknowledgeKnownIssues = @('arc-device-id-name') }))[0]
-        $r.Status | Should -Be 'Warning'
+        $r.Status | Should -Be 'Passed'
     }
     It 'warns for a name that is neither the host nor a device id' {
         $ctx = New-AzContext -Override @{ GetArcMachine = { param($Node, $ResourceId, $ArcMachineName, $Subscription, $ResourceGroup) [pscustomobject]@{ Name = 'custom-name'; ResourceId = 'x'; Status = 'Connected'; OsVersion = ''; ComputerName = $Node } } }
@@ -791,10 +791,10 @@ Describe 'AZ-016 and AZ-018 follow what the operator accepted (lab run 1)' {
         $script:DeviceId2 = { param($Node, $ResourceId, $ArcMachineName, $Subscription, $ResourceGroup) [pscustomobject]@{ Name = 'a1b2c3d4e5f60718293a4b5c6d7e8f90-1'; ResourceId = "/subscriptions/$Subscription/resourceGroups/$ResourceGroup/providers/Microsoft.HybridCompute/machines/a1b2c3d4e5f60718293a4b5c6d7e8f90-1"; Status = 'Connected'; ComputerName = $Node } }
         $script:H2690 = [pscustomobject]@{ VsrVersion = '12.2690.1003.15'; Nodes = @{} }
     }
-    It 'AZ-016 is a Warning in every phase and puts the real remedies (Learn: the Arc resource name is fixed at onboarding) in the remedy' {
+    It 'AZ-016 is informational (Passed) in every phase and puts the real remedies (Learn: the Arc resource name is fixed at onboarding) in the remedy' {
         foreach ($settings in @{}, @{ acknowledgeKnownIssues = @() }) {
             $r = (Invoke-AzCheck 'AZ-016' (New-AzContext -Override @{ GetArcMachine = $script:DeviceId2 } -Handoff $script:H2690 -Settings $settings))[0]
-            $r.Status | Should -Be 'Warning'
+            $r.Status | Should -Be 'Passed'
             $r.Remedy | Should -Match 'fixed at onboarding'
             $r.Remedy | Should -Match 'pencil'
             $r.Remedy | Should -Match '--resource-name <hostname>'

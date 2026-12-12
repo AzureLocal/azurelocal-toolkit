@@ -59,7 +59,7 @@
       "summary": "Development. Sources only from the management and out-of-band networks and allowed_source_cidrs (nothing wider than /24); HTTPS before any second hop; exact TrustedHosts, restored after the run.",
       "sources": { "any": false, "networkPurposes": ["management", "oob"], "includeAllowedSourceCidrs": true, "includeNodeAddresses": true, "widestPrefixV4": 24, "widestPrefixV6": 64, "requireAtLeastOne": "warning", "hostOnly": false },
       "transport": { "defaultScheme": "https", "httpsPolicy": "warn", "orchestratorMayUseHttp": true, "bootstrapWindowHttp": true },
-      "listener": { "bind": "managementIp" },
+      "listener": { "bind": "any" },
       "trustedHosts": { "mode": "exact", "restoreAfterRun": true },
       "certificate": { "allowSelfSigned": true, "selfSignedOnlyBeforeJoin": false },
       "authentication": { "mode": "negotiate-then-kerberos", "description": "NTLM until the domain join, then Kerberos by FQDN." },

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Remoting class `dev` binds the WinRM listener to any address (`Address=*`), as the guide's `winrm quickconfig` does, so cluster Validate's Remote Management check passes; `production` and `dmz` still bind to the management address (#197).
+- AZ-016 / ArcMachineNaming: an Arc machine named by device ID is informational (a Passed result carrying the note), not a Warning.
+- The node check no longer advises the FS-Data-Deduplication feature; the variable map and templates are regenerated.
 - `hardware.sbe.delivery` now defaults to `winrm_copy` when `hardware.sbe.source_path` or `bundle_path` is set and `requirement` is not `not_applicable`; set `node_pull` or `skip` to choose another route. OS configuration checks each node first and copies only when the package is missing. New helper `Resolve-AzlSbeDeliveryRoute`.
 
 ### Fixed

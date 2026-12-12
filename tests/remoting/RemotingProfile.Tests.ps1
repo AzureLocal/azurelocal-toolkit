@@ -107,7 +107,7 @@ Describe 'Resolve-AzlRemotingProfile: the five classes' {
             $script:Dev.TrustedHosts.Mode | Should -Be 'exact'
             @($script:Dev.TrustedHosts.Addresses) | Should -Contain '192.0.2.11'
             $script:Dev.Certificate.Mode | Should -Be 'selfSigned'
-            $script:Dev.Listener.Bind | Should -Be 'managementIp'
+            $script:Dev.Listener.Bind | Should -Be 'any'
         }
         It 'RDP and ICMP come from the management networks (ICMP also from the nodes)' {
             @($script:Dev.Firewall.RdpRemoteAddress) | Should -Contain '192.0.2.0/24'

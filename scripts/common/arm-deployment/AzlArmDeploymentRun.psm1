@@ -287,7 +287,7 @@ function Get-AzlArmRunSetting {
         providerRegistrationTimeoutMinutes = 15; providerRegistrationPollSeconds = 10; deploymentNamePrefix = 'azl'; reportDirectoryPrefix = 'azl-arm'
         verificationLdapTimeoutSeconds = 20; verificationEndpointTimeoutSeconds = 5; verificationRemoteCallSeconds = 180; verificationSessionOpenSeconds = 20; verificationSessionOperationSeconds = 60
         verificationPortTimeoutSeconds = 3; verificationWebTimeoutSeconds = 6; verificationResultFutureToleranceMinutes = 5
-        verificationAdvisedFeatures = @('FS-Data-Deduplication', 'RSAT-AD-PowerShell', 'RSAT-Clustering-PowerShell')
+        verificationAdvisedFeatures = @('RSAT-AD-PowerShell', 'RSAT-Clustering-PowerShell')
     }
     $apply = {
         param($source)
@@ -1491,7 +1491,8 @@ $script:Checks['ArcMachineNaming'] = {
         # another environment and has not been reproduced here. The file keeps nodes[].arc_machine_name, so the ARM parameters point at the real resource whatever it is called.
         $text = "The Arc machine $($m.Name) is named by device ID, not after the host ($hostName). A failure at Deploy step 0.41 (ParentResourceNotFound) was reported against a prerelease build in another environment; it has not been reproduced in this environment. Nothing to do unless the Deploy hits it."
         $remedy = 'Only if the Deploy hits it: the Arc resource name is fixed at onboarding, so set it to the host name where the machine is onboarded. With simplified machine provisioning, after adding the machines in the portal select the pencil and enter the machine name as the Azure Arc resource name (Learn, simplified machine provisioning, step 3.4); when registering with the Configurator app or an Arc registration, give --resource-name <hostname>; for a machine that is already registered, azcmagent disconnect, then azcmagent connect with --resource-name <hostname>. The file keeps nodes[].arc_machine_name per node, so the ARM parameters point at the real resource whatever it is called.'
-        New-AzlArmCheckResult ArcMachineNaming Warning $text $remedy -Node $name
+        # Informational (owner, 2026-12-12, #226 A5): the naming is not a fault, so it is a Passed result that carries the note, not a Warning.
+        New-AzlArmCheckResult ArcMachineNaming Passed $text $remedy -Node $name
     }
 }
 
