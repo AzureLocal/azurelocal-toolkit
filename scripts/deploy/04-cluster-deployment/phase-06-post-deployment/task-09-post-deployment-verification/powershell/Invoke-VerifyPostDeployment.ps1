@@ -24,7 +24,7 @@
          every volume of storage.volumes (Storage Spaces Direct) and every LUN of storage.san.luns (SAN, with scenario.storage_architecture san or hybrid) is a
          cluster shared volume of that name and is Online (the checklist: the CSV count matches the design).
       7. VM images in Azure: the number of images that Succeeded is not below the number in storage.vm_images[]. Skipped when the file lists none.
-      8. Logical networks in Azure: the number that Succeeded is not below the number in networking.logical_networks[], and each network of the file that gives a
+      8. Logical networks in Azure: every enabled network named in networking.logical_networks[] exists in Azure and Succeeded (names, not counts), and each network of the file that gives a
          vlan_id exists in Azure with that VLAN ID (the checklist: VLAN IDs validated against the site network plan). Skipped when the file lists none.
 
     The cluster questions (checks 1, 3 and 6) are asked on a node over PowerShell remoting, at the node's management address of the file: the host
@@ -381,12 +381,21 @@ else {
     if ($LASTEXITCODE -eq 0) {
         $lnets = @(if ($lnetsText) { $lnetsText | ConvertFrom-Json })
         $succeeded = @($lnets | Where-Object { (Get-ProvisioningState $_) -eq 'Succeeded' })
-        Write-Check -Pass ($succeeded.Count -ge $logicalNetworks.Count) -Check 'All expected networks Succeeded' -Detail "$($succeeded.Count) Succeeded of $($lnets.Count) in $resourceGroup, the file lists $($logicalNetworks.Count)"
+        # The names of the file against the names in Azure (not counts: a network of the file that was never created must not hide behind another one).
+        # An entry with enabled: false is not expected. The logical networks of the file are created in Phase 06 task 08, so this check fails before that task.
+        $expectedNames = @($logicalNetworks | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('name') -and "$($_['name'])".Trim() -and -not ($_.Contains('enabled') -and $_['enabled'] -eq $false) } | ForEach-Object { ([string]$_['name']).Trim() })
+        $succeededNames = @($succeeded | ForEach-Object { [string]$_.name })
+        $missingNames = @($expectedNames | Where-Object { $name = $_; -not @($lnets | Where-Object { [string]$_.name -eq $name }) })
+        $notSucceeded = @($expectedNames | Where-Object { $name = $_; $missingNames -notcontains $name -and $succeededNames -notcontains $name })
+        $networkDetail = "$($expectedNames.Count - $missingNames.Count - $notSucceeded.Count) of the $($expectedNames.Count) networks of the file Succeeded in $resourceGroup"
+        if ($missingNames.Count) { $networkDetail += "; not in Azure (created by Phase 06 task 08): $($missingNames -join ', ')" }
+        if ($notSucceeded.Count) { $networkDetail += "; not Succeeded: $($notSucceeded -join ', ')" }
+        Write-Check -Pass ($missingNames.Count -eq 0 -and $notSucceeded.Count -eq 0) -Check 'All expected networks Succeeded' -Detail $networkDetail
         # The VLAN IDs of the site plan (the file) against Azure: only for a network that gives a vlan_id.
         foreach ($planned in @($logicalNetworks | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('vlan_id') -and "$($_['vlan_id'])" -ne '' })) {
             $plannedName = ([string]$planned['name']).Trim()
             $inAzure = @($lnets | Where-Object { [string]$_.name -eq $plannedName }) | Select-Object -First 1
-            if (-not $inAzure) { Write-Check -Pass $false -Check "Logical network $plannedName VLAN ID" -Detail 'not found in Azure'; continue }
+            if (-not $inAzure) { continue }   # reported above as not in Azure
             $vlans = @(@(Get-NestedProperty $inAzure @('properties', 'subnets')) | ForEach-Object { "$(Get-NestedProperty $_ @('properties', 'vlan'))" } | Where-Object { $_ })
             Write-Check -Pass ($vlans.Count -gt 0 -and $vlans -contains "$($planned['vlan_id'])") -Check "Logical network $plannedName VLAN ID is $($planned['vlan_id']) (the file)" -Detail "Azure: $(if ($vlans.Count) { $vlans -join ', ' } else { 'no VLAN ID reported' })"
         }

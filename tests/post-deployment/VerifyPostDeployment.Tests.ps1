@@ -43,8 +43,8 @@ BeforeAll {
     }
     function Get-Image([string]$Name) { [ordered]@{ name = $Name; os_type = 'Windows'; publisher = 'iic-publisher'; offer = 'iic-offer'; sku = 'iic-sku'; version = 'latest'; storage_path = 'iic-path' } }
     function Invoke-Verify {
-        param([string]$File, [int]$Succeeded = 5, [switch]$NoCredential, [switch]$WhatIf, [hashtable]$World = @{})
-        $global:VerifyTest = @{ Succeeded = $Succeeded; World = $World; Calls = @() }
+        param([string]$File, [int]$Succeeded = 5, [switch]$NoCredential, [switch]$WhatIf, [hashtable]$World = @{}, [string[]]$Lnets = @('iic-lnet-1'))
+        $global:VerifyTest = @{ Lnets = $Lnets; Succeeded = $Succeeded; World = $World; Calls = @() }
         $log = Join-Path $TestDrive "verify-$([guid]::NewGuid().ToString('N').Substring(0, 6)).log"
         $arguments = @{ InfrastructureFile = $File; LogPath = $log }
         if (-not $NoCredential) { $arguments.Credential = [pscredential]::new('iic\lcm', (ConvertTo-SecureString 'x' -AsPlainText -Force)) }
@@ -82,7 +82,7 @@ BeforeAll {
         $text = "$args"
         if ($text -like '*image list*') { return (1..5 | ForEach-Object { [ordered]@{ name = "img-$_"; provisioningState = $(if ($_ -le $global:VerifyTest.Succeeded) { 'Succeeded' } else { 'Failed' }) } } | ConvertTo-Json -AsArray) }
         # az stack-hci-vm lists the provisioning state under properties (seen on a deployed instance); the image stub above keeps it at the top: both shapes are read.
-        if ($text -like '*lnet list*') { return '[{"name":"lnet-1","properties":{"provisioningState":"Succeeded"}}]' }
+        if ($text -like '*lnet list*') { return (@($global:VerifyTest.Lnets) | ForEach-Object { [ordered]@{ name = $_; properties = [ordered]@{ provisioningState = 'Succeeded' } } } | ConvertTo-Json -AsArray -Depth 5) }
     }
 }
 
@@ -122,7 +122,17 @@ Describe 'Invoke-VerifyPostDeployment.ps1 counts one logical network correctly' 
     It 'compares 1 of 1 for a file with one logical network, whatever az returns for it' {
         $r = Invoke-Verify (New-InfraFile -VmImages @(, (Get-Image 'iic-img-1')) -LogicalNetworks @([ordered]@{ name = 'iic-lnet-1' })) -Succeeded 1
         $r.Code | Should -Be 0 -Because $r.Log
-        $r.Log | Should -Match 'All expected networks Succeeded - 1 Succeeded of 1 in rg-iic-azl-01, the file lists 1'
+        $r.Log | Should -Match 'All expected networks Succeeded - 1 of the 1 networks of the file Succeeded in rg-iic-azl-01'
+    }
+    It 'fails a listed network that is not in Azure even when Azure holds another network (names, not counts)' {
+        $r = Invoke-Verify (New-InfraFile -LogicalNetworks @([ordered]@{ name = 'iic-lnet-1' })) -Lnets @('iic-infra-lnet')
+        $r.Code | Should -Be 1
+        $r.Log | Should -Match '\[FAIL\].*All expected networks Succeeded - 0 of the 1 networks of the file Succeeded.*not in Azure.*: iic-lnet-1'
+    }
+    It 'does not expect a network with enabled false' {
+        $r = Invoke-Verify (New-InfraFile -LogicalNetworks @([ordered]@{ name = 'iic-lnet-1' }, [ordered]@{ name = 'iic-lnet-off'; enabled = $false }))
+        $r.Code | Should -Be 0 -Because $r.Log
+        $r.Log | Should -Match '1 of the 1 networks of the file Succeeded'
     }
 }
 
