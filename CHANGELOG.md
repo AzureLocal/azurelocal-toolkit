@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `hardware.sbe.delivery` now defaults to `winrm_copy` when `hardware.sbe.source_path` or `bundle_path` is set and `requirement` is not `not_applicable`; set `node_pull` or `skip` to choose another route. OS configuration checks each node first and copies only when the package is missing. New helper `Resolve-AzlSbeDeliveryRoute`.
+
 ### Fixed
 
 - The registry follows azurelocal-loadtools cd10268 (D145, registry 5.0.78, infrastructure schema 5.6.38 unchanged, no infrastructure key added or removed): `tools.loadtools` registers the `variables.yml` key `vmfleet_version` and the parameters the VMFleet scripts gained (the pipeline and `Invoke-Day2Smoke.ps1` take `-FleetConnectCredential`, `-VMCount`, `-BaseVHDPath` and `-VMFleetVersion`; `Prepare-VMFleetBaseImage.ps1` takes `-SubscriptionId`, `-ResourceGroup`, `-Location`, `-CustomLocationId`, `-StoragePathId` and `-Sku`; the node-task scripts take `-RunId` and `-TimeoutMinutes`; `Remove-VMFleet.ps1` renames `-RemoveVHDs` to `-RemoveCollectData` with the old name as an alias), drops the 15 solution JSON keys of `tools/vmfleet/config/vmfleet.json` that no script reads any more, and corrects the stale line numbers, defaults and descriptions of those scripts. They are settings private to the tool, so they stay under `tools.loadtools` and are not keys of `infrastructure.yml`; the three that repeat an infrastructure fact carry `source_key`. The three `ToolSettings.Tests.ps1` loadtools tests that failed on main pass again. The generated files are regenerated: `tool-mappings/loadtools.csv`, `VARIABLE-MAP.md` and `variable-map.csv`.

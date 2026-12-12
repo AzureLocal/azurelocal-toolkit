@@ -60,7 +60,7 @@ nodes:
 hardware:
   vendor: "Dell"
   model: "AX-760"
-  sbe: { publisher: "Dell", family: "", version: "", bundle_path: 'D:\sbe\dell' }
+  sbe: { publisher: "Dell", family: "", version: "", bundle_path: 'D:\sbe\dell', delivery: "skip" }
 networking:
   management:
     subnet: "192.0.2.0/24"

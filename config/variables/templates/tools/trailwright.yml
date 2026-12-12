@@ -313,9 +313,9 @@ hardware:
     # Optional.
     # used by: os_configuration, deployment, trailwright
     package_size_bytes: 1048576
-    # Opt-in (schema 5.4.2): the toolkit side-loads an SBE only when you set winrm_copy or node_pull here; no value means no delivery, and a hard...
-    # one of: winrm_copy | node_pull | skip; default: "skip"; used by: os_configuration, trailwright
-    delivery: "skip"
+    # How the SBE package reaches the nodes (schema 5.4.2; default changed to winrm_copy in 5.7.0).
+    # one of: winrm_copy | node_pull | skip; default: "winrm_copy"; used by: os_configuration, trailwright
+    delivery: "winrm_copy"
     # The folder the nodes pull the SBE files from (delivery node_pull).
     # used by: os_configuration, trailwright
     node_pull_url: "https://sbe.iic.example/sbe/dell"

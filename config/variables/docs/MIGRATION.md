@@ -292,7 +292,7 @@ Schema 5.4.2 only adds two optional keys; every 5.0 to 5.4.1 file stays valid. S
 | has no `hardware.sbe` | Valid. AZL-032 says so as an Info. The OS configuration run has nothing to do for the Sbe and Drivers steps and the ARM deployment passes no SBE parameter. |
 | has `hardware.sbe` | It must be complete: `bundle_path` (publisher, family and version are read from the package), or `publisher`, `family` and `version` for an SBE you placed in `C:\SBE` yourself (a `ztp` file needs `bundle_path`). Otherwise AZL-015 is an error. |
 
-**Opt-in only.** Nothing adds a `hardware.sbe` block, and no tool sets `hardware.sbe.delivery` for you: `skip` stays the default and a block with no `delivery` copies nothing. A package is delivered to `C:\SBE` only when you set `delivery` to `winrm_copy` or `node_pull`.
+**Default changed in 5.7.0.** Nothing adds a `hardware.sbe` block for you. When the block has a `source_path` or `bundle_path` and `delivery` is left out, OS configuration uses `winrm_copy`: it checks each node first and copies only if the package is missing. Set `delivery` to `node_pull` or `skip` to choose differently; with no source path nothing is copied.
 
 ## To 5.4.3: the OS configuration switch
 
@@ -682,7 +682,7 @@ Schema 5.6.4 adds optional keys to `hardware.sbe`: `requirement` (`required` or 
 | has no `hardware.sbe` and the vendor is Dell, HPE or DataON | The pre-cluster verification fails SB-001: the OEM package must be downloaded and available on a share. Set `hardware.sbe.source_path` to the share or folder with the three files, or `requirement: not_applicable` with `not_applicable_reason` for hardware with no SBE or a cluster that downloads it with the vendor credential. AZL-032 (Info) says the same. |
 | has no `hardware.sbe` and the vendor is Lenovo | SB-001 is a Warning that asks you to state the choice (the vendor catalog says the cluster downloads the package itself). |
 | has `hardware.sbe.bundle_path` | It is read as `source_path` when `source_path` is empty. |
-| has `hardware.sbe.delivery` | Unchanged. `skip` stays the default; the build-time side-load is still only `winrm_copy` or `node_pull`, and it now copies from `source_path`. |
+| has `hardware.sbe.delivery` | Unchanged. `winrm_copy` is the default when a source path is set (5.7.0); the build-time side-load is still only `winrm_copy` or `node_pull`, and it now copies from `source_path`. |
 
 Other rules: AZL-033 (the requirement keys are consistent), AZL-030 accepts `source_path` for a delivery, AZL-015 accepts `source_path` or `requirement` in place of `bundle_path`.
 

@@ -195,7 +195,7 @@ if ($Node) { foreach ($n in $Node) { if ($n -notin @($infra.nodes | ForEach-Obje
 # bundle_path); the pre-cluster verification (SB-001 to SB-006) is the check that blocks on it. Side-loading it onto the nodes during the build stays opt-in:
 # nothing is loaded, hashed or copied unless a person set hardware.sbe.delivery to winrm_copy or node_pull. The key has no default. With the switch off the Sbe
 # step only reports what the share holds, as information (it reads the share's file list and the discovery manifest, no node).
-$sbeDelivery = Get-AzlSbeDeliveryRoute -Value (Get-AzlProp $infra 'hardware.sbe.delivery')
+$sbeDelivery = Resolve-AzlSbeDeliveryRoute -Infrastructure $infra
 $bundle = $null
 $sbeShare = $null
 $sbeMount = $null
