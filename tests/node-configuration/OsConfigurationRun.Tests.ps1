@@ -863,7 +863,7 @@ Describe 'Integration with the SBE delivery routes and the node script' {
         $text | Should -Match 'no SBE configured'
         $text | Should -Not -Match 'NOT DELIVERED'
     }
-    It 'no route in the master file shows no sbeDelivery; none and skip are not routes (<_>)' -ForEach @($null, '', 'none', 'skip') {
+    It 'no route in the master file shows no sbeDelivery; none and skip are not routes (<_>)' -ForEach @('none', 'skip') {
         $d = $_
         $data = InModuleScope AzlOsConfigurationRun -Parameters @{ Delivery = $d } {
             param($Delivery)

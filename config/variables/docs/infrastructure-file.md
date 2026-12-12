@@ -294,7 +294,7 @@ The OEM Solution Builder Extension (SBE) package is **downloaded and available o
 | `hardware.sbe.not_applicable_reason` | none | Required with `not_applicable`: why. An empty reason fails SB-001 and AZL-033 |
 | `hardware.sbe.source_username`, `source_password` | none | Optional read account; the password is a `keyvault://` reference read into memory only |
 | `hardware.sbe.package_sha256`, `package_size_bytes` | none | Optional pins for the payload zip; the discovery manifest's `PackageHash` is checked either way |
-| `hardware.sbe.delivery` | `skip` | Unchanged and separate: `winrm_copy` or `node_pull` side-loads the package at build time |
+| `hardware.sbe.delivery` | `winrm_copy` (when a source path is set) | Separate: `winrm_copy` or `node_pull` side-loads the package at build time |
 
 The pre-cluster verification checks the package (SB-001 to SB-006): source configured or declared not applicable with a reason, reachable read only with the credential, the three files present, the files consistent (names, discovery entry, sizes, SHA-256), the family listing the hardware model of every node (`SupportedModels` of the package's own discovery manifest), and the version validated for the target solution version. See [pre-cluster-verification.md](../../../docs/pre-cluster-verification.md) and [os-configuration-and-arm-deployment.md](../../../docs/os-configuration-and-arm-deployment.md#sbe-the-oems-solution-builder-extension). After the deployment, `Get-AzureLocalSbeImportPlan.ps1` (Phase 06, task 11) lists the files and the exact `Add-SolutionUpdate` commands to import the same package (printed, not executed).
 

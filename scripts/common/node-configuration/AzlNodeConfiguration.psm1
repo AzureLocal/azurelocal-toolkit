@@ -186,6 +186,31 @@ function Get-AzlSbeDeliveryRoute {
     return ''
 }
 
+function Resolve-AzlSbeDeliveryRoute {
+    <#
+    .SYNOPSIS
+        The route the OS configuration uses to put the SBE on the nodes: the value of hardware.sbe.delivery, else winrm_copy when an SBE package is configured. Pure.
+    .DESCRIPTION
+        The SBE side-load is the default whenever a package is configured (owner decision 2026-12-12, L-378, L-382). The Sbe step checks each node first
+        and copies the package only when it is missing. Both routes stay available and are chosen by the variable hardware.sbe.delivery:
+          winrm_copy  the toolkit copies the files over WinRM (the default).
+          node_pull   each node downloads the files from hardware.sbe.node_pull_url.
+          skip / none switch the side-load off; any other non-empty value is not a route and also means no delivery.
+        Without a value, winrm_copy applies only when hardware.sbe has a package source (source_path or bundle_path) and hardware.sbe.requirement
+        is not not_applicable; with no package nothing is delivered, as before.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()][object]$Infrastructure)
+    $raw = ([string](Get-AzlProp $Infrastructure 'hardware.sbe.delivery' '')).Trim()
+    if ($raw) { return (Get-AzlSbeDeliveryRoute -Value $raw) }
+    $source = ([string](Get-AzlProp $Infrastructure 'hardware.sbe.source_path' '')).Trim()
+    if (-not $source) { $source = ([string](Get-AzlProp $Infrastructure 'hardware.sbe.bundle_path' '')).Trim() }
+    $requirement = ([string](Get-AzlProp $Infrastructure 'hardware.sbe.requirement' '')).Trim().ToLowerInvariant()
+    if ($source -and $requirement -ne 'not_applicable') { return 'winrm_copy' }
+    return ''
+}
+
 function Get-AzlSbePullUrl {
     # Pure: the address a node pulls one SBE file from. Base is hardware.sbe.node_pull_url: an https:// (or http://) folder
     # address, or a UNC folder (\\server\share\sbe).
@@ -396,7 +421,7 @@ function Get-AzlNodeSpec {
     # The SBE is opt-in: it is side-loaded only when hardware.sbe.delivery is winrm_copy or node_pull, which a person sets. The key has
     # no default; unset, none, skip (or anything else) means no SBE is configured, and then the spec carries no package at all,
     # so the node is never asked to hash, read or open C:\SBE.
-    $sbeDelivery = Get-AzlSbeDeliveryRoute -Value (Get-AzlProp $Infrastructure 'hardware.sbe.delivery')
+    $sbeDelivery = Resolve-AzlSbeDeliveryRoute -Infrastructure $Infrastructure
     $sbe = $null
     if ($SbeBundle -and $sbeDelivery) {
         $oem = Get-AzlOemConfig -Vendor ([string](Get-AzlProp $Infrastructure 'hardware.vendor' '')) -ConfigRoot $ConfigRoot
@@ -1651,4 +1676,4 @@ function Invoke-AzlNodeConfiguration {
     return (& $buildResult '' $false)
 }
 
-Export-ModuleMember -Function Get-AzlOemConfig, Get-AzlSbeBundle, Get-AzlSbeDeliveryRoute, Get-AzlSbePullUrl, Send-AzlSbePackage, Get-AzlSbeNotDeliveredReason, Get-AzlSanVendor, Get-AzlSanDuplicate, Test-AzlSanDeclared, Format-AzlSanDuplicate, Get-AzlNodeSpec, Get-AzlNodeReadParameter, Compare-AzlNodeState, Get-AzlNodeWipeItem, Format-AzlWipeDisk, Format-AzlPlan, Invoke-AzlNodeConfiguration
+Export-ModuleMember -Function Get-AzlOemConfig, Get-AzlSbeBundle, Get-AzlSbeDeliveryRoute, Resolve-AzlSbeDeliveryRoute, Get-AzlSbePullUrl, Send-AzlSbePackage, Get-AzlSbeNotDeliveredReason, Get-AzlSanVendor, Get-AzlSanDuplicate, Test-AzlSanDeclared, Format-AzlSanDuplicate, Get-AzlNodeSpec, Get-AzlNodeReadParameter, Compare-AzlNodeState, Get-AzlNodeWipeItem, Format-AzlWipeDisk, Format-AzlPlan, Invoke-AzlNodeConfiguration

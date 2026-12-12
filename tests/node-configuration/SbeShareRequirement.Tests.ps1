@@ -29,7 +29,7 @@ BeforeAll {
 
     function Get-Spec([string]$Delivery = '', [object]$Share = $null, [object]$Bundle = $null) {
         $infra = Get-Infra
-        if ($Delivery) { $infra['hardware']['sbe']['delivery'] = $Delivery } else { $null = $infra['hardware']['sbe'].Remove('delivery') }
+        if ($Delivery) { $infra['hardware']['sbe']['delivery'] = $Delivery } else { $infra['hardware']['sbe']['delivery'] = 'skip' }
         if ($Delivery -eq 'node_pull') { $infra['hardware']['sbe']['node_pull_url'] = 'https://files.example.invalid/sbe' }
         Get-AzlNodeSpec -Infrastructure $infra -Node $infra.nodes[0] -SbeBundle $Bundle -SbeShare $Share
     }

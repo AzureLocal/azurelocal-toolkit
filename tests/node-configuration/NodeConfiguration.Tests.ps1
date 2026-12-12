@@ -1135,6 +1135,23 @@ Describe 'SBE delivered last, together with the Unknown handling of the node scr
     }
 }
 
+Describe 'The SBE delivery route defaults to winrm_copy when a package path is set' {
+    It 'no delivery set with a package path defaults to winrm_copy; node_pull and skip stay explicit' {
+        $r = & {
+            @(
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure @{ hardware = @{ sbe = @{ bundle_path = 'D:\sbe' } } }),
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure @{ hardware = @{ sbe = @{ source_path = '\\files\sbe' } } }),
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure @{ hardware = @{ sbe = @{ source_path = '\\files\sbe'; delivery = 'node_pull' } } }),
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure @{ hardware = @{ sbe = @{ source_path = '\\files\sbe'; delivery = 'skip' } } }),
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure @{ hardware = @{ sbe = @{ source_path = '\\files\sbe'; requirement = 'not_applicable' } } }),
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure @{ hardware = @{ sbe = @{ publisher = 'Dell' } } }),
+                (Resolve-AzlSbeDeliveryRoute -Infrastructure $null)
+            )
+        }
+        $r | Should -Be @('winrm_copy', 'winrm_copy', 'node_pull', '', '', '', '')
+    }
+}
+
 Describe 'The SBE is opt-in only: nothing is side-loaded unless a person asks for it' {
     BeforeAll {
         # A spec for an infrastructure file that does not ask for the SBE, in each way it can not ask. The bundle is passed on purpose: even with the files at hand nothing is delivered.
@@ -1142,8 +1159,7 @@ Describe 'The SBE is opt-in only: nothing is side-loaded unless a person asks fo
             $infra = Get-Infra
             switch ($Case) {
                 'no hardware.sbe block' { $infra['hardware'].Remove('sbe') }
-                'hardware.sbe without delivery' { $null = $infra['hardware']['sbe'].Remove('delivery') }
-                'delivery empty' { $infra['hardware']['sbe']['delivery'] = '' }
+                'hardware.sbe without delivery or a package path' { $null = $infra['hardware']['sbe'].Remove('delivery'); $null = $infra['hardware']['sbe'].Remove('bundle_path') }
                 'delivery none' { $infra['hardware']['sbe']['delivery'] = 'none' }
                 'delivery skip' { $infra['hardware']['sbe']['delivery'] = 'skip' }
             }
@@ -1151,16 +1167,16 @@ Describe 'The SBE is opt-in only: nothing is side-loaded unless a person asks fo
                 Files = @([pscustomobject]@{ Name = 'SBE_Dell_X_1.0.zip'; Path = 'D:\sbe\SBE_Dell_X_1.0.zip'; Size = 100; Sha256 = 'AA' }, [pscustomobject]@{ Name = 'SBE_Dell_X_1.0.xml'; Path = 'D:\sbe\SBE_Dell_X_1.0.xml'; Size = 10; Sha256 = 'BB' }) }
             Get-AzlNodeSpec -Infrastructure $infra -Node $infra.nodes[0] -SbeBundle $bundle
         }
-        $script:NoSbeCases = @('no hardware.sbe block', 'hardware.sbe without delivery', 'delivery empty', 'delivery none', 'delivery skip')
+        $script:NoSbeCases = @('no hardware.sbe block', 'hardware.sbe without delivery or a package path', 'delivery none', 'delivery skip')
     }
-    It 'the spec carries no package and the Read script is not asked to hash C:\SBE (<_>)' -ForEach @('no hardware.sbe block', 'hardware.sbe without delivery', 'delivery empty', 'delivery none', 'delivery skip') {
+    It 'the spec carries no package and the Read script is not asked to hash C:\SBE (<_>)' -ForEach @('no hardware.sbe block', 'hardware.sbe without delivery or a package path', 'delivery none', 'delivery skip') {
         $spec = Get-NoSbeSpec $_
         $spec.Sbe | Should -BeNullOrEmpty
         $spec.SbeDelivery | Should -Be ''
         $p = Get-AzlNodeReadParameter -Spec $spec
         foreach ($key in 'sbeFiles', 'sbeDir', 'sbeZip', 'driverPaths') { $p.ContainsKey($key) | Should -BeFalse -Because "$key would make the node hash or open C:\SBE" }
     }
-    It 'the Sbe step is Skipped with "no SBE side-loading requested" and the Drivers step with "no SBE configured" (<_>)' -ForEach @('no hardware.sbe block', 'hardware.sbe without delivery', 'delivery empty', 'delivery none', 'delivery skip') {
+    It 'the Sbe step is Skipped with "no SBE side-loading requested" and the Drivers step with "no SBE configured" (<_>)' -ForEach @('no hardware.sbe block', 'hardware.sbe without delivery or a package path', 'delivery none', 'delivery skip') {
         $spec = Get-NoSbeSpec $_
         $plan = @(Compare-AzlNodeState -Spec $spec -State (New-ConfiguredState $spec))
         $sbe = @($plan | Where-Object Step -eq 'Sbe')
@@ -1172,7 +1188,7 @@ Describe 'The SBE is opt-in only: nothing is side-loaded unless a person asks fo
         $drivers[0].Action | Should -Be 'Skipped'
         $drivers[0].Note | Should -Be 'no SBE configured'
     }
-    It 'an absent SBE is never a Change or Blocked item and never reads "NOT DELIVERED" (<_>)' -ForEach @('no hardware.sbe block', 'hardware.sbe without delivery', 'delivery empty', 'delivery none', 'delivery skip') {
+    It 'an absent SBE is never a Change or Blocked item and never reads "NOT DELIVERED" (<_>)' -ForEach @('no hardware.sbe block', 'hardware.sbe without delivery or a package path', 'delivery none', 'delivery skip') {
         $spec = Get-NoSbeSpec $_
         $state = New-ConfiguredState $spec
         $plan = @(Compare-AzlNodeState -Spec $spec -State $state)

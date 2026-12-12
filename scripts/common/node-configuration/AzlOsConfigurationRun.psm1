@@ -190,7 +190,7 @@ function Get-AzlNodeVersionData {
                 if ($v) { $data[$pair[0]] = $v }
             }
             # The SBE is opt-in: the route is shown only when a person asked for one (hardware.sbe.delivery winrm_copy or node_pull). It has no default.
-            $delivery = Get-AzlSbeDeliveryRoute -Value (Get-AzlProp $sbe 'delivery')
+            $delivery = Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra
             if ($delivery) { $data.sbeDelivery = $delivery }
         }
     }
@@ -249,8 +249,8 @@ function Send-AzlStepPlanEvent {
             }
             else {
                 $reason = switch ($step) {
-                    'Sbe' { if (-not (Get-AzlSbeDeliveryRoute -Value (Get-AzlProp $Context.Infra 'hardware.sbe.delivery'))) { 'no SBE side-loading requested (the SBE is opt-in: hardware.sbe.delivery is not winrm_copy or node_pull).' } else { 'the script found nothing to check for this step on this node.' } }
-                    'Drivers' { if (-not (Get-AzlSbeDeliveryRoute -Value (Get-AzlProp $Context.Infra 'hardware.sbe.delivery'))) { 'no SBE configured, so there are no OEM drivers to install from it.' } else { 'the script found nothing to check for this step on this node.' } }
+                    'Sbe' { if (-not (Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra)) { 'no SBE side-loading requested (the SBE is opt-in: hardware.sbe.delivery is not winrm_copy or node_pull).' } else { 'the script found nothing to check for this step on this node.' } }
+                    'Drivers' { if (-not (Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra)) { 'no SBE configured, so there are no OEM drivers to install from it.' } else { 'the script found nothing to check for this step on this node.' } }
                     'NicNames' { 'no port in the file has os_name_override, so no adapter is renamed (renaming is opt-in: the adapters keep the names the OS gave them and the deployment uses those names, found by MAC).' }
                     'ClearStorage' { if (-not $Context.ClearStorage) { 'os_configuration.clear_storage is off, so no storage is wiped.' } else { 'the script found nothing to check for this step on this node.' } }
                     default { 'the script found nothing to check for this step on this node (for example no SAN is configured).' }
@@ -1038,7 +1038,7 @@ function Invoke-AzlNodeRun {
         if ($Record.useSsl -or ($Context.PSObject.Properties['TransportSetting'] -and $Context.TransportSetting -and $Context.TransportSetting.UseSsl)) { $parameters.UseSsl = $true }
         if ($Context.PSObject.Properties['TransportSetting'] -and $Context.TransportSetting) { $parameters.Authentication = $Context.TransportSetting.Authentication }
     }
-    elseif ($Context.CredentialInfo.Credential -and 'Sbe' -in $steps -and (Get-AzlSbeDeliveryRoute -Value (Get-AzlProp $Context.Infra 'hardware.sbe.delivery')) -eq 'winrm_copy') {
+    elseif ($Context.CredentialInfo.Credential -and 'Sbe' -in $steps -and (Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra) -eq 'winrm_copy') {
         # The node is reached over Arc Run Command, which can't carry a file. hardware.sbe.delivery winrm_copy copies the SBE package
         # over WinRM, so the node script gets the local administrator for that one step (the other steps stay on Arc).
         $parameters.Credential = $Context.CredentialInfo.Credential
