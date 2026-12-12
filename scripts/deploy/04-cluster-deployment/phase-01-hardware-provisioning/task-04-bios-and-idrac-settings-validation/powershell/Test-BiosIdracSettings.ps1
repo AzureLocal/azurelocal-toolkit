@@ -84,7 +84,7 @@ function Get-RedfishData {
     # The BMC's own certificate is accepted unless hardware.bmc.verify_certificate is true.
     $tls = @{}
     if (-not $script:VerifyCertificate) { $tls.SkipCertificateCheck = $true }
-    $response = Invoke-RestMethod -Uri $uri -Credential $Credential `
+    $response = Invoke-RestMethod -Uri $uri -Credential $Credential -Authentication Basic `
         -Method Get -ContentType 'application/json' `
         @tls -ErrorAction Stop
     return $response
@@ -102,7 +102,8 @@ function Test-BiosSettings {
 
     $results = @()
     foreach ($key in $DesiredSettings.Keys) {
-        $currentValue = $biosAttributes.$key
+        # An attribute this machine's registry does not have is a failure, not an error that stops the node.
+        $currentValue = if ($biosAttributes.PSObject.Properties[$key]) { $biosAttributes.$key } else { '(not present)' }
         $desiredValue = $DesiredSettings[$key]
         $compliant = ($currentValue -eq $desiredValue)
 
@@ -128,7 +129,8 @@ function Test-IdracSettings {
 
     $results = @()
     foreach ($key in $DesiredSettings.Keys) {
-        $currentValue = $idracAttributes.$key
+        # An attribute this machine's registry does not have is a failure, not an error that stops the node.
+        $currentValue = if ($idracAttributes.PSObject.Properties[$key]) { $idracAttributes.$key } else { '(not present)' }
         $desiredValue = $DesiredSettings[$key]
         $compliant = ($currentValue -eq $desiredValue)
 
@@ -162,7 +164,7 @@ $script:VerifyCertificate = ($null -ne $verifyValue -and ([string]$verifyValue).
 $desiredBios = @{
     "SysProfile"          = "PerfOptimized"
     "LogicalProc"         = "Enabled"
-    "VirtualizationTechnology" = "Enabled"
+    "ProcVirtualization"  = "Enabled"
     "SriovGlobalEnable"   = "Enabled"
     "BootMode"            = "Uefi"
     "SecureBoot"          = "Enabled"
@@ -178,8 +180,8 @@ if ($biosOverride) {
 }
 
 # The iDRAC baseline is one attribute and it is not a choice of a deployment: IPMI over LAN must be on (Dell iDRAC attribute
-# registry, attribute IPMILan.1#Enable). config/variables/docs/MIGRATION.md, To 5.6.21, Not keys, records why there is no key.
-$IdracIpmiLanAttribute = 'IPMILan.1#Enable'
+# registry, attribute IPMILan.1.Enable). config/variables/docs/MIGRATION.md, To 5.6.21, Not keys, records why there is no key.
+$IdracIpmiLanAttribute = 'IPMILan.1.Enable'
 $IdracIpmiLanValue = 'Enabled'
 $desiredIdrac = @{ $IdracIpmiLanAttribute = $IdracIpmiLanValue }
 
@@ -256,10 +258,14 @@ Write-Log "  Nodes validated: $($report.Count)" -Level "INFO"
 Write-Log "  Total settings passed: $totalPass" -Level "INFO"
 Write-Log "  Total settings failed: $totalFail" -Level "INFO"
 
+$failedNodes = @($report | Where-Object { $_.PSObject.Properties['Error'] })
+if ($failedNodes.Count -gt 0) {
+    Write-Log "  Nodes that could not be read: $($failedNodes.Count) ($(($failedNodes | ForEach-Object Node) -join ', '))" -Level "ERROR"
+}
 if ($totalFail -gt 0) {
     Write-Log "Run task-05 (Set-BiosIdracSettings.ps1) to remediate non-compliant settings." -Level "WARN"
 }
-else {
+elseif ($failedNodes.Count -eq 0) {
     Write-Log "All settings compliant." -Level "SUCCESS"
 }
 
