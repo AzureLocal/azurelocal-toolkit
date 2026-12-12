@@ -136,6 +136,34 @@
         "hci_resource_provider_object_id": {
           "$ref": "#/$defs/guid",
           "description": "Object ID of the Azure Local resource provider's service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d) in the tenant. Optional: tools look it up when they can read the directory."
+        },
+        "automation_identity": {
+          "description": "The identity that runs automation with no one signed in (pipelines, ZTP, the ARM deployment).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "description": "The kind of identity that runs the automation: a managed identity (preferred, no secret to keep) or a service principal.",
+              "type": "string",
+              "enum": [
+                "managed_identity",
+                "service_principal"
+              ]
+            },
+            "name": {
+              "description": "Managed identity resource name, or the service principal's display name.",
+              "type": "string"
+            },
+            "client_secret": {
+              "$ref": "#/$defs/kv_ref",
+              "description": "Schema 5.6.39. Service principal only: a secret reference to the client secret (keyvault://<vault>/<secret>, the vault listed in key_vaults; env://<name>, file://<name> or command://<name>). Never the value. Connect-AzureSession.ps1 -AsAutomationIdentity reads it through the toolkit resolver, in memory; a keyvault:// reference is read with a sign-in that already exists for the tenant. Prefer certificate_thumbprint, which needs no secret. Leave it out for a managed identity."
+            },
+            "certificate_thumbprint": {
+              "description": "Schema 5.6.39. Service principal only: thumbprint (40 hex characters) of the service principal certificate in the certificate store of the machine that runs the automation (CurrentUser or LocalMachine My). Connect-AzureSession.ps1 -AsAutomationIdentity signs in with it before it considers client_secret. Not a secret.",
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{40}$"
+            }
+          }
         }
       }
     },

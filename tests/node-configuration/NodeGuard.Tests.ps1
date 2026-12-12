@@ -319,13 +319,64 @@ Describe 'Guarded change engine: the repair ladder, one rung at a time' {
         @((Get-FinalState $w).restoredItems) | Should -Contain 'UnusedAdapters/aabbccddee02'
     }
 
-    It 'never re-applies the configuration and never restarts the NIC as a repair' {
+    It 'does not re-apply or restart the NIC when the failing check is the gateway (only an address failure gets those rungs)' {
         $w = New-World
         $w.Ok.gateway = { ($w.Applied.Count -eq 0) -or ($w.Restored.Count -gt 0) }.GetNewClosure()
         Set-World $w @(& $script:MgmtItem)
         Invoke-World $w | Should -Be 'RolledBack'
         @($w.Calls | Where-Object { $_ -like 'Apply *' }).Count | Should -Be 1
         $w.Calls | Should -Not -Contain 'RestartNic'
+    }
+
+    It 'rung ReApplyAddress: an address check that failed because the address is not there recovers when the address is applied again' {
+        $w = New-World
+        $w.Ok.address = { ($w.Applied.Count -eq 0) -or (@($w.Calls | Where-Object { $_ -like 'Apply *' }).Count -ge 2) }.GetNewClosure()
+        Set-World $w @(& $script:MgmtItem)
+        Invoke-World $w | Should -Be 'Committed'
+        @((Get-FinalState $w).repairs | Where-Object ok).rung | Should -Contain 'ReApplyAddress'
+        $w.Restored.Count | Should -Be 0
+        $w.Calls | Should -Not -Contain 'RestartNic'
+    }
+
+    It 'rung RestartNic: an address that only appears after the adapter restarts recovers without a restore' {
+        $w = New-World
+        $w.Ok.address = { ($w.Applied.Count -eq 0) -or ($w.Calls -contains 'RestartNic') }.GetNewClosure()
+        Set-World $w @(& $script:MgmtItem)
+        Invoke-World $w | Should -Be 'Committed'
+        @((Get-FinalState $w).repairs | Where-Object ok).rung | Should -Contain 'RestartNic'
+        $w.Restored.Count | Should -Be 0
+    }
+
+    It 'an address that never appears still ends in the restore after ReApplyAddress and RestartNic have each run once' {
+        $w = New-World
+        $w.Ok.address = { ($w.Applied.Count -eq 0) -or ($w.Restored.Count -gt 0) }.GetNewClosure()
+        Set-World $w @(& $script:MgmtItem)
+        Invoke-World $w | Should -Be 'RolledBack'
+        $order = @((Get-FinalState $w).repairs | ForEach-Object { $_.rung })
+        @($order | Where-Object { $_ -eq 'ReApplyAddress' }).Count | Should -Be 1
+        @($order | Where-Object { $_ -eq 'RestartNic' }).Count | Should -Be 1
+        $order | Should -Contain 'RestoreItem'
+        ([array]::IndexOf($order, 'ReApplyAddress')) | Should -BeLessThan ([array]::IndexOf($order, 'RestoreItem'))
+        ([array]::IndexOf($order, 'RestartNic')) | Should -BeLessThan ([array]::IndexOf($order, 'RestoreItem'))
+    }
+
+    It 'the new address rungs touch only the management item: a healthy other port is not applied again or restarted' {
+        $w = New-World
+        $w.Ok.address = { ($w.Applied.Count -eq 0) -or ($w.Restored.Count -gt 0) }.GetNewClosure()
+        Set-World $w @((& $script:MgmtItem), (New-Item2 'Network/aabbccddee09' 'nic-static' @{ mac = 'aabbccddee09'; ip = '10.0.1.60'; prefix = 24 }))
+        Invoke-World $w | Should -Be 'RolledBack'
+        @($w.Calls | Where-Object { $_ -eq 'Apply Network/aabbccddee09' }).Count | Should -Be 1
+        @($w.Calls | Where-Object { $_ -eq 'RestartNic' }).Count | Should -Be 1
+    }
+
+    It 'a move of the management address skips ReApplyAddress and goes on to RestartNic and the restore' {
+        $w = New-World
+        $w.Ok.address = { ($w.Applied.Count -eq 0) -or ($w.Restored.Count -gt 0) }.GetNewClosure()
+        Set-World $w @(New-Item2 'Network/aabbccddee01' 'nic-static' @{ management = $true; move = $true; ip = '10.0.0.60'; prefix = 24; gateway = '10.0.0.1'; dns = @('10.0.0.2') })
+        Invoke-World $w | Should -Be 'RolledBack'
+        @($w.Calls | Where-Object { $_ -like 'Apply *' }).Count | Should -Be 1
+        $w.Calls | Should -Contain 'RestartNic'
+        @((Get-FinalState $w).repairs | ForEach-Object { $_.rung }) | Should -Not -Contain 'ReApplyAddress'
     }
 
     It 'runs the rungs in the designed order and ends in the whole restore' {

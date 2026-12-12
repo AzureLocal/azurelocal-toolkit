@@ -56,7 +56,7 @@
       ports     the ports that were cleaned have no address and no default route
       arc       the Arc agent service runs and reports Connected (evidence)
     Repair ladder, each rung followed by a re-check: ReProbe (one more look, no change) -> RestartArcAgent (only if Arc was in use) -> RestoreItem (the
-    failing item only) -> ReEnableAdapter -> the whole snapshot (RolledBack). No re-apply and no NIC restart: after a failed probe the next step is a restore.
+    failing item only) -> ReEnableAdapter -> the whole snapshot (RolledBack). A failed gateway, DNS or WinRM check goes straight to a restore; a failed ADDRESS check first tries ReApplyAddress and RestartNic once each.
 
     The node text is Windows PowerShell 5.1 syntax (no ternary, ??, &&). Everything that touches the node goes through
     Invoke-GuardOp, so only New-GuardRealOps (not run on a host) calls Windows cmdlets.
@@ -354,7 +354,8 @@ function Invoke-GuardFullRollback($cfg, $st, [string]$reason, [string]$FinalStat
 }
 
 # ---- repair ladder: returns @{ recovered; undone; rung }. One re-probe, the Arc agent services (only if Arc is in use), the failing item, the disabled adapter.
-# No re-apply and no NIC restart: after a failed probe the next step is a restore.
+# A failed gateway, DNS or WinRM check goes straight to a restore. Only when the ADDRESS check fails (the intended address is missing or not Preferred) are two
+# bounded, non-destructive rungs tried first, once each: ReApplyAddress (applying a static address adds it only if missing and removes nothing) and RestartNic.
 function Invoke-GuardRepair($cfg, $st, $failed) {
     $names = @($failed | ForEach-Object { $_.name })
     $settle = [int](Get-GuardProp $cfg 'repairSeconds' 45)
@@ -367,6 +368,12 @@ function Invoke-GuardRepair($cfg, $st, $failed) {
     $rungs = @()
     $rungs += , @('ReProbe', $null, $false)
     if ($arcBefore.Count) { $rungs += , @('RestartArcAgent', $null, $false) }
+    if ($names -contains 'address') {
+        # Only the management item the address check is about: a healthy other port is never touched, and a MOVE (the address leaves a source port first) goes
+        # straight to the restore, because applying it again could leave the address on the wrong port or the route and DNS set on a port that does not hold it.
+        foreach ($i in $items) { if ((Test-GuardManagementItem $i) -and -not [bool](Get-GuardProp $i 'move' $false)) { $rungs += , @('ReApplyAddress', $i, $false) } }
+        foreach ($i in $items) { if (Test-GuardManagementItem $i) { $rungs += , @('RestartNic', $i, $false) } }
+    }
     $rev = @($items); [array]::Reverse($rev)
     foreach ($i in $rev) { if ($candidateKinds -contains [string]$i.kind) { $rungs += , @('RestoreItem', $i, $true) } }
     foreach ($i in $rev) { if ([string]$i.kind -eq 'nic-disable') { $rungs += , @('ReEnableAdapter', $i, $true) } }
@@ -380,6 +387,8 @@ function Invoke-GuardRepair($cfg, $st, $failed) {
             switch ($rung) {
                 'ReProbe' { Invoke-GuardOp Sleep 10; $detail = 'probed again without changing anything' }
                 'RestartArcAgent' { Invoke-GuardOp RestartArcAgent; $detail = 'himds, GCArcService and ExtensionService restarted' }
+                'ReApplyAddress' { Invoke-GuardOp ApplyItem $item; $detail = ('the address of ' + $item.id + ' was applied again (added only if it was missing; nothing was removed)') }
+                'RestartNic' { Invoke-GuardOp RestartNic ([string]$item.mac); Invoke-GuardOp Sleep 15; $detail = ('adapter ' + $item.mac + ' restarted') }
                 'RestoreItem' { $f = @(Restore-GuardItems $cfg $st @([string]$item.id)); if ($f.Count) { throw ($f -join '; ') }; $detail = ('snapshot of ' + $item.id + ' restored') }
                 'ReEnableAdapter' { Invoke-GuardOp EnableAdapter ([string]$item.mac); $done = @(Get-GuardProp $st 'restoredItems' @()) + [string]$item.id; Set-GuardProp $st 'restoredItems' @($done | Select-Object -Unique); $detail = ('adapter ' + $item.mac + ' enabled') }
             }
@@ -1054,6 +1063,7 @@ function New-GuardRealOps {
     }
     $ops.RestartArcAgent = { foreach ($n in 'himds', 'GCArcService', 'ExtensionService') { if (Get-Service $n -ErrorAction SilentlyContinue) { Restart-Service -Name $n -Force -ErrorAction SilentlyContinue } } }
     $ops.EnableAdapter = { param($mac) $a = Get-GuardAdapter $mac; if ($a) { Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop } }
+    $ops.RestartNic = { param($mac) $a = Get-GuardAdapter $mac; if (-not $a) { throw ('AdapterMissing: no port with MAC ' + $mac + ' to restart') }; Restart-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop }
     return $ops
 }
 '@

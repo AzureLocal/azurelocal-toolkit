@@ -296,6 +296,15 @@
               "$ref": "#/$defs/guid",
               "description": "Client (application) ID of the identity (GUID). Not a secret."
             },
+            "client_secret": {
+              "$ref": "#/$defs/kv_ref",
+              "description": "Schema 5.6.39. Service principal only: a secret reference to the client secret (keyvault://<vault>/<secret>, the vault listed in key_vaults; env://<name>, file://<name> or command://<name>). Never the value. Connect-AzureSession.ps1 -AsAutomationIdentity reads it through the toolkit resolver, in memory; a keyvault:// reference is read with a sign-in that already exists for the tenant. Prefer certificate_thumbprint, which needs no secret. Leave it out for a managed identity."
+            },
+            "certificate_thumbprint": {
+              "description": "Schema 5.6.39. Service principal only: thumbprint (40 hex characters) of the service principal certificate in the certificate store of the machine that runs the automation (CurrentUser or LocalMachine My). Connect-AzureSession.ps1 -AsAutomationIdentity signs in with it before it considers client_secret. Not a secret.",
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{40}$"
+            },
             "object_id": {
               "$ref": "#/$defs/guid",
               "description": "Object ID (GUID) of the identity's principal in Microsoft Entra ID. Not a secret. The Terraform identity module assigns the roles of the deployment identity to this ID. Read it from the identity in the Azure portal, or with Get-AzADServicePrincipal."
