@@ -86,7 +86,7 @@ function Get-RedfishData {
     param([string]$BaseUri, [string]$Endpoint, [PSCredential]$Credential)
     $uri = "$BaseUri$Endpoint"
     $tls = Get-RedfishTlsArgument
-    return Invoke-RestMethod -Uri $uri -Credential $Credential -Method Get -ContentType 'application/json' @tls
+    return Invoke-RestMethod -Uri $uri -Credential $Credential -Authentication Basic -Method Get -ContentType 'application/json' @tls
 }
 
 function Set-RedfishAttribute {
@@ -99,7 +99,7 @@ function Set-RedfishAttribute {
     $uri = "$BaseUri$Endpoint"
     $body = @{ Attributes = $Attributes } | ConvertTo-Json -Depth 5
     $tls = Get-RedfishTlsArgument
-    return Invoke-RestMethod -Uri $uri -Credential $Credential -Method Patch -Body $body -ContentType 'application/json' @tls
+    return Invoke-RestMethod -Uri $uri -Credential $Credential -Authentication Basic -Method Patch -Body $body -ContentType 'application/json' @tls
 }
 
 function New-BiosConfigJob {
@@ -109,7 +109,7 @@ function New-BiosConfigJob {
         TargetSettingsURI = "$($script:IdracSystemPath)/Bios/Settings"
     } | ConvertTo-Json
     $tls = Get-RedfishTlsArgument
-    return Invoke-RestMethod -Uri $uri -Credential $Credential -Method Post -Body $body -ContentType 'application/json' @tls
+    return Invoke-RestMethod -Uri $uri -Credential $Credential -Authentication Basic -Method Post -Body $body -ContentType 'application/json' @tls
 }
 
 function Invoke-GracefulReboot {
@@ -117,7 +117,7 @@ function Invoke-GracefulReboot {
     $uri = "$BaseUri$($script:IdracSystemPath)/Actions/ComputerSystem.Reset"
     $body = @{ ResetType = "GracefulRestart" } | ConvertTo-Json
     $tls = Get-RedfishTlsArgument
-    return Invoke-RestMethod -Uri $uri -Credential $Credential -Method Post -Body $body -ContentType 'application/json' @tls
+    return Invoke-RestMethod -Uri $uri -Credential $Credential -Authentication Basic -Method Post -Body $body -ContentType 'application/json' @tls
 }
 
 #region Main
@@ -140,7 +140,7 @@ $script:VerifyCertificate = ($null -ne $verifyValue -and ([string]$verifyValue).
 $desiredBios = @{
     "SysProfile"          = "PerfOptimized"
     "LogicalProc"         = "Enabled"
-    "VirtualizationTechnology" = "Enabled"
+    "ProcVirtualization"  = "Enabled"
     "SriovGlobalEnable"   = "Enabled"
     "BootMode"            = "Uefi"
     "SecureBoot"          = "Enabled"
@@ -154,8 +154,8 @@ if ($biosOverride) {
 }
 
 # The iDRAC baseline is one attribute and it is not a choice of a deployment: IPMI over LAN must be on (Dell iDRAC attribute
-# registry, attribute IPMILan.1#Enable). config/variables/docs/MIGRATION.md, To 5.6.21, Not keys, records why there is no key.
-$IdracIpmiLanAttribute = 'IPMILan.1#Enable'
+# registry, attribute IPMILan.1.Enable). config/variables/docs/MIGRATION.md, To 5.6.21, Not keys, records why there is no key.
+$IdracIpmiLanAttribute = 'IPMILan.1.Enable'
 $IdracIpmiLanValue = 'Enabled'
 $desiredIdrac = @{ $IdracIpmiLanAttribute = $IdracIpmiLanValue }
 

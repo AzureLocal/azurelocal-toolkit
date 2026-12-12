@@ -90,9 +90,9 @@ Describe 'The BIOS and iDRAC scripts read the BMC login from the infrastructure 
             $global:BiosTest.Calls.Add([pscustomobject]@{ Method = [string]$Method; Uri = [string]$Uri; User = $Credential.UserName; PasswordMatches = ($Credential.GetNetworkCredential().Password -eq $expected); SkipCertificateCheck = [bool]$SkipCertificateCheck })
             if ($Method -ne 'Get') { return [pscustomobject]@{ Done = $true } }
             if ($Uri -like '*/Bios') {
-                return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'Custom'; LogicalProc = 'Enabled'; VirtualizationTechnology = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } }
+                return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'Custom'; LogicalProc = 'Enabled'; ProcVirtualization = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } }
             }
-            return [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1#Enable' = 'Enabled' } }
+            return [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1.Enable' = 'Enabled' } }
         }
         Mock Get-Credential { throw 'A prompt must never be shown.' }
         Mock Read-Host { throw 'A prompt must never be shown.' }
@@ -175,8 +175,8 @@ Describe 'The BIOS and iDRAC scripts read the BMC login from the infrastructure 
 Describe 'Test-BiosIdracSettings.ps1 still tests what it tested' {
     It 'reports the BIOS value that differs from the baseline and the ones that match' {
         Mock Invoke-RestMethod {
-            if ($Uri -like '*/Bios') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'Custom'; LogicalProc = 'Enabled'; VirtualizationTechnology = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } } }
-            [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1#Enable' = 'Enabled' } }
+            if ($Uri -like '*/Bios') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'Custom'; LogicalProc = 'Enabled'; ProcVirtualization = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } } }
+            [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1.Enable' = 'Enabled' } }
         }
         $output = Join-Path $TestDrive 'validation.json'
         $null = & $script:TestScript -InfrastructureFile (New-InfraFile) -OutputPath $output 6>&1 3>&1
@@ -196,8 +196,8 @@ Describe 'Set-BiosIdracSettings.ps1 still changes what it changed' {
         Mock Invoke-RestMethod {
             $global:BiosTest.Calls.Add([pscustomobject]@{ Method = [string]$Method; Uri = [string]$Uri; Body = [string]$Body })
             if ($Method -ne 'Get') { return [pscustomobject]@{ Done = $true } }
-            if ($Uri -like '*/Bios') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'Custom'; LogicalProc = 'Enabled'; VirtualizationTechnology = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } } }
-            [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1#Enable' = 'Enabled' } }
+            if ($Uri -like '*/Bios') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'Custom'; LogicalProc = 'Enabled'; ProcVirtualization = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } } }
+            [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1.Enable' = 'Enabled' } }
         }
     }
     It 'sends the one BIOS change and the configuration job to every node, and nothing else' {

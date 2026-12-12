@@ -83,6 +83,33 @@ function Get-AzlArmMandatoryProvider {
     return [string[]]@($script:MandatoryProviders)
 }
 
+# Simplified machine provisioning (preview) adds these to the 13 (Microsoft Learn: Install the operating system and register Azure Local
+# machines by using simplified machine provisioning, Azure prerequisites), and the subscription feature below.
+$script:SimplifiedProvisioningProviders = @('Microsoft.DeviceOnboarding', 'Microsoft.Edge', 'Microsoft.ManagedIdentity', 'Microsoft.PolicyInsights')
+$script:SimplifiedProvisioningFeature = [pscustomobject]@{ ProviderNamespace = 'Microsoft.DeviceOnboarding'; FeatureName = 'AzureLocalZTP' }
+
+function Get-AzlSimplifiedProvisioningProvider {
+    <#
+    .SYNOPSIS
+        The resource providers simplified machine provisioning needs on top of the 13 mandatory ones (scenario.os_install simplified).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    return [string[]]@($script:SimplifiedProvisioningProviders)
+}
+
+function Get-AzlSimplifiedProvisioningFeature {
+    <#
+    .SYNOPSIS
+        The subscription feature simplified machine provisioning needs: Microsoft.DeviceOnboarding/AzureLocalZTP.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+    return [pscustomobject]@{ ProviderNamespace = $script:SimplifiedProvisioningFeature.ProviderNamespace; FeatureName = $script:SimplifiedProvisioningFeature.FeatureName }
+}
+
 function Get-AzlArmRequiredAction {
     <#
     .SYNOPSIS
@@ -2461,4 +2488,4 @@ function Invoke-AzlArmDeploymentRun {
 }
 
             if (-not (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)) { return $null } # not on Linux: unknown, not false
-Export-ModuleMember -Function Get-AzlArmRunSettingValue, Get-AzlArmSolutionOsBuild, Test-AzlArmPreClusterVerification, Get-AzlArmMandatoryProvider, Get-AzlArmRequiredAction, Resolve-AzlArmSbeCatalogFile, Get-AzlArmRunSetting, Read-AzlArmSbeCatalog, Test-AzlArmSolutionVersionMatch, ConvertFrom-AzlArmOsBuild, Test-AzlArmSbeSolution, Write-AzlArmEvent, Test-AzlArmRunTransition, New-AzlArmRunState, Set-AzlArmRunState, Get-AzlArmFailedStep, Get-AzlArmFailureDetail, Get-AzlArmClusterCheck, Get-AzlArmTestClusterReportPath, Get-AzlArmEmbeddedJson, Get-AzlArmValidatorResult, Format-AzlArmFailureLine, Select-AzlArmCurrentStep, Get-AzlArmKnownIssue, Find-AzlArmKnownIssue, Get-AzlArmParameterSource, Test-AzlArmRequiredKey, Format-AzlArmParameterSource, New-AzlArmAzureAdapter, Read-AzlArmOsReport, Get-AzlArmPreconditionName, Invoke-AzlArmPrecondition, Test-AzlArmSnapshotFresh, Get-AzlArmPhaseOutcome, Wait-AzlArmPhase, Resolve-AzlArmValidateAction, Resolve-AzlArmDeployAction, Get-AzlArmParameterHash, ConvertTo-AzlArmStepStatus, Hide-AzlArmSecret, Invoke-AzlArmDeploymentRun
+Export-ModuleMember -Function Get-AzlArmRunSettingValue, Get-AzlArmSolutionOsBuild, Test-AzlArmPreClusterVerification, Get-AzlArmMandatoryProvider, Get-AzlSimplifiedProvisioningProvider, Get-AzlSimplifiedProvisioningFeature, Get-AzlArmRequiredAction, Resolve-AzlArmSbeCatalogFile, Get-AzlArmRunSetting, Read-AzlArmSbeCatalog, Test-AzlArmSolutionVersionMatch, ConvertFrom-AzlArmOsBuild, Test-AzlArmSbeSolution, Write-AzlArmEvent, Test-AzlArmRunTransition, New-AzlArmRunState, Set-AzlArmRunState, Get-AzlArmFailedStep, Get-AzlArmFailureDetail, Get-AzlArmClusterCheck, Get-AzlArmTestClusterReportPath, Get-AzlArmEmbeddedJson, Get-AzlArmValidatorResult, Format-AzlArmFailureLine, Select-AzlArmCurrentStep, Get-AzlArmKnownIssue, Find-AzlArmKnownIssue, Get-AzlArmParameterSource, Test-AzlArmRequiredKey, Format-AzlArmParameterSource, New-AzlArmAzureAdapter, Read-AzlArmOsReport, Get-AzlArmPreconditionName, Invoke-AzlArmPrecondition, Test-AzlArmSnapshotFresh, Get-AzlArmPhaseOutcome, Wait-AzlArmPhase, Resolve-AzlArmValidateAction, Resolve-AzlArmDeployAction, Get-AzlArmParameterHash, ConvertTo-AzlArmStepStatus, Hide-AzlArmSecret, Invoke-AzlArmDeploymentRun

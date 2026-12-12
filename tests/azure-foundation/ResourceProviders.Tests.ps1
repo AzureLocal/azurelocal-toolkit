@@ -20,11 +20,15 @@ BeforeAll {
     Import-Module powershell-yaml
     Import-Module ([IO.Path]::Combine($repo, 'scripts', 'common', 'arm-deployment', 'AzlArmDeploymentRun.psm1')) -Force
     $script:Providers = @(Get-AzlArmMandatoryProvider)
+    $script:SimplifiedProviders = @(Get-AzlSimplifiedProvisioningProvider)
+    $script:Feature = Get-AzlSimplifiedProvisioningFeature
 
     function Get-AzContext { [CmdletBinding()] param() }
     function Set-AzContext { [CmdletBinding()] param([string]$SubscriptionId, [string]$Tenant) }
     function Get-AzResourceProvider { [CmdletBinding()] param([string]$ProviderNamespace) }
     function Register-AzResourceProvider { [CmdletBinding()] param([string]$ProviderNamespace) }
+    function Get-AzProviderFeature { [CmdletBinding()] param([string]$FeatureName, [string]$ProviderNamespace) }
+    function Register-AzProviderFeature { [CmdletBinding()] param([string]$FeatureName, [string]$ProviderNamespace) }
     function az { }
 
     $global:AzlRpTenant = [guid]::NewGuid().ToString()
@@ -32,12 +36,15 @@ BeforeAll {
     $global:AzlRpHome = [guid]::NewGuid().ToString()
 
     function New-InfraFile {
-        param([object]$Tenant = $global:AzlRpTenant, [object]$Subscription = $global:AzlRpSubscription)
+        param([object]$Tenant = $global:AzlRpTenant, [object]$Subscription = $global:AzlRpSubscription, [string]$OsInstall, [string]$SiteSubscription)
         $azure = [ordered]@{}
         if ($null -ne $Tenant) { $azure.tenant_id = $Tenant }
         if ($null -ne $Subscription) { $azure.subscription_id = $Subscription }
+        $doc = [ordered]@{ azure = $azure }
+        if ($OsInstall) { $doc.scenario = [ordered]@{ os_install = $OsInstall } }
+        if ($SiteSubscription) { $doc.provisioning = [ordered]@{ simplified = [ordered]@{ subscription_id = $SiteSubscription } } }
         $file = Join-Path $TestDrive "infra-$([guid]::NewGuid().ToString('N').Substring(0, 6)).yml"
-        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml ([ordered]@{ azure = $azure }))
+        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml $doc)
         $file
     }
     function Reset-State {
@@ -49,6 +56,11 @@ BeforeAll {
         $global:AzlRpRegisterFails = @()
         $global:AzlRpAzCalls = [System.Collections.Generic.List[string]]::new()
         $global:AzlRpNow = [datetime]'2026-01-01T00:00:00Z'
+        $global:AzlRpFeatureState = 'NotRegistered'
+        $global:AzlRpFeatureReads = 0
+        $global:AzlRpFeatureBecomes = 0     # read number from which the feature is Registered (0: never)
+        $global:AzlRpFeatureRegistered = 0
+        $global:AzlRpOrder = [System.Collections.Generic.List[string]]::new()
     }
     function Invoke-Tool([string]$Script, [string]$File, [hashtable]$Extra = @{}, [switch]$DryRun) {
         $global:LASTEXITCODE = $null
@@ -61,7 +73,7 @@ BeforeAll {
     }
 }
 
-AfterAll { Remove-Variable -Name AzlRpTenant, AzlRpSubscription, AzlRpHome, AzlRpState, AzlRpReads, AzlRpBecomes, AzlRpRegistered, AzlRpContexts, AzlRpRegisterFails, AzlRpAzCalls, AzlRpNow -Scope Global -ErrorAction SilentlyContinue }
+AfterAll { Remove-Variable -Name AzlRpFeatureState, AzlRpFeatureReads, AzlRpFeatureBecomes, AzlRpFeatureRegistered, AzlRpOrder -Scope Global -ErrorAction SilentlyContinue; Remove-Variable -Name AzlRpTenant, AzlRpSubscription, AzlRpHome, AzlRpState, AzlRpReads, AzlRpBecomes, AzlRpRegistered, AzlRpContexts, AzlRpRegisterFails, AzlRpAzCalls, AzlRpNow -Scope Global -ErrorAction SilentlyContinue }
 
 Describe 'the provider list' {
     It 'is the 13 providers of Microsoft Learn, with Microsoft.KeyVault' {
@@ -71,9 +83,24 @@ Describe 'the provider list' {
     }
 }
 
+Describe 'the simplified machine provisioning list' {
+    It 'is the four providers and the feature of Microsoft Learn' {
+        @($script:SimplifiedProviders | Sort-Object) | Should -Be @('Microsoft.DeviceOnboarding', 'Microsoft.Edge', 'Microsoft.ManagedIdentity', 'Microsoft.PolicyInsights')
+        $script:Feature.ProviderNamespace | Should -Be 'Microsoft.DeviceOnboarding'
+        $script:Feature.FeatureName | Should -Be 'AzureLocalZTP'
+        @($script:SimplifiedProviders | Where-Object { $script:Providers -contains $_ }).Count | Should -Be 0
+    }
+}
+
 Describe 'Register-ResourceProviders.ps1' {
     BeforeEach {
         Reset-State
+        Mock Get-AzProviderFeature {
+            $global:AzlRpFeatureReads++
+            $state = if ($global:AzlRpFeatureBecomes -gt 0 -and $global:AzlRpFeatureReads -ge $global:AzlRpFeatureBecomes) { 'Registered' } else { $global:AzlRpFeatureState }
+            [pscustomobject]@{ FeatureName = $FeatureName; ProviderName = $ProviderNamespace; RegistrationState = $state }
+        }
+        Mock Register-AzProviderFeature { $global:AzlRpFeatureRegistered++; $global:AzlRpOrder.Add('feature'); [pscustomobject]@{ FeatureName = $FeatureName; RegistrationState = 'Registering' } }
         Mock Get-AzContext { [pscustomobject]@{ Tenant = [pscustomobject]@{ Id = $global:AzlRpTenant }; Subscription = [pscustomobject]@{ Id = $global:AzlRpHome } } }
         Mock Set-AzContext { $global:AzlRpContexts.Add($SubscriptionId) }
         Mock Get-AzResourceProvider {
@@ -85,10 +112,66 @@ Describe 'Register-ResourceProviders.ps1' {
         Mock Register-AzResourceProvider {
             if ($global:AzlRpRegisterFails -contains $ProviderNamespace) { throw 'The client does not have authorization to perform action.' }
             $global:AzlRpRegistered.Add($ProviderNamespace)
+            $global:AzlRpOrder.Add($ProviderNamespace)
             [pscustomobject]@{ ProviderNamespace = $ProviderNamespace; RegistrationState = 'Registering' }
         }
         Mock Start-Sleep { $global:AzlRpNow = $global:AzlRpNow.AddSeconds($Seconds) }
         Mock Get-Date { $global:AzlRpNow }
+    }
+
+    It 'does not read or register the feature when scenario.os_install is not simplified' {
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'iso')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        Should -Invoke Get-AzProviderFeature -Times 0 -Exactly
+        @($global:AzlRpRegistered | Sort-Object) | Should -Be @($script:Providers | Sort-Object)
+    }
+
+    It 'with scenario.os_install simplified registers the feature first, then the 13 and the four providers' {
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $global:AzlRpFeatureRegistered | Should -Be 1
+        $global:AzlRpOrder[0] | Should -Be 'feature'
+        @($global:AzlRpRegistered | Sort-Object) | Should -Be @(@($script:Providers + $script:SimplifiedProviders) | Sort-Object)
+        $r.Text | Should -Match 'run this script again with -Wait'
+    }
+
+    It 'leaves a registered feature alone' {
+        $global:AzlRpFeatureState = 'Registered'
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $global:AzlRpFeatureRegistered | Should -Be 0
+        @($r.Rows | Where-Object { $_.Provider -like '*AzureLocalZTP*' }).Action | Should -Be 'AlreadyRegistered'
+    }
+
+    It 'plans the feature and the 17 providers under -WhatIf and registers nothing' {
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'simplified') -DryRun
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $global:AzlRpFeatureRegistered | Should -Be 0
+        $global:AzlRpRegistered.Count | Should -Be 0
+        @($r.Rows | Where-Object Action -EQ 'WouldRegister').Count | Should -Be 18
+    }
+
+    It 'with -Wait registers Microsoft.DeviceOnboarding again once the feature is Registered, and waits for it' {
+        $global:AzlRpFeatureBecomes = 3
+        foreach ($p in @($script:Providers + $script:SimplifiedProviders)) { $global:AzlRpBecomes[$p] = 2 }
+        $global:AzlRpBecomes[$script:Feature.ProviderNamespace] = 4
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'simplified') @{ Wait = $true; PollSeconds = 5 }
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        @($global:AzlRpRegistered | Where-Object { $_ -eq $script:Feature.ProviderNamespace }).Count | Should -Be 2
+        $r.Text | Should -Match 'registered again so it picks up the feature'
+        $r.Text | Should -Not -Match 'not Registered after'
+    }
+
+    It 'with -Wait ends with exit code 1 when the feature is still registering after -MaxWaitMinutes' {
+        foreach ($p in @($script:Providers + $script:SimplifiedProviders)) { $global:AzlRpState[$p] = 'Registered' }
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'simplified') @{ Wait = $true; MaxWaitMinutes = 1; PollSeconds = 30 }
+        $r.ExitCode | Should -Be 1
+        @($r.Rows | Where-Object { $_.Action -eq 'TimedOut' -and $_.Provider -like '*AzureLocalZTP*' }).Count | Should -Be 1
+    }
+
+    It 'warns when the simplified provisioning site is in another subscription' {
+        $r = Invoke-Tool $script:Register (New-InfraFile -OsInstall 'simplified' -SiteSubscription ([guid]::NewGuid().ToString())) -DryRun
+        $r.Text | Should -Match 'provisioning\.simplified\.subscription_id names another subscription'
     }
 
     It 'registers every provider of the toolkit list that is not registered, in the subscription of the file' {
@@ -248,6 +331,19 @@ Describe 'Test-ResourceProviders.ps1' {
             [pscustomobject]@{ ProviderNamespace = $ProviderNamespace; RegistrationState = $state }
         }
         Mock Register-AzResourceProvider { throw 'The check script must not register.' }
+        Mock Get-AzProviderFeature { [pscustomobject]@{ FeatureName = $FeatureName; RegistrationState = $global:AzlRpFeatureState } }
+        Mock Register-AzProviderFeature { throw 'The check script must not register.' }
+    }
+
+    It 'with scenario.os_install simplified checks the four providers and the feature too' {
+        $global:AzlRpFeatureState = 'Registered'
+        $r = Invoke-Tool $script:Verify (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Rows.Count | Should -Be 18
+        $global:AzlRpFeatureState = 'Registering'
+        $r = Invoke-Tool $script:Verify (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 1
+        @($r.Rows | Where-Object { -not $_.IsRegistered }).Provider | Should -BeLike '*AzureLocalZTP*'
     }
 
     It 'ends with exit code 0 and one row per provider when all are registered, and registers nothing' {

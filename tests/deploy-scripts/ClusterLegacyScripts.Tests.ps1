@@ -146,9 +146,9 @@ Describe 'The BIOS and iDRAC scripts read hardware.bios and nodes[].bios' {
     BeforeEach {
         Mock Invoke-RestMethod {
             if ($Method -eq 'Get' -and $Uri -like '*/Bios') {
-                return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'PerfOptimized'; LogicalProc = 'Enabled'; VirtualizationTechnology = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } }
+                return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'PerfOptimized'; LogicalProc = 'Enabled'; ProcVirtualization = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } }
             }
-            if ($Method -eq 'Get') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1#Enable' = 'Enabled' } } }
+            if ($Method -eq 'Get') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1.Enable' = 'Enabled' } } }
             [pscustomobject]@{}
         }
         $script:File = New-InfraFile -Extra @{ hardware = [ordered]@{ bmc = [ordered]@{ username = 'iic-bmc'; password = 'env://AZL_TEST_BMC_PASSWORD' }; bios = [ordered]@{ SriovGlobalEnable = 'Disabled' } } } -Nodes @(
