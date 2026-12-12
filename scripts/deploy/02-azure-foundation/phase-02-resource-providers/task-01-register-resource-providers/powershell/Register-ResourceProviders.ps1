@@ -8,6 +8,15 @@
     list of the toolkit, Get-AzlArmMandatoryProvider in scripts/common/arm-deployment/AzlArmDeploymentRun.psm1; the pre-cluster
     verification and the ARM deployment use the same list. This script has no list of its own.
 
+    When scenario.os_install is simplified, the script also registers what simplified machine provisioning (preview) needs (Microsoft
+    Learn: Install the operating system and register Azure Local machines by using simplified machine provisioning, Azure prerequisites):
+    the subscription feature Microsoft.DeviceOnboarding/AzureLocalZTP first, then Microsoft.DeviceOnboarding, Microsoft.Edge,
+    Microsoft.ManagedIdentity and Microsoft.PolicyInsights. The lists are Get-AzlSimplifiedProvisioningFeature and
+    Get-AzlSimplifiedProvisioningProvider in the same module. A feature takes minutes to reach Registered; when it does during -Wait, the
+    script registers Microsoft.DeviceOnboarding again so the feature reaches the provider. Without -Wait, run the script again with -Wait
+    once the feature is Registered. When provisioning.simplified.subscription_id names another subscription, the script warns: register the
+    same set there too.
+
     For each provider it reads the registration state (read only). A provider that is Registered is left alone. A provider that is not is
     registered with Register-AzResourceProvider, behind -WhatIf. With -Wait the script then polls until every provider it registered
     reports Registered, or until -MaxWaitMinutes has passed.
@@ -21,6 +30,8 @@
     Values come only from infrastructure.yml (read through Import-AzlInfrastructure):
         azure.tenant_id          the tenant the sign-in must belong to
         azure.subscription_id    the subscription the providers are registered in
+        scenario.os_install      simplified adds the simplified machine provisioning feature and providers
+        provisioning.simplified.subscription_id   only read to warn when the site is in another subscription
 
     Exit codes: 0 every provider is registered, registering (without -Wait), or planned under -WhatIf; 1 an Azure call failed, a precondition
     failed (not signed in, wrong tenant, Az modules missing) or a provider did not reach Registered within the time; 2 a value in the
@@ -88,9 +99,22 @@ $subscriptionId = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -P
 if ($tenantId -notmatch $Guid) { Exit-InputProblem 'azure.tenant_id is missing or is not a GUID. It is the tenant the sign-in must belong to.' }
 if ($subscriptionId -notmatch $Guid -or $subscriptionId -eq [guid]::Empty.ToString()) { Exit-InputProblem 'azure.subscription_id is missing, not a GUID or the all-zero placeholder. It is the subscription the providers are registered in.' }
 $providers = @(Get-AzlArmMandatoryProvider)
+$simplified = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'scenario.os_install')).Trim() -eq 'simplified'
+$feature = $null
+if ($simplified) {
+    $providers = @($providers + @(Get-AzlSimplifiedProvisioningProvider) | Select-Object -Unique)
+    $feature = Get-AzlSimplifiedProvisioningFeature
+    $siteSubscription = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'provisioning.simplified.subscription_id')).Trim()
+    if ($siteSubscription -match $Guid -and $siteSubscription -ne [guid]::Empty.ToString() -and $siteSubscription -ne $subscriptionId) {
+        Write-Warning "provisioning.simplified.subscription_id names another subscription ($siteSubscription). This run registers only in azure.subscription_id; register the simplified provisioning feature and providers there too."
+    }
+}
+$featureLabel = if ($feature) { "$($feature.ProviderNamespace)/$($feature.FeatureName) (feature)" } else { '' }
 
 # ---- preconditions (read only)
-foreach ($cmd in 'Get-AzContext', 'Set-AzContext', 'Get-AzResourceProvider', 'Register-AzResourceProvider') {
+$needed = @('Get-AzContext', 'Set-AzContext', 'Get-AzResourceProvider', 'Register-AzResourceProvider')
+if ($feature) { $needed += 'Get-AzProviderFeature', 'Register-AzProviderFeature' }
+foreach ($cmd in $needed) {
     if (-not (Get-Command -Name $cmd -ErrorAction SilentlyContinue)) { Exit-Failed "$cmd was not found. Install the Az.Accounts and Az.Resources modules: Install-Module Az.Accounts, Az.Resources -Scope CurrentUser." }
 }
 $context = Get-AzContext
@@ -107,7 +131,23 @@ function Add-Row([string]$Provider, [string]$Action, [string]$State = '', [strin
 
 try {
     $null = Set-AzContext -SubscriptionId $subscriptionId -Tenant $tenantId -ErrorAction Stop
-    Write-Line "Resource providers: $($providers.Count) required in subscription $subscriptionId."
+    Write-Line "Resource providers: $($providers.Count) required in subscription $subscriptionId$(if ($feature) { ', and the feature ' + $featureLabel + ' (scenario.os_install simplified)' })."
+
+    # The feature first: Microsoft.DeviceOnboarding picks it up when the provider is registered after it.
+    $featurePending = $false
+    if ($feature) {
+        try {
+            $fStates = @(Get-AzProviderFeature -FeatureName $feature.FeatureName -ProviderNamespace $feature.ProviderNamespace -ErrorAction Stop | ForEach-Object { [string]$_.RegistrationState } | Select-Object -Unique)
+            if (Test-AllRegistered $fStates) { Add-Row $featureLabel 'AlreadyRegistered' 'Registered' }
+            elseif ($PSCmdlet.ShouldProcess("feature '$featureLabel' in subscription $subscriptionId", 'Register')) {
+                $null = Register-AzProviderFeature -FeatureName $feature.FeatureName -ProviderNamespace $feature.ProviderNamespace -ErrorAction Stop
+                Add-Row $featureLabel 'Registered' 'Registering' 'registration started'
+                $featurePending = $true
+            }
+            else { Add-Row $featureLabel 'WouldRegister' ($fStates -join ',') }
+        }
+        catch { Add-Row $featureLabel 'Failed' '' $_.Exception.Message }
+    }
 
     $pending = [System.Collections.Generic.List[string]]::new()
     foreach ($provider in $providers) {
@@ -124,11 +164,24 @@ try {
         catch { Add-Row $provider 'Failed' '' $_.Exception.Message }
     }
 
-    if ($Wait -and $pending.Count -gt 0) {
+    if ($Wait -and ($pending.Count -gt 0 -or $featurePending)) {
         $deadline = (Get-Date).AddMinutes($MaxWaitMinutes)
-        Write-Line "Waiting for $($pending.Count) provider(s), at most $MaxWaitMinutes minute(s)."
-        while ($pending.Count -gt 0 -and (Get-Date) -lt $deadline) {
+        Write-Line "Waiting for $($pending.Count) provider(s)$(if ($featurePending) { ' and the feature' }), at most $MaxWaitMinutes minute(s)."
+        while (($pending.Count -gt 0 -or $featurePending) -and (Get-Date) -lt $deadline) {
             Start-Sleep -Seconds $PollSeconds
+            if ($featurePending) {
+                try {
+                    $fStates = @(Get-AzProviderFeature -FeatureName $feature.FeatureName -ProviderNamespace $feature.ProviderNamespace -ErrorAction Stop | ForEach-Object { [string]$_.RegistrationState } | Select-Object -Unique)
+                    if (Test-AllRegistered $fStates) {
+                        $featurePending = $false
+                        Add-Row $featureLabel 'Registered' 'Registered' 'registration finished'
+                        $null = Register-AzResourceProvider -ProviderNamespace $feature.ProviderNamespace -ErrorAction Stop
+                        Write-Line "$($feature.ProviderNamespace) registered again so it picks up the feature."
+                        if (-not $pending.Contains($feature.ProviderNamespace)) { $pending.Add($feature.ProviderNamespace) }
+                    }
+                }
+                catch { Write-Verbose "${featureLabel}: could not read or apply the state: $($_.Exception.Message)" }
+            }
             foreach ($provider in @($pending)) {
                 try {
                     $states = @(Get-AzResourceProvider -ProviderNamespace $provider -ErrorAction Stop | ForEach-Object { [string]$_.RegistrationState } | Select-Object -Unique)
@@ -138,6 +191,10 @@ try {
             }
         }
         foreach ($provider in $pending) { Add-Row $provider 'TimedOut' 'Registering' "not Registered after $MaxWaitMinutes minute(s)" }
+        if ($featurePending) { Add-Row $featureLabel 'TimedOut' 'Registering' "not Registered after $MaxWaitMinutes minute(s)" }
+    }
+    elseif ($featurePending) {
+        Write-Line "The feature $featureLabel is registering. When it reports Registered, run this script again with -Wait: it registers $($feature.ProviderNamespace) again so the provider picks up the feature."
     }
 }
 catch { Exit-Failed "Resource provider registration stopped: $($_.Exception.Message)" }
@@ -151,7 +208,7 @@ $failed = @($rows | Where-Object { $_.Action -in 'Failed', 'TimedOut' }).Count
 $already = @($rows | Where-Object Action -EQ 'AlreadyRegistered').Count
 $planned = @($rows | Where-Object Action -EQ 'WouldRegister').Count
 Write-Line "Summary: $already already registered, $planned planned, $failed failed."
-if (@($rows | Where-Object Action -EQ 'Registered').Count -eq 0 -and $planned -eq 0 -and $failed -eq 0) { Write-Line 'Nothing to do: every required provider is already registered.' }
+if (@($rows | Where-Object Action -EQ 'Registered').Count -eq 0 -and $planned -eq 0 -and $failed -eq 0) { Write-Line "Nothing to do: every required provider$(if ($feature) { ' and the feature' }) is already registered." }
 $rows
 if ($failed -gt 0) { exit 1 }
 exit 0
