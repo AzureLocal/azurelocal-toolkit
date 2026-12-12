@@ -142,7 +142,8 @@ function New-AzlSecretResolver {
     [OutputType([scriptblock])]
     param([Parameter(Mandatory)][AllowNull()][System.Collections.IDictionary]$Infrastructure)
     $infra = $Infrastructure
-    return { param($Ref) Get-AzlSecret -Reference $Ref -Infrastructure $infra }.GetNewClosure()
+    $get = Get-Command -Name Get-AzlSecret -CommandType Function  # GetNewClosure drops the module scope: hold the command itself, or another module cannot find Get-AzlSecret
+    return { param($Ref) & $get -Reference $Ref -Infrastructure $infra }.GetNewClosure()
 }
 
 function Read-AzlHandoff {
