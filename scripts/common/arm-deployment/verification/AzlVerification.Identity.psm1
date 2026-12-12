@@ -80,7 +80,7 @@ function Get-VfIdDnsEndpoint {
     if ($cloud -ne 'public') { return @() }
     @(Get-AzlEndpointSet -Location ([string](Get-AzlProp (Get-VfIdInfra $Context) 'azure.location' '')) -Group Arc, Auth, Management, DataPlane -Port 443)
 }
-$script:ComputerClass = [guid]'bf967a86-0de6-11d0-a285-00aa00302ce8'
+$script:ComputerClass = [guid]'bf967a86-0de6-11d0-a285-00aa003049e2'
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Results, skips, secrets
@@ -777,7 +777,11 @@ Add-VfIdCheck -Id 'ID-AD-008' -Title 'Computer objects of the nodes and the clus
             $entries = @($a.Entries)
             if (-not $entries.Count) { New-VfIdResult Passed "No computer object named $($t.Name) ($($t.Kind)) exists; the deployment creates it in the OU." -Node $t.Node -Evidence 'absent'; continue }
             $outside = @($entries | Where-Object { -not ([string]$_.distinguishedName).EndsWith($lcm.OuPath, [StringComparison]::OrdinalIgnoreCase) })
-            if ($outside.Count) { New-VfIdResult Failed "The computer object $($outside[0].distinguishedName) ($($t.Kind)) is outside the OU $($lcm.OuPath). Learn: moving computer objects to another OU after the deployment isn't supported." "Move it into the OU before the deployment: Move-ADObject -Identity '$($outside[0].distinguishedName)' -TargetPath '$($lcm.OuPath)'   (or delete a stale object)" -Node $t.Node -Evidence "dn=$($outside[0].distinguishedName)" }
+            # identity.active_directory.join_options.node_placement (default cluster_ou): default_container means the join leaves the nodes in the default Computers container, so an object outside the OU is not a failure.
+            # Learn says the dedicated OU is for the computer objects and that moving them after the deployment is unsupported; it does not say a node joined before the deployment must already sit in the OU.
+            $placement = [string](Get-AzlProp (Get-VfIdInfra $Context) 'identity.active_directory.join_options.node_placement' 'cluster_ou')
+            if ($outside.Count -and $placement -eq 'default_container') { New-VfIdResult Passed "The computer object $($outside[0].distinguishedName) ($($t.Kind)) is not in the OU $($lcm.OuPath), which node_placement default_container allows (moving it afterwards is unsupported)." -Node $t.Node -Evidence "dn=$($outside[0].distinguishedName)" }
+            elseif ($outside.Count) { New-VfIdResult Failed "The computer object $($outside[0].distinguishedName) ($($t.Kind)) is outside the OU $($lcm.OuPath). Learn: moving computer objects to another OU after the deployment isn't supported." "Move it into the OU before the deployment: Move-ADObject -Identity '$($outside[0].distinguishedName)' -TargetPath '$($lcm.OuPath)'   (or delete a stale object)" -Node $t.Node -Evidence "dn=$($outside[0].distinguishedName)" }
             else { New-VfIdResult Passed "The computer object $($entries[0].distinguishedName) ($($t.Kind)) is in the OU (pre-created)." -Node $t.Node -Evidence "dn=$($entries[0].distinguishedName)" }
         }
     }

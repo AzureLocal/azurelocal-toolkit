@@ -115,7 +115,9 @@ function Get-AzlDomainJoinSpec {
         Applicable        = ([string](Get-AzlProp $Infrastructure 'scenario.identity' '') -eq 'active_directory')
         Domain            = $domain
         Netbios           = $netbios
-        OuPath            = [string](Get-AzlProp $ad 'ou_path' '')
+        # identity.active_directory.join_options.node_placement: default_container joins with no -OUPath (the computer object goes to the default Computers container);
+        # cluster_ou (the default) joins into ou_path. ou_path stays the OU of the deployment either way (ARM adouPath).
+        OuPath            = $(if ([string](Get-AzlProp $ad 'join_options.node_placement' 'cluster_ou') -eq 'default_container') { '' } else { [string](Get-AzlProp $ad 'ou_path' '') })
         DomainControllers = $dcs
         Username          = $user
         PasswordRef       = $ref
@@ -188,7 +190,7 @@ function Get-DjMainItem {
     param([object]$Spec, [object]$State, [object[]]$Prior)
     $n = [string]$Spec.Name
     $dj = $Spec.DomainJoin
-    $want = "$($dj.Domain), OU $($dj.OuPath)"
+    $want = if ($dj.OuPath) { "$($dj.Domain), OU $($dj.OuPath)" } else { "$($dj.Domain), default Computers container" }
     $ds = Get-AzlProp $State 'domainJoin'
     $isMember = [bool](Get-AzlProp $ds 'partOfDomain' $false)
     $domainNow = [string](Get-AzlProp $ds 'domain' '')
@@ -217,7 +219,7 @@ function Get-DjMainItem {
             $why = [string](Get-AzlProp $ldap 'error' '')
             $out.Add((New-DjPlanItem $n 'domain membership' "member of $domainNow, OU not read" $want Info "OU unverified: Group Policy has not stored the computer's distinguished name on the node yet, so it is not known where the computer object is (an account that already existed is reused where it is).$(if ($why) { " The check from the orchestrator over LDAP did not give an answer either: $why." }) Run gpupdate /target:computer /force on the node and run again."))
         }
-        elseif ((ConvertTo-DjOuKey $ouNow) -eq (ConvertTo-DjOuKey $dj.OuPath)) {
+        elseif ((-not $dj.OuPath) -or ((ConvertTo-DjOuKey $ouNow) -eq (ConvertTo-DjOuKey $dj.OuPath))) {
             $out.Add((New-DjPlanItem $n 'domain membership' "member of $domainNow, OU $ouNow" $want Ok $(if ($viaLdap) { $ldapNote } else { '' })))
             # The join was verified in the right OU but its restart marker was never completed (the run that joined it could not verify the OU): complete it now.
             if ($markerOpen -and $channelNow -ne $false) {
@@ -302,6 +304,7 @@ function Get-DjOuItem {
     param([object]$Spec, [object]$State)
     $n = [string]$Spec.Name
     $dj = $Spec.DomainJoin
+    if (-not $dj.OuPath) { return @() }   # the join uses no OU, so there is no OU to check
     $ou = Get-AzlProp (Get-AzlProp $State 'domainJoin') 'ou'
     if (-not $ou) { return @() }
     $items = [System.Collections.Generic.List[object]]::new()
@@ -399,7 +402,7 @@ function Get-AzlDomainJoinPlanItem {
     if (-not $dj -or -not $dj.Applicable) {
         return , (New-DjPlanItem $n 'domain membership' 'local identity' 'no domain' Skipped 'not applicable: local identity (scenario.identity is not active_directory), so the node is not joined to a domain.')
     }
-    $want = "$($dj.Domain), OU $($dj.OuPath)"
+    $want = if ($dj.OuPath) { "$($dj.Domain), OU $($dj.OuPath)" } else { "$($dj.Domain), default Computers container" }
     $ds = Get-AzlProp $State 'domainJoin'
     if (-not $ds) {
         return , (New-DjPlanItem $n 'domain membership' 'unreadable' $want Info ([string](Get-AzlProp $State 'err.domainJoin' 'The node did not report its domain membership.')))
@@ -443,17 +446,17 @@ function Test-AzlDomainJoinVerification {
     $ldapDn = if ($ldap -and [bool](Get-AzlProp $ldap 'found' $false)) { [string](Get-AzlProp $ldap 'dn' '') } else { '' }
     if ($dn) {
         $ouNow = Get-DjOuOfDn $dn
-        $checks.Add([pscustomobject]@{ Check = 'OU'; Ok = ((ConvertTo-DjOuKey $ouNow) -eq (ConvertTo-DjOuKey $dj.OuPath)); Unverified = $false; Detail = "the computer object is in '$ouNow', the file says '$($dj.OuPath)'" })
+        $checks.Add([pscustomobject]@{ Check = 'OU'; Ok = ((-not $dj.OuPath) -or ((ConvertTo-DjOuKey $ouNow) -eq (ConvertTo-DjOuKey $dj.OuPath))); Unverified = $false; Detail = "the computer object is in '$ouNow', the file says '$($dj.OuPath)'" })
     }
     elseif ($ldapDn) {
         $ouNow = Get-DjOuOfDn $ldapDn
-        $checks.Add([pscustomobject]@{ Check = 'OU'; Ok = ((ConvertTo-DjOuKey $ouNow) -eq (ConvertTo-DjOuKey $dj.OuPath)); Unverified = $false; Detail = "the computer object $ldapDn (read in Active Directory over LDAP from the orchestrator) is in '$ouNow', the file says '$($dj.OuPath)'" })
+        $checks.Add([pscustomobject]@{ Check = 'OU'; Ok = ((-not $dj.OuPath) -or ((ConvertTo-DjOuKey $ouNow) -eq (ConvertTo-DjOuKey $dj.OuPath))); Unverified = $false; Detail = "the computer object $ldapDn (read in Active Directory over LDAP from the orchestrator) is in '$ouNow', the file says '$($dj.OuPath)'" })
     }
     else {
         # No distinguished name: unverified, never OK. Add-Computer reuses a computer account that already exists, possibly in another OU, and nothing
         # moves it after the deployment.
         $why = [string](Get-AzlProp $ldap 'error' '')
-        $checks.Add([pscustomobject]@{ Check = 'OU'; Ok = $false; Unverified = $true; Detail = "unverified: the node has no distinguished name to read, so it is not known that the computer object is in '$($dj.OuPath)'$(if ($ldap) { "; the check from the orchestrator over LDAP gave no answer either ($(if ($why) { $why } else { 'no reason was reported' }))" })" })
+        $checks.Add([pscustomobject]@{ Check = 'OU'; Ok = (-not $dj.OuPath); Unverified = [bool]$dj.OuPath; Detail = "unverified: the node has no distinguished name to read, so it is not known that the computer object is in '$($dj.OuPath)'$(if ($ldap) { "; the check from the orchestrator over LDAP gave no answer either ($(if ($why) { $why } else { 'no reason was reported' }))" })" })
     }
     return $checks.ToArray()
 }

@@ -85,7 +85,7 @@ BeforeAll {
         '1412d89f-b8a8-4111-b4fd-e82905cbd85d' = 'Microsoft.AzureStackHCI resource provider application ID (Microsoft Learn: deploy Azure Local with an ARM template)'
         '1f3afdf9-d0c9-4c3d-847f-89da613e70a8' = 'Azure built-in policy initiative Microsoft cloud security benchmark'
         '871b6d14-10aa-478d-b590-94f262ecfa99' = 'Azure built-in policy Require a tag on resources'
-        'bf967a86-0de6-11d0-a285-00aa00302ce8' = 'Active Directory schema class Computer (schemaIDGUID)'
+        'bf967a86-0de6-11d0-a285-00aa003049e2' = 'Active Directory schema class Computer (schemaIDGUID)'
         '55c92734-d682-4d71-983e-d6ec3f16059f' = 'Windows operating system ApplicationId in SoftwareLicensingProduct'
         'e6cf1350-c01b-414d-a61f-263d14d133b4' = 'Windows Update category Critical Updates'
         '499b84ac-1321-427f-aa17-267ca6975798' = 'Azure DevOps resource application ID'

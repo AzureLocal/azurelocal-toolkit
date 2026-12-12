@@ -18,7 +18,7 @@ BeforeAll {
     $script:LcmPassword = 'Lcm-T3st-Passw0rd!x'
     $script:LocalPassword = 'Loc4l-T3st-Passw0rd!y'
     $script:SidText = 'S-1-5-21-111-222-333-1105'
-    $script:ComputerGuid = [guid]'bf967a86-0de6-11d0-a285-00aa00302ce8'
+    $script:ComputerGuid = [guid]'bf967a86-0de6-11d0-a285-00aa003049e2'
 
     function Get-Def([string]$Id) { return @($script:Defs | Where-Object { $_.Id -eq $Id })[0] }
 
@@ -423,12 +423,19 @@ Describe 'ID-AD-008 pre-created computer objects' {
         $r = Invoke-Id 'ID-AD-008' $ctx
         ($r | Where-Object Node -eq 'azl-n01').Message | Should -Match 'pre-created'
     }
-    It 'fails for an object outside the OU, with the Move-ADObject command' {
+    It 'fails for an object outside the OU by default (node_placement cluster_ou), with the Move-ADObject command' {
         $ctx = New-Ctx; Add-AdRoute $ctx.State 'cn=azl01\)' @(New-AdEntry 'CN=azl01,CN=Computers,DC=lab,DC=example')
         $r = Invoke-Id 'ID-AD-008' $ctx
         $bad = @($r | Where-Object Status -eq 'Failed')
         $bad.Count | Should -Be 1
         $bad[0].Remedy | Should -Match 'Move-ADObject'
+    }
+    It 'passes for an object outside the OU when node_placement is default_container, and says where it is' {
+        $ctx = New-Ctx; Add-AdRoute $ctx.State 'cn=azl01\)' @(New-AdEntry 'CN=azl01,CN=Computers,DC=lab,DC=example')
+        $ctx.Infrastructure.identity.active_directory.join_options = @{ node_placement = 'default_container' }
+        $r = Invoke-Id 'ID-AD-008' $ctx
+        @($r | Where-Object Status -eq 'Failed').Count | Should -Be 0
+        ($r | Where-Object Message -match 'CN=Computers').Message | Should -Match 'default_container'
     }
     It 'is skipped when the directory cannot be reached' {
         $ctx = New-Ctx; Add-AdRoute $ctx.State 'objectCategory=computer' -Unreachable
