@@ -1,9 +1,9 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.80
+# Version: 5.0.81
 # Schema: infrastructure.schema.json (generated from this file)
-# Last Updated: 2026-11-25
+# Last Updated: 2026-12-12
 #
 # This file defines ALL variable names, types, and descriptions used across
 # the AzureLocal Cloud Team Cloud Management Platform (AzureLocalCloud-CMP) and all
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.81 (2026-12-12):
+#     - New key identity.active_directory.join_options.node_placement (infrastructure schema 5.6.40; optional, default cluster_ou, so a file of any 5.6 version stays valid). default_container: the domain join does not use ou_path, the computer objects stay in the default Computers container, and pre-cluster check ID-AD-008 passes a node outside the cluster OU. cluster_ou: the join uses ou_path and ID-AD-008 fails a node outside it. Also corrects the Computer class GUID of ID-AD-007.
 #   v5.0.80 (2026-12-11):
 #     - Unattended sign-in as the automation identity (infrastructure schema 5.6.39; the new keys are optional, so a file of any 5.6 version stays valid). New keys azure.automation_identity.client_secret (a secret reference to the service principal secret) and azure.automation_identity.certificate_thumbprint (the service principal certificate in the certificate store). scripts/common/utilities/helpers/Connect-AzureSession.ps1 takes -AsAutomationIdentity: it signs in as azure.automation_identity, a managed identity (Connect-AzAccount -Identity, with -AccountId client_id when set, so a host with more than one identity picks the right one) or a service principal (certificate thumbprint first, else client_secret read through the toolkit resolver, in memory). A keyvault:// client_secret is read with a sign-in that already exists for the tenant. Without the switch the script signs in as before (browser or device code).
 #   v5.0.78 (2026-11-25):
@@ -273,15 +275,18 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.80"
+  version: "5.0.81"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.39"
-  last_updated: "2026-12-11"
+  infrastructure_schema_version: "5.6.40"
+  last_updated: "2026-12-12"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-12"
+      version: "5.0.81"
+      change: "New key identity.active_directory.join_options.node_placement (infrastructure schema 5.6.40, optional, default cluster_ou). default_container: the join does not use ou_path and check ID-AD-008 passes a node outside the cluster OU. cluster_ou: the join uses ou_path and ID-AD-008 fails a node outside it. Also corrects the Computer class GUID of ID-AD-007."
     - date: "2026-12-11"
       version: "5.0.80"
       change: "Unattended sign-in as the automation identity (infrastructure schema 5.6.39; the new keys are optional, so a file of any 5.6 version stays valid). New keys azure.automation_identity.client_secret (a secret reference to the service principal secret) and azure.automation_identity.certificate_thumbprint (the service principal certificate in the certificate store). scripts/common/utilities/helpers/Connect-AzureSession.ps1 takes -AsAutomationIdentity: it signs in as azure.automation_identity, a managed identity (Connect-AzAccount -Identity, with -AccountId client_id when set, so a host with more than one identity picks the right one) or a service principal (certificate thumbprint first, else client_secret read through the toolkit resolver, in memory). A keyvault:// client_secret is read with a sign-in that already exists for the tenant. Without the switch the script signs in as before (browser or device code)."
@@ -2446,6 +2451,15 @@ identity:
         used_by: [os_configuration]
         additionalProperties: false
         properties:
+          node_placement:
+            description: "Schema 5.6.40. Where the domain join puts the computer objects of the nodes. cluster_ou (default): the join uses ou_path, and pre-cluster check ID-AD-008 fails a node whose computer object is outside it. default_container: the join does not use ou_path, the computer objects stay in the default Computers container, and ID-AD-008 passes a node outside the cluster OU (the deployment, not the join, then decides where they go)."
+            type: string
+            required: false
+            default: cluster_ou
+            enum: [default_container, cluster_ou]
+            example: cluster_ou
+            since: "5.6.40"
+            used_by: [os_configuration]
           allow_ou_move:
             description: "true: before the deployment, a machine already joined to this domain but sitting in another OU is moved into ou_path. false (default): it is reported as blocked and left where it is. Microsoft does not support moving the computer objects to another OU after the deployment, so a machine that is already part of a cluster is never moved, whatever this says. (since 5.5)"
             type: boolean

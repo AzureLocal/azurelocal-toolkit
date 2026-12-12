@@ -2504,6 +2504,15 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "node_placement": {
+                  "description": "Schema 5.6.40. Where the domain join puts the computer objects of the nodes. cluster_ou (default): the join uses ou_path, and pre-cluster check ID-AD-008 fails a node whose computer object is outside it. default_container: the join does not use ou_path, the computer objects stay in the default Computers container, and ID-AD-008 passes a node outside the cluster OU (the deployment, not the join, then decides where they go).",
+                  "type": "string",
+                  "default": "cluster_ou",
+                  "enum": [
+                    "default_container",
+                    "cluster_ou"
+                  ]
+                },
                 "allow_ou_move": {
                   "description": "true: before the deployment, a machine already joined to this domain but sitting in another OU is moved into ou_path. false (default): it is reported as blocked and left where it is. Microsoft does not support moving the computer objects to another OU after the deployment, so a machine that is already part of a cluster is never moved, whatever this says. (since 5.5)",
                   "type": "boolean",

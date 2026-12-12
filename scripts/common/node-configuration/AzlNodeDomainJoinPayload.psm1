@@ -392,7 +392,8 @@ try {
             Write-DjMarker ([ordered]@{ state = 'Joining'; changeId = $changeId; domain = $domain; ou = $ouPath; host = $cs.Name; bootBefore = $bootNow; startedUtc = (Get-Date).ToUniversalTime().ToString('o'); error = '' })
             $joined = $false
             try {
-                $joinArgs = @{ DomainName = $domain; OUPath = $ouPath; Credential = $credential; Force = $true; Restart = $false; ErrorAction = 'Stop' }
+                $joinArgs = @{ DomainName = $domain; Credential = $credential; Force = $true; Restart = $false; ErrorAction = 'Stop' }
+                if ($ouPath) { $joinArgs.OUPath = $ouPath }   # no OU: the computer object goes to the default Computers container
                 if ($joinServer) { $joinArgs.Server = $joinServer; $answer.server = $joinServer }
                 Add-Computer @joinArgs | Out-Null
                 $joined = $true
