@@ -257,11 +257,12 @@ else {
                         $session = New-PSSession -ComputerName $target -Credential $Credential -ErrorAction Stop
                         $hasModule = [bool](Invoke-Command -Session $session -ScriptBlock { [bool](Get-Module -ListAvailable -Name 'AsHciADArtifactsPreCreationTool') } -ErrorAction Stop)
                         if (-not $hasModule) { throw "The module AsHciADArtifactsPreCreationTool is not installed on $target. Install it there: Install-Module AsHciADArtifactsPreCreationTool -Repository PSGallery. Or give -PreparationHost a domain controller that has it." }
-                        Invoke-Command -Session $session -ErrorAction Stop -ArgumentList $lcmName, $secure, $ouPath -ScriptBlock {
-                            param($User, $Password, $Ou)
+                        $remoteBlock = {
+                            param([string]$LcmUser, [securestring]$LcmSecret, [string]$OuName)
                             Import-Module AsHciADArtifactsPreCreationTool -ErrorAction Stop
-                            New-HciAdObjectsPreCreation -AzureStackLCMUserCredential ([pscredential]::new($User, $Password)) -AsHciOUName $Ou
-                        } | Out-Null
+                            New-HciAdObjectsPreCreation -AzureStackLCMUserCredential ([pscredential]::new($LcmUser, $LcmSecret)) -AsHciOUName $OuName
+                        }
+                        Invoke-Command -Session $session -ScriptBlock $remoteBlock -ArgumentList $lcmName, $secure, $ouPath -ErrorAction Stop | Out-Null
                     }
                     else {
                         $lcmCredential = [pscredential]::new($lcmName, $secure)
