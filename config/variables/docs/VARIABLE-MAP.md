@@ -16,10 +16,10 @@ Registry version 5.0.90. Sources of the scan: toolkit (this repository), sonar d
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 818 | 549 | 77 | 10 | 180 | 2 |
-| Owned by a tool (`tools.*`) | 5139 | 4936 | 0 | 0 | 203 | 0 |
+| Keys of infrastructure.yml | 818 | 550 | 77 | 10 | 179 | 2 |
+| Owned by a tool (`tools.*`) | 5162 | 4959 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7330 | 5487 | 88 | 10 | 1733 | 12 |
+| All registry leaves | 7353 | 5511 | 88 | 10 | 1732 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -45,7 +45,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | Pre-cluster verification | AzlPreClusterVerification.psm1 | 67 | azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
 | ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 98 | _metadata, azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
 | Sonar | azurelocal-sonar | 19 | _metadata, azure, cluster, identity, nodes, provisioning, scenario | monitoring | a live view; reads the feeds above |
-| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 404 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
+| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 407 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
 
 ### Which section is read in which phase (number of keys)
 
@@ -55,7 +55,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `environment` | 4 |  |  |  |  |  |  |  |
 | `tags` |  |  |  |  |  |  |  | 1 |
 | `identity` | 11 | 3 |  | 15 | 15 | 9 | 4 | 25 |
-| `networking` | 22 |  | 9 | 12 | 24 | 20 |  | 39 |
+| `networking` | 22 |  | 9 | 12 | 24 | 20 |  | 40 |
 | `security` | 1 |  |  |  |  | 11 |  | 11 |
 | `operations` | 13 |  |  |  |  |  |  | 21 |
 | `devops` | 4 |  |  |  |  |  |  | 74 |
@@ -66,7 +66,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `cluster` | 9 |  |  | 1 | 1 | 11 | 1 | 4 |
 | `deployment` |  |  |  | 1 | 1 | 1 |  | 3 |
 | `nodes` | 10 | 19 | 27 | 17 | 5 | 7 | 6 | 22 |
-| `hardware` | 20 | 15 | 6 | 6 | 4 | 8 |  | 16 |
+| `hardware` | 20 | 15 | 6 | 6 | 4 | 8 |  | 18 |
 | `storage` | 4 |  |  | 16 | 3 | 15 |  | 32 |
 | `sdn` | 1 |  |  |  |  |  |  | 5 |
 | `provisioning` | 9 |  | 31 | 1 | 1 |  | 2 | 6 |
@@ -94,12 +94,12 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 91 | 0 | 282 |
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1145 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1168 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 90 | 0 | 941 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
 | validator | Outside the flow | 133 | 0 | 0 |
-| toolkit-legacy-scripts | Outside the flow | 289 | 0 | 0 |
+| toolkit-legacy-scripts | Outside the flow | 293 | 0 | 0 |
 
 ### trailwright
 
@@ -308,17 +308,17 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 
 ### toolkit-legacy-scripts
 
-**Reads (289):** the keys are listed by section; the CSV has each key with the file and function.
+**Reads (293):** the keys are listed by section; the CSV has each key with the file and function.
 
 - `azure`: 21 keys
 - `cluster`: 3 keys
 - `devops`: 2 keys
-- `hardware`: 14 keys
+- `hardware`: 17 keys
 - `identity`: 25 keys
 - `key_vaults`: 1 keys
 - `landing_zone`: 82 keys
 - `network_devices`: 16 keys
-- `networking`: 31 keys
+- `networking`: 32 keys
 - `nodes`: 6 keys
 - `operations`: 21 keys
 - `provisioning`: 4 keys
@@ -330,7 +330,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 - `storage`: 32 keys
 - `tags`: 1 keys
 
-Where in the code (file, function, keys read by name; 158 places, the first 12):
+Where in the code (file, function, keys read by name; 160 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -472,7 +472,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 
 Variables the registry documents that no tool in the scan reads by name. Each is either a key a coming phase will read, a key only the validator checks, or a name kept for compatibility. Nothing here is an error; it is the list to look at before you spend time filling a key in that nothing uses yet.
 
-### Placeholder: documented, not read by any tool in the scan (180)
+### Placeholder: documented, not read by any tool in the scan (179)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -568,7 +568,6 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `nodes[].network_adapters[].switch_port.description` | os_configuration | operator by hand | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].notes` | os_configuration | operator by hand | documented in the registry; no tool in the scan reads it |
 | `nodes[].rack` | trailwright | operator by hand; Trailwright questionnaire | documented in the registry; no tool in the scan reads it |
-| `hardware.gpu.mode` |  | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `hardware.network_cards[].label` | os_configuration; trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
 | `hardware.network_cards[].make` | os_configuration; trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
 | `hardware.network_cards[].model` | os_configuration; trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
@@ -1268,10 +1267,10 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `hardware.model` | string, required | operator; Trailwright | ztp; os_configuration; discovery; trailwright; draftsman | discovery; pre-cluster-verification; toolkit-legacy-scripts; ztp | Gate SB-001; SB-002; SB-003; SB-004; SB-005; SB-006; SB-007 | read |
 | `hardware.cpu_cores` | integer | operator; Trailwright | discovery; trailwright; surveyor | discovery; pre-cluster-verification | Gate ND-008 | read |
 | `hardware.memory_gib` | integer | operator; Trailwright | discovery; trailwright; surveyor | discovery; pre-cluster-verification | Gate ND-008 | read |
-| `hardware.gpu.enabled` | boolean | operator; Trailwright | discovery; trailwright | discovery; infrastructure-helpers |  | read |
+| `hardware.gpu.enabled` | boolean | operator; Trailwright | discovery; trailwright | discovery; infrastructure-helpers; toolkit-legacy-scripts |  | read |
 | `hardware.gpu.model` | string | operator; Trailwright | discovery; trailwright | discovery |  | read |
-| `hardware.gpu.count_per_node` | integer | operator | discovery | discovery |  | read |
-| `hardware.gpu.mode` | string, one of `DDA`, `GPU-P` | operator; default |  |  |  | placeholder |
+| `hardware.gpu.count_per_node` | integer | operator | discovery | discovery; toolkit-legacy-scripts |  | read |
+| `hardware.gpu.mode` | string, one of `DDA`, `GPU-P` | operator; default |  | toolkit-legacy-scripts |  | read |
 | `hardware.bmc.username` | string, required | operator; Trailwright | ztp; discovery; trailwright; ranger | discovery; ztp |  | read |
 | `hardware.bmc.password` | string (kv_ref), required | operator; Trailwright; Key Vault ref | ztp; discovery; trailwright; ranger | discovery; ztp |  | read |
 | `hardware.bmc.rfs_write_attribute` | boolean | operator | ztp; discovery | ztp |  | read |
@@ -1562,7 +1561,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `networking.management.provisioning_dhcp_range.end` | string (ipv4), required | operator | ztp; os_configuration; trailwright | (part: ztp) | OS ~Dns; ~Network; ~NicNames; ~UnusedAdapters | read-as-part |
 | `networking.management.infrastructure_pool.start` | string (ipv4), required | operator; Trailwright | os_configuration; deployment; trailwright; beacon | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | ARM startingIPAddress; OS ~Dns; ~Network; ~NicNames; ~UnusedAdapters; Gate NW-015 | read |
 | `networking.management.infrastructure_pool.end` | string (ipv4), required | operator; Trailwright | os_configuration; deployment; trailwright; beacon | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | ARM endingIPAddress; OS ~Dns; ~Network; ~NicNames; ~UnusedAdapters; Gate NW-015 | read |
-| `networking.oob.subnet` | string (cidr) | operator; Trailwright | os_configuration; trailwright | os-configuration | OS Network; RemoteManagement | read |
+| `networking.oob.subnet` | string (cidr) | operator; Trailwright | os_configuration; trailwright | os-configuration; toolkit-legacy-scripts | OS Network; RemoteManagement | read |
 | `networking.oob.gateway` | string (ipv4) | operator; Trailwright | trailwright |  |  | placeholder |
 | `networking.oob.vlan_id` | integer | operator |  |  |  | placeholder |
 | `networking.ntp_servers` | array | operator; Trailwright | os_configuration; deployment; ansible; trailwright; beacon | arm-deployment; os-configuration; pre-cluster-verification | OS Time; Gate ND-005 | read |
@@ -1957,7 +1956,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 1033 | 1033 | 0 |
+| arm_deployment | parameters | 1056 | 1056 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 43 | 43 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |
