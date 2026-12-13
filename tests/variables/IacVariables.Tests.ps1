@@ -63,7 +63,8 @@ Describe 'Every Terraform variable is registered' {
         'src/terraform/environments/azure-local/variables.tf', 'src/terraform/environments/cicd-infra/variables.tf', 'src/terraform/backend/variables.tf',
         'src/terraform/modules/landing-zone/variables.tf', 'src/terraform/modules/networking/variables.tf', 'src/terraform/modules/identity/variables.tf',
         'src/terraform/modules/monitoring/variables.tf', 'src/terraform/modules/security/variables.tf', 'src/terraform/modules/compute/variables.tf',
-        'src/terraform/modules/cicd-runner/variables.tf'
+        'src/terraform/modules/cicd-runner/variables.tf', 'src/terraform/modules/resource-providers/variables.tf', 'src/terraform/modules/cost-budgets/variables.tf',
+        'src/terraform/modules/arc-gateway/variables.tf', 'src/terraform/modules/entra-identity/variables.tf'
     ) {
         $declared = @(Get-TfVariableName (Join-Path $script:Repo $_) | Sort-Object -Unique)
         $file = $_
@@ -75,7 +76,7 @@ Describe 'Every Terraform variable is registered' {
 
     It 'finds every variables.tf under src/terraform (a new one must be listed above)' {
         $found = @(Get-ChildItem (Join-Path $script:Repo 'src\terraform') -Recurse -Filter variables.tf -File | Where-Object { $_.FullName -notmatch '\\\.terraform\\' } | ForEach-Object { Get-RelativePath $_.FullName })
-        $found.Count | Should -Be 10
+        $found.Count | Should -Be 14
     }
 
     It 'the backend settings of the cicd-infra example are the registered ones' {
@@ -95,7 +96,7 @@ Describe 'Every Ansible variable is registered' {
     It 'the variables of <_> are registered' -ForEach @(
         'src/ansible/roles/ad-preparation/defaults/main.yml', 'src/ansible/roles/arc-registration/defaults/main.yml', 'src/ansible/roles/cicd_runner/defaults/main.yml',
         'src/ansible/roles/cicd_runner/vars/main.yml', 'src/ansible/roles/domain-controller/defaults/main.yml', 'src/ansible/roles/monitoring-agents/defaults/main.yml',
-        'src/ansible/roles/syslog-receiver/defaults/main.yml', 'src/ansible/roles/wac-server/defaults/main.yml',
+        'src/ansible/roles/syslog-receiver/defaults/main.yml', 'src/ansible/roles/wac-server/defaults/main.yml', 'src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml',
         'src/ansible/inventory/group_vars/all.yml'
     ) {
         $file = $_
@@ -123,7 +124,7 @@ Describe 'Every Ansible variable is registered' {
 
     It 'finds every defaults and vars file under src/ansible (a new one must be listed above), and no group_vars or host_vars file is in git' {
         $found = @(Get-ChildItem (Join-Path $script:Repo 'src\ansible') -Recurse -Include main.yml, all.yml -File | Where-Object { $_.DirectoryName -match 'defaults$|vars$' } | ForEach-Object { Get-RelativePath $_.FullName })
-        $found.Count | Should -Be 9   # the eight above, and the role azurelocal_os_configuration (registered and checked by tests/variables/AnsibleValues.Tests.ps1)
+        $found.Count | Should -Be 10   # the nine above, and the role azurelocal_os_configuration (registered and checked by tests/variables/AnsibleValues.Tests.ps1)
         @(& git -C $script:Repo ls-files 'src/ansible/inventory/group_vars' 'src/ansible/inventory/host_vars' 'src/ansible/inventory/hosts.yml' 'src/ansible/inventory/cicd-runners.yml') | Should -BeNullOrEmpty
     }
 

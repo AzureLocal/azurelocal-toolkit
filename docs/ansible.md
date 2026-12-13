@@ -101,7 +101,7 @@ Parts 3 and 4, Phases 1 to 6. "PowerShell" means the script under `scripts/deplo
 ## Gaps
 
 - No role for P3 Ph1 t03 (DNS node A records), P3 Ph1 t04 and P4 Ph6. They stay PowerShell.
-- `azurelocal_bios_idrac_validation` has no `defaults/main.yml`. A role default needs a registry entry, and the registry is not changed with this work. Registry keys needed to give it defaults and to have the generator write them: `tools.ansible.variables` entries for `azurelocal_bios_idrac_validation_infrastructure_file` (source runtime, class b, target none), `azurelocal_bios_idrac_validation_toolkit_root`, `azurelocal_bios_idrac_validation_pwsh` (default `pwsh`) and `azurelocal_bios_idrac_validation_report_root` (default `/var/tmp/azurelocal-bios-idrac-validation`), each with `read_at` the line in `roles/azurelocal_bios_idrac_validation/defaults/main.yml`; then `tests/variables/AnsibleValues.Tests.ps1` and `IacVariables.Tests.ps1` list the new defaults file.
+- `azurelocal_bios_idrac_validation` has a `defaults/main.yml` with its four variables, each registered under `tools.ansible.variables` (`azurelocal_bios_idrac_validation_infrastructure_file` at run time, with no default; `..._toolkit_root`, `..._pwsh` and `..._report_root` settings of the code, class c). The generator writes nothing for them: they are role settings, not keys of `infrastructure.yml`.
 - The role folders `ad-preparation`, `arc-registration`, `domain-controller`, `monitoring-agents`, `syslog-receiver` and `wac-server` contain a hyphen, which ansible-lint's `role-name` rule rejects. The rule is skipped in `.ansible-lint` because the registry names the roles by folder path; renaming needs the registry change first.
 - `arc-registration` needs a client secret (see above).
 

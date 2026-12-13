@@ -70,25 +70,25 @@ azure:
     # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
-    # required; used by: cicd_infra, trailwright
+    # required; used by: cicd_infra, trailwright, terraform
     name: "id-iic-cicd-01"
     # (since 5.6.39) Service principal only: thumbprint (40 hex characters) of the service principal certificate in the certificate store of the machine that ru...
     # used by: deployment, ztp
     certificate_thumbprint: "0000000000000000000000000000000000000000"
     # (since 5.6.41) Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app regist...
-    # used by: deployment, cicd_infra
+    # used by: deployment, cicd_infra, terraform
     federated_credential:
       # Name of the federated credential on the app registration (3 to 120 characters: letters, digits, hyphen, underscore).
-      # used by: deployment
+      # used by: deployment, terraform
       name: "fic-azl-deploy-main"
       # The OpenID Connect issuer URL of the token (https, no trailing slash).
-      # used by: deployment
+      # used by: deployment, terraform
       issuer: "https://token.actions.githubusercontent.com"
       # The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms).
-      # used by: deployment
+      # used by: deployment, terraform
       subject: "repo:<owner>/<repo>:environment:<environment>"
       # The audience (aud) claim the token must carry.
-      # used by: deployment
+      # used by: deployment, terraform
       audience: "api://AzureADTokenExchange"
     # (since 5.6.41) Service principal only, the fallback when the pipeline cannot use a federated credential: a certificate that New-AzureLocalDeploymentServic...
     # used by: deployment

@@ -1,0 +1,14 @@
+---
+# Role: azurelocal_bios_idrac_validation. Default variables. Each one is registered in tools.ansible.variables
+# (config/variables/schema/master-registry.yaml); the line numbers in the registry (read_at) are the lines of this file.
+# The role only starts Test-BiosIdracSettings.ps1; the script reads the BMC addresses, login reference and desired settings
+# from infrastructure.yml.
+
+# Path of the master infrastructure.yml on the runner. Required: pass it at run time (-e); it has no default.
+azurelocal_bios_idrac_validation_infrastructure_file: ""
+# The repository checkout on the runner. The default works when the playbook is run from the repository (src/ansible/playbooks).
+azurelocal_bios_idrac_validation_toolkit_root: "{{ playbook_dir | dirname | dirname | dirname }}"
+# The PowerShell 7 executable on the runner.
+azurelocal_bios_idrac_validation_pwsh: pwsh
+# The report (bios-validation-report.json) goes to this folder on the runner.
+azurelocal_bios_idrac_validation_report_root: /var/tmp/azurelocal-bios-idrac-validation

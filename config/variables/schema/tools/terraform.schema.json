@@ -63,6 +63,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "os_install": {
+          "description": "iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp automates (needs provisioning.simplified, and on every node a serial number, a BMC address and the management MAC: management.mac_address, or from 5.2 a mac_address on every network_adapters port with role management and at least one port with role provisioning).",
+          "type": "string",
+          "enum": [
+            "iso",
+            "simplified"
+          ]
+        },
         "environment_class": {
           "description": "What kind of environment this is. It picks the remote management security profile of the OS configuration run (WinRM, RDP and ICMP scope on the nodes, HTTP or HTTPS, the TrustedHosts policy of the machine running the automation, the one-time Arc bootstrap): see docs/os-configuration-and-arm-deployment.md and config/remoting-profiles.json. lab and test are relaxed with the wildcard (TrustedHosts '*', sources Any, HTTP 5985 allowed) and a warning says so; dev, production and dmz are strict. It also decides purge protection of the Key Vaults that Deploy-KeyVaults.ps1 and the Terraform identity module create: off in lab, test and dev (a vault there has to be removable), on in every other class. Optional. Missing means production (fail closed); another value is rejected. (since 5.6)",
           "type": "string",
@@ -165,6 +173,29 @@
                   }
                 }
               }
+            },
+            "federated_credential": {
+              "description": "Schema 5.6.41. Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app registration. New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType FederatedCredential creates it. Issuer, subject and audience must match, character for character, what the pipeline's token carries. GitHub Actions: issuer https://token.actions.githubusercontent.com, subject repo:<owner>/<repo>:ref:refs/heads/<branch> for a branch, or repo:<owner>/<repo>:environment:<environment> for an environment (the two differ; one credential matches one subject). GitLab: issuer https://<gitlab host> (an external issuer in Entra), subject project_path:<group>/<project>:ref_type:branch:ref:<branch>, audience set by the id_tokens block of the job (aud). Scope the subject to one repository and one branch or environment, and never share the identity across environments.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the federated credential on the app registration (3 to 120 characters: letters, digits, hyphen, underscore).",
+                  "type": "string"
+                },
+                "issuer": {
+                  "description": "The OpenID Connect issuer URL of the token (https, no trailing slash).",
+                  "type": "string"
+                },
+                "subject": {
+                  "description": "The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms). Matched exactly.",
+                  "type": "string"
+                },
+                "audience": {
+                  "description": "The audience (aud) claim the token must carry. Entra's default is api://AzureADTokenExchange; GitLab sets it in the job's id_tokens block.",
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -247,6 +278,106 @@
               "default": 30,
               "minimum": 7,
               "maximum": 90
+            }
+          }
+        }
+      }
+    },
+    "networking": {
+      "description": "The on-premises networks.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "management": {
+          "description": "The management network and the infrastructure IP pool. DNS servers can't be changed after deployment.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "subnet": {
+              "$ref": "#/$defs/cidr",
+              "description": "CIDR. ARM subnetMask is derived from it."
+            },
+            "gateway": {
+              "$ref": "#/$defs/ipv4",
+              "description": "The one default gateway. ARM defaultGateway."
+            },
+            "dns_servers": {
+              "description": "ARM dnsServers.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/ipv4"
+              }
+            }
+          }
+        },
+        "outbound": {
+          "description": "Details of scenario.outbound_path.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "arc_gateway": {
+              "description": "The Arc gateway resource, in the same subscription as the machines.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the Azure Arc gateway resource (Azure public cloud only). Simplified machine provisioning (ZTP) supports the Arc gateway: ZTP passes it to the machines, so the same resource serves both the manual and the ZTP route.",
+                  "type": "string"
+                },
+                "resource_group": {
+                  "$ref": "#/$defs/resource_group",
+                  "description": "Resource group of the Azure Arc gateway resource."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "identity": {
+      "description": "Accounts and the identity provider (scenario.identity).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "local_admin": {
+          "description": "The deployment's local administrator on every machine. Not the built-in Administrator: the deployment renames it. ARM localAdminUserName and localAdminPassword.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": {
+              "description": "User name of the deployment local administrator on every machine (ARM localAdminUserName). Not Administrator or Guest: the deployment renames the built-in account.",
+              "type": "string",
+              "minLength": 1
+            },
+            "password": {
+              "$ref": "#/$defs/kv_ref",
+              "description": "At least 14 characters with lowercase, uppercase, a digit and a special character."
+            }
+          }
+        },
+        "entra": {
+          "description": "Entra ID groups, role assignments and PIM.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "groups": {
+              "description": "Entra ID groups the instance expects. New-EntraSecurityGroups.ps1 creates them and Set-EntraGroupRoleAssignments.ps1 assigns their roles.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Display name of the Entra ID group.",
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "description": "What the group is for, in words.",
+                    "type": "string"
+                  }
+                }
+              }
             }
           }
         }
@@ -420,6 +551,95 @@
               "name": {
                 "$ref": "#/$defs/resource_group",
                 "description": "Name of the resource group."
+              }
+            }
+          }
+        },
+        "budgets": {
+          "description": "Cost Management budgets of the landing zone (schema 5.6.30; Microsoft Learn: Tutorial: Create and manage budgets). A budget is free: it tracks the cost of a subscription or a resource group and sends an e-mail when a threshold is passed; it never stops or deletes anything. Deploy-CostBudgets.ps1 and Deploy-CostBudgets.azcli.ps1 (phase 01, task 04) create each entry, and update an existing budget of the same name to what the file says. Leave the list out for no budget.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Name of the budget, unique in its scope: 1 to 63 letters, digits, hyphens and underscores (Microsoft Learn: Naming rules and restrictions, Microsoft.Consumption budgets).",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,63}$"
+              },
+              "scope": {
+                "description": "What the budget tracks: subscription (the whole subscription) or resource_group (one resource group of the subscription, named in resource_group).",
+                "type": "string",
+                "default": "subscription",
+                "enum": [
+                  "subscription",
+                  "resource_group"
+                ]
+              },
+              "subscription": {
+                "description": "Name of a subscription in landing_zone.subscriptions. Empty: azure.subscription_id.",
+                "type": "string"
+              },
+              "resource_group": {
+                "$ref": "#/$defs/resource_group",
+                "description": "The resource group the budget tracks. Required when scope is resource_group, and not allowed otherwise. The resource group must exist (task 03)."
+              },
+              "amount": {
+                "description": "The amount of the budget for one time grain, in the billing currency of the subscription (a Cost Management budget carries no currency of its own). Greater than 0.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "time_grain": {
+                "description": "The period the amount covers; the tracked cost starts again at 0 at the start of each period: Monthly, Quarterly or Annually (the BillingMonth, BillingQuarter and BillingAnnual grains of the API are for Web Direct accounts only and are not offered). Azure cannot change the time grain of an existing budget: the scripts report it and change nothing; delete the budget or use another name.",
+                "type": "string",
+                "default": "Monthly",
+                "enum": [
+                  "Monthly",
+                  "Quarterly",
+                  "Annually"
+                ]
+              },
+              "start_date": {
+                "$ref": "#/$defs/date",
+                "description": "First day of the budget, YYYY-MM-01: the first of a month, on or after 2017-06-01 and not more than twelve months ahead (Microsoft Learn: Budgets - Create Or Update). Empty: the first day of the current month (UTC) when the budget is created; an existing budget keeps its start date.",
+                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-01$"
+              },
+              "end_date": {
+                "$ref": "#/$defs/date",
+                "description": "Last day of the budget, YYYY-MM-DD, after start_date. Empty: Azure sets ten years after the start date; an existing budget keeps its end date."
+              },
+              "thresholds": {
+                "description": "Percentages of the amount at which an e-mail is sent when the actual cost passes them, each greater than 0 and at most 1000. Together with forecast_thresholds at most five (a budget has at most five notifications). Default 80 and 100.",
+                "type": "array",
+                "default": [
+                  80,
+                  100
+                ],
+                "maxItems": 5,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "forecast_thresholds": {
+                "description": "Percentages of the amount at which an e-mail is sent when the forecast cost of the period passes them (an early warning), each greater than 0 and at most 1000. Empty: no forecast alert.",
+                "type": "array",
+                "maxItems": 5,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000
+                }
+              },
+              "contact_emails": {
+                "description": "E-mail addresses that get the alert of every threshold. At least one.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "format": "email"
+                }
               }
             }
           }

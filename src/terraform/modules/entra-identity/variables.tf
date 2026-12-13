@@ -17,5 +17,5 @@ variable "security_groups" {
     description = optional(string)
     members     = optional(list(string))
   }))
-  description = "Microsoft Entra security groups (identity.entra_security_groups[]): name, description and the object IDs of the members."
+  description = "Microsoft Entra security groups (identity.entra.groups[]): name, description and the object IDs of the members."
 }

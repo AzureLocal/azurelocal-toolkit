@@ -17,7 +17,7 @@ The values come from `infrastructure.yml` through the generated `terraform.tfvar
 | Name | Type | Required | Description |
 |---|---|---|---|
 | `deployment_identity` | `object(...)` | yes | The deployment service principal (azure.automation_identity, type service_principal): display name and the one federated credential (OpenID Connect) that replaces a client secret. Issuer, subject and audience must match the pipeline token character for character. |
-| `security_groups` | `list(...)` | yes | Microsoft Entra security groups (identity.entra_security_groups[]): name, description and the object IDs of the members. |
+| `security_groups` | `list(...)` | yes | Microsoft Entra security groups (identity.entra.groups[]): name, description and the object IDs of the members. |
 
 ## Outputs
 

@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.89. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.90. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Keys of infrastructure.yml | 818 | 549 | 77 | 10 | 180 | 2 |
-| Owned by a tool (`tools.*`) | 5106 | 4903 | 0 | 0 | 203 | 0 |
+| Owned by a tool (`tools.*`) | 5139 | 4936 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7297 | 5454 | 88 | 10 | 1733 | 12 |
+| All registry leaves | 7330 | 5487 | 88 | 10 | 1733 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -1025,7 +1025,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `azure.hci_resource_provider_object_id` | string (guid) | operator; Trailwright | ztp; deployment; trailwright | arm-deployment; pre-cluster-verification; ztp | ARM hciResourceProviderObjectID | read |
 | `azure.custom_location` | string | operator; Trailwright | deployment; trailwright; loadtools | arm-deployment; toolkit-legacy-scripts | ARM customLocation | read |
 | `azure.automation_identity.type` | string, required, one of `managed_identity`, `service_principal` | operator; Trailwright | cicd_infra; trailwright | toolkit-legacy-scripts |  | read |
-| `azure.automation_identity.name` | string, required | operator; Trailwright | cicd_infra; trailwright | cicd-infra; toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.name` | string, required | operator; Trailwright | cicd_infra; trailwright; terraform | cicd-infra; toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.client_id` | string (guid) | operator | cicd_infra; ansible | cicd-infra; toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.certificate_thumbprint` | string | operator | deployment; ztp | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.object_id` | string (guid) | operator | terraform | toolkit-legacy-scripts |  | read |
@@ -1033,10 +1033,10 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `azure.automation_identity.resource_group` | string (resource_group) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.resource_group_roles[].resource_group` | string (resource_group), required | operator | terraform |  |  | placeholder |
 | `azure.automation_identity.resource_group_roles[].roles` | array, required | operator | terraform |  |  | placeholder |
-| `azure.automation_identity.federated_credential.name` | string | operator | deployment | toolkit-legacy-scripts |  | read |
-| `azure.automation_identity.federated_credential.issuer` | string | operator | deployment | toolkit-legacy-scripts |  | read |
-| `azure.automation_identity.federated_credential.subject` | string | operator | deployment | toolkit-legacy-scripts |  | read |
-| `azure.automation_identity.federated_credential.audience` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.name` | string | operator | deployment; terraform | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.issuer` | string | operator | deployment; terraform | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.subject` | string | operator | deployment; terraform | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.audience` | string | operator | deployment; terraform | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.certificate.key_vault` | string (key_vault_name) | operator | deployment | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.certificate.name` | string | operator | deployment | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.certificate.validity_months` | integer | operator | deployment | toolkit-legacy-scripts |  | read |
@@ -1358,8 +1358,8 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `identity.local_identity.dns_server_config` | string, required, one of `use_dns_server`, `use_forwarder` | operator; Trailwright | deployment; trailwright | arm-deployment; pre-cluster-verification | ARM dnsServerConfig | read |
 | `identity.local_identity.dns_zone` | string | operator; Trailwright | deployment; trailwright | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | ARM dnsZones | read |
 | `identity.local_identity.dns_forwarders` | array | operator; Trailwright | deployment; trailwright | arm-deployment; pre-cluster-verification | ARM dnsZones | read |
-| `identity.entra.groups[].name` | string, required | operator | trailwright | toolkit-legacy-scripts |  | read |
-| `identity.entra.groups[].purpose` | string | operator | trailwright | toolkit-legacy-scripts |  | read |
+| `identity.entra.groups[].name` | string, required | operator | trailwright; terraform | toolkit-legacy-scripts |  | read |
+| `identity.entra.groups[].purpose` | string | operator | trailwright; terraform | toolkit-legacy-scripts |  | read |
 | `identity.entra.groups[].roles` | array | operator |  | toolkit-legacy-scripts |  | read |
 | `identity.entra.groups[].scope` | string | operator | trailwright | toolkit-legacy-scripts |  | read |
 | `identity.entra.pim.eligible_assignments[].group` | string, required | operator | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
@@ -1403,17 +1403,17 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `landing_zone.resource_groups[].location` | string (azure_region) | operator | cicd_infra; trailwright | toolkit-legacy-scripts |  | read |
 | `landing_zone.resource_groups[].purpose` | string | operator | cicd_infra; trailwright | toolkit-legacy-scripts |  | read |
 | `landing_zone.resource_groups[].tags.*` | string | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].name` | string, required | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].scope` | string, default `subscription`, one of `subscription`, `resource_group` | operator; default | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].subscription` | string | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].resource_group` | string (resource_group) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].amount` | number, required | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].time_grain` | string, default `Monthly`, one of `Monthly`, `Quarterly`, `Annually` | operator; default | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].start_date` | string (date) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].end_date` | string (date) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].thresholds` | array, default `[80, 100]` | operator; default | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].forecast_thresholds` | array | operator | cicd_infra | toolkit-legacy-scripts |  | read |
-| `landing_zone.budgets[].contact_emails` | array, required | operator | cicd_infra | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].name` | string, required | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].scope` | string, default `subscription`, one of `subscription`, `resource_group` | operator; default | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].subscription` | string | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].resource_group` | string (resource_group) | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].amount` | number, required | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].time_grain` | string, default `Monthly`, one of `Monthly`, `Quarterly`, `Annually` | operator; default | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].start_date` | string (date) | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].end_date` | string (date) | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].thresholds` | array, default `[80, 100]` | operator; default | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].forecast_thresholds` | array | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
+| `landing_zone.budgets[].contact_emails` | array, required | operator | cicd_infra; terraform | toolkit-legacy-scripts |  | read |
 | `landing_zone.policy.required_tags` | array | operator |  | toolkit-legacy-scripts |  | read |
 | `landing_zone.policy.management_group` | string | operator |  | toolkit-legacy-scripts |  | read |
 | `landing_zone.policy.assignments[].name` | string, required | operator | terraform |  |  | placeholder |
@@ -1623,8 +1623,8 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `networking.network_security_groups[].rules[].description` | string | operator | deployment | toolkit-legacy-scripts |  | read |
 | `networking.outbound.proxy.url` | string, required | operator; Trailwright | os_configuration; trailwright; ansible; ztp; beacon | os-configuration; pre-cluster-verification; ztp | OS ArcRegistration; Gate NW-006 | read |
 | `networking.outbound.proxy.bypass` | array | operator; Trailwright | os_configuration; ztp; trailwright; beacon | os-configuration; ztp | OS ArcRegistration | read |
-| `networking.outbound.arc_gateway.name` | string, required | operator; Trailwright | os_configuration; trailwright; ansible | infrastructure-helpers; os-configuration; pre-cluster-verification | OS ArcRegistration | read |
-| `networking.outbound.arc_gateway.resource_group` | string (resource_group) | operator | os_configuration; ansible | infrastructure-helpers; os-configuration; pre-cluster-verification | OS ArcRegistration | read |
+| `networking.outbound.arc_gateway.name` | string, required | operator; Trailwright | os_configuration; trailwright; ansible; terraform | infrastructure-helpers; os-configuration; pre-cluster-verification | OS ArcRegistration | read |
+| `networking.outbound.arc_gateway.resource_group` | string (resource_group) | operator | os_configuration; ansible; terraform | infrastructure-helpers; os-configuration; pre-cluster-verification | OS ArcRegistration | read |
 | `networking.outbound.private_path.transport` | string, one of `expressroute`, `site_to_site_vpn` | operator; Trailwright | trailwright |  |  | placeholder |
 | `networking.outbound.private_path.virtual_network` | string | operator; Trailwright | trailwright |  |  | placeholder |
 | `networking.outbound.private_path.workload_subnet` | string | operator | trailwright |  |  | placeholder |
@@ -1819,7 +1819,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `scenario.connectivity` | string, one of `connected`, `disconnected` | operator; Trailwright | deployment; trailwright | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | Gate NW-005 | read |
 | `scenario.cloud` | string, one of `public`, `government` | operator; Trailwright | os_configuration; deployment; trailwright; ansible; beacon | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS ArcRegistration; Gate NW-005 | read |
 | `scenario.outbound_path` | string, one of `direct`, `proxy`, `arc_gateway`, `proxy_arc_gateway`, `private_path` | operator; Trailwright | os_configuration; trailwright; ansible; ztp; beacon | infrastructure-helpers; os-configuration; pre-cluster-verification; ztp | OS ArcRegistration; Gate NW-006 | read |
-| `scenario.os_install` | string, one of `iso`, `simplified` | operator; Trailwright | ztp; os_configuration; monitoring; trailwright; ansible | infrastructure-helpers; os-configuration; sonar; toolkit-legacy-scripts; ztp | Sonar provisioningRoute | read |
+| `scenario.os_install` | string, one of `iso`, `simplified` | operator; Trailwright | ztp; os_configuration; monitoring; trailwright; ansible; terraform | infrastructure-helpers; os-configuration; sonar; toolkit-legacy-scripts; ztp | Sonar provisioningRoute | read |
 | `scenario.deploy_method` | string, one of `portal`, `arm` | operator; Trailwright | trailwright |  |  | placeholder |
 | `scenario.environment_class` | string, default `production`, one of `lab`, `test`, `dev`, `production`, `dmz` | operator; default | os_configuration; terraform | os-configuration; toolkit-legacy-scripts | OS DomainJoin; RemoteManagement | read |
 
@@ -1953,7 +1953,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | Tool | Kind | Variables | read | placeholder |
 | --- | --- | ---: | ---: | ---: |
 | ansible | config_keys | 14 | 14 | 0 |
-| ansible | variables | 114 | 114 | 0 |
+| ansible | variables | 118 | 118 | 0 |
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
@@ -1999,7 +1999,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | sonar | secret_names | 9 | 9 | 0 |
 | sonar | state_fields | 8 | 8 | 0 |
 | surveyor | handoff_fields | 17 | 17 | 0 |
-| terraform | variables | 326 | 326 | 0 |
+| terraform | variables | 355 | 355 | 0 |
 | trailwright | parameters | 3 | 3 | 0 |
 | ztp | config_keys | 134 | 126 | 8 |
 | ztp | env_vars | 10 | 10 | 0 |

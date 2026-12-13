@@ -46,7 +46,7 @@ scenario:
   # one of: direct | proxy | arc_gateway | proxy_arc_gateway | private_path; used by: os_configuration, trailwright, ansible, ztp, beacon
   outbound_path: "direct"
   # iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp...
-  # one of: iso | simplified; used by: ztp, os_configuration, monitoring, trailwright, ansible
+  # one of: iso | simplified; used by: ztp, os_configuration, monitoring, trailwright, ansible, terraform
   os_install: "simplified"
   # How the cluster is deployed: the Azure portal or an ARM template.
   # one of: portal | arm; used by: trailwright
@@ -125,7 +125,7 @@ azure:
     # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
-    # required; used by: cicd_infra, trailwright
+    # required; used by: cicd_infra, trailwright, terraform
     name: "id-iic-cicd-01"
     # Client (application) ID of the identity (GUID).
     # used by: cicd_infra, ansible
@@ -152,19 +152,19 @@ azure:
         # required; used by: terraform
         roles: ["Contributor"]
     # (since 5.6.41) Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app regist...
-    # used by: deployment, cicd_infra
+    # used by: deployment, cicd_infra, terraform
     federated_credential:
       # Name of the federated credential on the app registration (3 to 120 characters: letters, digits, hyphen, underscore).
-      # used by: deployment
+      # used by: deployment, terraform
       name: "fic-azl-deploy-main"
       # The OpenID Connect issuer URL of the token (https, no trailing slash).
-      # used by: deployment
+      # used by: deployment, terraform
       issuer: "https://token.actions.githubusercontent.com"
       # The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms).
-      # used by: deployment
+      # used by: deployment, terraform
       subject: "repo:<owner>/<repo>:environment:<environment>"
       # The audience (aud) claim the token must carry.
-      # used by: deployment
+      # used by: deployment, terraform
       audience: "api://AzureADTokenExchange"
     # (since 5.6.41) Service principal only, the fallback when the pipeline cannot use a federated credential: a certificate that New-AzureLocalDeploymentServic...
     # used by: deployment
@@ -1081,12 +1081,13 @@ identity:
   # Entra ID groups, role assignments and PIM.
   entra:
     # Entra ID groups the instance expects.
+    # used by: terraform
     groups:
       # Display name of the Entra ID group.
-      # required; used by: trailwright
+      # required; used by: trailwright, terraform
       - name: "grp-iic-azl-operators"
         # What the group is for, in words.
-        # used by: trailwright
+        # used by: trailwright, terraform
         purpose: "Operate the instance"
         # Azure role names assigned to the group.
         roles: ["Azure Stack HCI Administrator"]
@@ -2072,40 +2073,40 @@ landing_zone:
       tags:
         example_name: "value"
   # Cost Management budgets of the landing zone (schema 5.6.30; Microsoft Learn: Tutorial: Create and manage budgets).
-  # used by: cicd_infra
+  # used by: cicd_infra, terraform
   budgets:
     # Name of the budget, unique in its scope: 1 to 63 letters, digits, hyphens and underscores (Microsoft Learn: Naming rules and restrictions,...
-    # required; used by: cicd_infra
+    # required; used by: cicd_infra, terraform
     - name: "budget-iic-azl-monthly"
       # What the budget tracks: subscription (the whole subscription) or resource_group (one resource group of the subscription, named in resource_...
-      # one of: subscription | resource_group; default: "subscription"; used by: cicd_infra
+      # one of: subscription | resource_group; default: "subscription"; used by: cicd_infra, terraform
       scope: "subscription"
       # Name of a subscription in landing_zone.subscriptions.
-      # used by: cicd_infra
+      # used by: cicd_infra, terraform
       subscription: "sub-iic-azure-local"
       # The resource group the budget tracks.
-      # used by: cicd_infra
+      # used by: cicd_infra, terraform
       resource_group: "rg-iic-azl-01"
       # The amount of the budget for one time grain, in the billing currency of the subscription (a Cost Management budget carries no currency of i...
-      # required; used by: cicd_infra
+      # required; used by: cicd_infra, terraform
       amount: 1000
       # The period the amount covers; the tracked cost starts again at 0 at the start of each period: Monthly, Quarterly or Annually (the BillingMo...
-      # one of: Monthly | Quarterly | Annually; default: "Monthly"; used by: cicd_infra
+      # one of: Monthly | Quarterly | Annually; default: "Monthly"; used by: cicd_infra, terraform
       time_grain: "Monthly"
       # First day of the budget, YYYY-MM-01: the first of a month, on or after 2017-06-01 and not more than twelve months ahead (Microsoft Learn: B...
-      # used by: cicd_infra
+      # used by: cicd_infra, terraform
       start_date: "2026-12-01"
       # Last day of the budget, YYYY-MM-DD, after start_date.
-      # used by: cicd_infra
+      # used by: cicd_infra, terraform
       end_date: "2029-11-30"
       # Percentages of the amount at which an e-mail is sent when the actual cost passes them, each greater than 0 and at most 1000.
-      # default: [80, 100]; used by: cicd_infra
+      # default: [80, 100]; used by: cicd_infra, terraform
       thresholds: [80, 100]
       # Percentages of the amount at which an e-mail is sent when the forecast cost of the period passes them (an early warning), each greater than...
-      # used by: cicd_infra
+      # used by: cicd_infra, terraform
       forecast_thresholds: [90, 100]
       # E-mail addresses that get the alert of every threshold.
-      # required; used by: cicd_infra
+      # required; used by: cicd_infra, terraform
       contact_emails: ["cloud-costs@example.com", "finance@example.com"]
   # Azure Policy of the landing zone.
   policy:

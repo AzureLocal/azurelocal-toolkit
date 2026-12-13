@@ -13,7 +13,7 @@ The role writes nothing to a BMC, so it runs the same way in check mode. It fail
 | `azurelocal_bios_idrac_validation_pwsh` | no | PowerShell 7 executable, default `pwsh` |
 | `azurelocal_bios_idrac_validation_report_root` | no | Folder for `bios-validation-report.json` on the runner, default `/var/tmp/azurelocal-bios-idrac-validation` |
 
-These four variables are not in a `defaults/main.yml` on purpose: a role default needs a registry entry (`tools.ansible.variables`), which is the registry owner's change. Their values are given in `meta/argument_specs.yml`. Registry keys needed to promote them: see `docs/ansible.md`, "Gaps".
+The four variables are the role defaults in `defaults/main.yml` and are registered in `tools.ansible.variables` of the master registry (`config/variables/schema/master-registry.yaml`); `meta/argument_specs.yml` describes them for `ansible-doc`. Only `azurelocal_bios_idrac_validation_infrastructure_file` has no default and must be passed at run time (`-e`).
 
 ## Example
 

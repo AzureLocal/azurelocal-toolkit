@@ -137,7 +137,7 @@ Describe 'The Ansible code holds no deployment value (D121)' {
         $script:Files.Count | Should -BeGreaterThan 30
         $script:Files | Should -Contain 'src/ansible/ansible.cfg'
         $script:Files | Should -Contain 'src/ansible/roles/azurelocal_os_configuration/defaults/main.yml'
-        $script:Defaults.Count | Should -BeGreaterThan 7
+        $script:Defaults.Count | Should -BeGreaterThan 8
     }
 
     It 'has no deployment-choice literal outside the reviewed list' {
@@ -155,7 +155,7 @@ Describe 'The Ansible code holds no deployment value (D121)' {
     It 'registers every variable of every role default (<_>)' -ForEach @(
         'src/ansible/roles/ad-preparation/defaults/main.yml', 'src/ansible/roles/arc-registration/defaults/main.yml', 'src/ansible/roles/cicd_runner/defaults/main.yml',
         'src/ansible/roles/domain-controller/defaults/main.yml', 'src/ansible/roles/monitoring-agents/defaults/main.yml', 'src/ansible/roles/syslog-receiver/defaults/main.yml',
-        'src/ansible/roles/wac-server/defaults/main.yml', 'src/ansible/roles/azurelocal_os_configuration/defaults/main.yml'
+        'src/ansible/roles/wac-server/defaults/main.yml', 'src/ansible/roles/azurelocal_os_configuration/defaults/main.yml', 'src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml'
     ) {
         $file = $_
         $script:Defaults.Contains($file) | Should -BeTrue
@@ -170,7 +170,7 @@ Describe 'The Ansible code holds no deployment value (D121)' {
     }
 
     It 'lists every role default file (a new one must be listed above)' {
-        $script:Defaults.Count | Should -Be 8
+        $script:Defaults.Count | Should -Be 9
     }
 
     It 'gives each role default the default of its registry entry, and a setting of the code (class c) always has one' {

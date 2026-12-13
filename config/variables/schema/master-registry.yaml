@@ -1,7 +1,7 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.89
+# Version: 5.0.90
 # Schema: infrastructure.schema.json (generated from this file)
 # Last Updated: 2026-12-13
 #
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.90 (2026-12-13):
+#     - The variable registry covers the new Infrastructure as Code (no infrastructure key added or removed, so the infrastructure schema stays 5.6.46). tools.terraform.variables has the four new modules resource-providers, cost-budgets, arc-gateway and entra-identity (resource_providers and provider_features are computed by the code: Get-AzlArmMandatoryProvider plus Get-AzlSimplifiedProvisioningProvider when scenario.os_install is simplified, so they name scenario.os_install; allowed_features of arc-gateway is a setting of the code, class c). tools.ansible.variables has the four variables of the role azurelocal_bios_idrac_validation (infrastructure_file at run time, toolkit_root, pwsh, report_root), which now has a defaults/main.yml. used_by of the keys these read now names terraform: landing_zone.budgets[], networking.outbound.arc_gateway.name and .resource_group, azure.automation_identity.name and .federated_credential, identity.entra.groups[], scenario.os_install.
 #   v5.0.89 (2026-12-13):
 #     - The Read by column of identity.active_directory.break_glass_account (and its keys) and identity.active_directory.create_parent_ous was wrong (OS configuration and ARM deployment). The scripts that read them are Set-ADConfiguration.ps1 and New-ADAccounts.ps1 (Part 3, Phase 01), so _tool_catalog has a new tool ad_preparation (infrastructure schema 5.6.46; scope value ad_preparation) and those keys name it in used_by. Only these keys name it so far; the other keys the two scripts read still name no tool for them.
 #   v5.0.88 (2026-12-13):
@@ -291,7 +293,7 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.89"
+  version: "5.0.90"
   schema_version: "5.0.0"
   infrastructure_schema_version: "5.6.46"
   last_updated: "2026-12-13"
@@ -300,6 +302,9 @@ _metadata:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-13"
+      version: "5.0.90"
+      change: "The variable registry covers the new Infrastructure as Code (no infrastructure key added or removed, so the infrastructure schema stays 5.6.46). tools.terraform.variables has the four new modules resource-providers, cost-budgets, arc-gateway and entra-identity (resource_providers and provider_features are computed by the code: Get-AzlArmMandatoryProvider plus Get-AzlSimplifiedProvisioningProvider when scenario.os_install is simplified, so they name scenario.os_install; allowed_features of arc-gateway is a setting of the code, class c). tools.ansible.variables has the four variables of the role azurelocal_bios_idrac_validation (infrastructure_file at run time, toolkit_root, pwsh, report_root), which now has a defaults/main.yml. used_by of the keys these read now names terraform: landing_zone.budgets[], networking.outbound.arc_gateway.name and .resource_group, azure.automation_identity.name and .federated_credential, identity.entra.groups[], scenario.os_install."
     - date: "2026-12-13"
       version: "5.0.89"
       change: "The Read by column of identity.active_directory.break_glass_account (username, display_name, password) and identity.active_directory.create_parent_ous named the wrong tools (OS configuration and ARM deployment). The scripts that read them are Set-ADConfiguration.ps1 and New-ADAccounts.ps1 (Part 3, Phase 01, Active Directory). New tool ad_preparation in _tool_catalog (infrastructure schema 5.6.46, new scope value ad_preparation) and used_by of those keys is [ad_preparation]. No key is added or removed."
@@ -3042,6 +3047,7 @@ identity:
       properties:
         groups:
           description: "Entra ID groups the instance expects. New-EntraSecurityGroups.ps1 creates them and Set-EntraGroupRoleAssignments.ps1 assigns their roles."
+          used_by: [terraform]
           type: array
           required: false
           items:
@@ -3053,13 +3059,13 @@ identity:
                 type: string
                 required: true
                 example: "grp-iic-azl-operators"
-                used_by: [trailwright]
+                used_by: [trailwright, terraform]
               purpose:
                 description: "What the group is for, in words."
                 type: string
                 required: false
                 example: "Operate the instance"
-                used_by: [trailwright]
+                used_by: [trailwright, terraform]
               roles:
                 description: "Azure role names assigned to the group."
                 type: array
@@ -8215,12 +8221,12 @@ networking:
           properties:
             name:
               description: "Name of the Azure Arc gateway resource (Azure public cloud only). Simplified machine provisioning (ZTP) supports the Arc gateway: ZTP passes it to the machines, so the same resource serves both the manual and the ZTP route."
-              used_by: [os_configuration, trailwright, ansible]
+              used_by: [os_configuration, trailwright, ansible, terraform]
               type: string
               required: true
             resource_group:
               description: "Resource group of the Azure Arc gateway resource."
-              used_by: [os_configuration, ansible]
+              used_by: [os_configuration, ansible, terraform]
               type: string
               format: resource_group
               required: false
@@ -15470,7 +15476,7 @@ scenario:
       required: false
       enum: ["iso", "simplified"]
       example: "simplified"
-      used_by: [ztp, os_configuration, monitoring, trailwright, ansible]
+      used_by: [ztp, os_configuration, monitoring, trailwright, ansible, terraform]
     deploy_method:
       type: string
       used_by: [trailwright]
@@ -15558,7 +15564,7 @@ azure:
           type: string
           required: true
           example: "id-iic-cicd-01"
-          used_by: [cicd_infra, trailwright]
+          used_by: [cicd_infra, trailwright, terraform]
         client_id:
           description: "Client (application) ID of the identity (GUID). Not a secret."
           type: string
@@ -15631,7 +15637,7 @@ azure:
           type: object
           since: "5.6.41"
           required: false
-          used_by: [deployment, cicd_infra]
+          used_by: [deployment, cicd_infra, terraform]
           additionalProperties: false
           properties:
             name:
@@ -15639,25 +15645,25 @@ azure:
               type: string
               required: false
               example: "fic-azl-deploy-main"
-              used_by: [deployment]
+              used_by: [deployment, terraform]
             issuer:
               description: "The OpenID Connect issuer URL of the token (https, no trailing slash)."
               type: string
               required: false
               example: "https://token.actions.githubusercontent.com"
-              used_by: [deployment]
+              used_by: [deployment, terraform]
             subject:
               description: "The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms). Matched exactly."
               type: string
               required: false
               example: "repo:<owner>/<repo>:environment:<environment>"
-              used_by: [deployment]
+              used_by: [deployment, terraform]
             audience:
               description: "The audience (aud) claim the token must carry. Entra's default is api://AzureADTokenExchange; GitLab sets it in the job's id_tokens block."
               type: string
               required: false
               example: "api://AzureADTokenExchange"
-              used_by: [deployment]
+              used_by: [deployment, terraform]
         certificate:
           description: "Schema 5.6.41. Service principal only, the fallback when the pipeline cannot use a federated credential: a certificate that New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType Certificate creates in a platform Key Vault (a vault of key_vaults) and registers, public part only, on the app registration. A client secret is never created. Key Vault alone does not solve bootstrap: the machine that signs in still needs a safe way to obtain the private key (an exportable PFX it is allowed to read once and import into its certificate store as non-exportable; the signed-in identity that reads it needs Key Vault Secrets User on the certificate). Set certificate_thumbprint to the thumbprint it imports."
           type: object
@@ -18818,7 +18824,7 @@ landing_zone:
       type: array
       required: false
       since: "5.6.30"
-      used_by: [cicd_infra]
+      used_by: [cicd_infra, terraform]
       items:
         type: object
         additionalProperties: false
@@ -18830,7 +18836,7 @@ landing_zone:
             pattern: "^[A-Za-z0-9_-]{1,63}$"
             since: "5.6.30"
             example: "budget-iic-azl-monthly"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           scope:
             description: "What the budget tracks: subscription (the whole subscription) or resource_group (one resource group of the subscription, named in resource_group)."
             type: string
@@ -18839,14 +18845,14 @@ landing_zone:
             default: "subscription"
             since: "5.6.30"
             example: "subscription"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           subscription:
             description: "Name of a subscription in landing_zone.subscriptions. Empty: azure.subscription_id."
             type: string
             required: false
             since: "5.6.30"
             example: "sub-iic-azure-local"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           resource_group:
             description: "The resource group the budget tracks. Required when scope is resource_group, and not allowed otherwise. The resource group must exist (task 03)."
             type: string
@@ -18855,7 +18861,7 @@ landing_zone:
             pattern: "^[-\\w\\._\\(\\)]{1,90}$"
             since: "5.6.30"
             example: "rg-iic-azl-01"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           amount:
             description: "The amount of the budget for one time grain, in the billing currency of the subscription (a Cost Management budget carries no currency of its own). Greater than 0."
             type: number
@@ -18863,7 +18869,7 @@ landing_zone:
             exclusiveMinimum: 0
             since: "5.6.30"
             example: 1000
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           time_grain:
             description: "The period the amount covers; the tracked cost starts again at 0 at the start of each period: Monthly, Quarterly or Annually (the BillingMonth, BillingQuarter and BillingAnnual grains of the API are for Web Direct accounts only and are not offered). Azure cannot change the time grain of an existing budget: the scripts report it and change nothing; delete the budget or use another name."
             type: string
@@ -18872,7 +18878,7 @@ landing_zone:
             default: "Monthly"
             since: "5.6.30"
             example: "Monthly"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           start_date:
             description: "First day of the budget, YYYY-MM-01: the first of a month, on or after 2017-06-01 and not more than twelve months ahead (Microsoft Learn: Budgets - Create Or Update). Empty: the first day of the current month (UTC) when the budget is created; an existing budget keeps its start date."
             type: string
@@ -18881,7 +18887,7 @@ landing_zone:
             pattern: "^[0-9]{4}-(0[1-9]|1[0-2])-01$"
             since: "5.6.30"
             example: "2026-12-01"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           end_date:
             description: "Last day of the budget, YYYY-MM-DD, after start_date. Empty: Azure sets ten years after the start date; an existing budget keeps its end date."
             type: string
@@ -18890,7 +18896,7 @@ landing_zone:
             pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
             since: "5.6.30"
             example: "2029-11-30"
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           thresholds:
             description: "Percentages of the amount at which an e-mail is sent when the actual cost passes them, each greater than 0 and at most 1000. Together with forecast_thresholds at most five (a budget has at most five notifications). Default 80 and 100."
             type: array
@@ -18903,7 +18909,7 @@ landing_zone:
               maximum: 1000
             since: "5.6.30"
             example: [80, 100]
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           forecast_thresholds:
             description: "Percentages of the amount at which an e-mail is sent when the forecast cost of the period passes them (an early warning), each greater than 0 and at most 1000. Empty: no forecast alert."
             type: array
@@ -18915,7 +18921,7 @@ landing_zone:
               maximum: 1000
             since: "5.6.30"
             example: [90, 100]
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
           contact_emails:
             description: "E-mail addresses that get the alert of every threshold. At least one."
             type: array
@@ -18926,7 +18932,7 @@ landing_zone:
               format: email
             since: "5.6.30"
             example: ["cloud-costs@example.com", "finance@example.com"]
-            used_by: [cicd_infra]
+            used_by: [cicd_infra, terraform]
     policy:
       description: "Azure Policy of the landing zone. Tier 1 is the tag policy: the built-in policy 'Require a tag on resources' assigned in audit mode (enforcement mode DoNotEnforce, so non-compliance is reported and nothing is denied) at one management group, once for each required tag. Optional."
       type: object
@@ -21280,6 +21286,14 @@ tools:
                 arc_registration_timeout: {"name":"arc_registration_timeout","type":"integer","declared_type":"int","default":"600","required":"N","read_at":"src/ansible/roles/arc-registration/defaults/main.yml:8","description":"Seconds the Arc registration may run.","class":"c","source":"tool","target":"none"}
                 arc_proxy: {"name":"arc_proxy","type":"string","declared_type":"str","default":"","required":"N","read_at":"src/ansible/roles/arc-registration/defaults/main.yml:6","description":"Proxy URL for the Arc registration. Empty when the outbound path has no proxy.","class":"a","source":"infrastructure","infrastructure_key":["networking.outbound.proxy.url","scenario.outbound_path"],"form":"proxy_url","target":"group_vars"}
                 arc_gateway_id: {"name":"arc_gateway_id","type":"string","declared_type":"str","default":"","required":"N","read_at":"src/ansible/roles/arc-registration/defaults/main.yml:7","description":"Resource ID of the Azure Arc gateway. Empty when the outbound path has no gateway.","class":"a","source":"infrastructure","infrastructure_key":["networking.outbound.arc_gateway.name","networking.outbound.arc_gateway.resource_group","scenario.outbound_path","azure.subscription_id"],"form":"arc_gateway_id","target":"group_vars"}
+            src_ansible_roles_azurelocal_bios_idrac_validation_defaults_main_yml:
+              type: object
+              area: "src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml"
+              properties:
+                azurelocal_bios_idrac_validation_infrastructure_file: {"name":"azurelocal_bios_idrac_validation_infrastructure_file","type":"string","declared_type":"str","required":"Y","read_at":"src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml:8","description":"Path of the master infrastructure.yml on the runner (-InfrastructureFile of Test-BiosIdracSettings.ps1).","class":"a","source":"runtime","target":"none","note":"The path of infrastructure.yml on the runner. Pass it at run time (-e); the role stops when it is empty."}
+                azurelocal_bios_idrac_validation_toolkit_root: {"name":"azurelocal_bios_idrac_validation_toolkit_root","type":"string","declared_type":"str","default":"{{ playbook_dir | dirname | dirname | dirname }}","required":"N","read_at":"src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml:10","description":"The repository checkout on the runner. The default is the checkout the playbook runs from (src/ansible/playbooks).","class":"c","source":"tool","target":"none"}
+                azurelocal_bios_idrac_validation_pwsh: {"name":"azurelocal_bios_idrac_validation_pwsh","type":"string","declared_type":"str","default":"pwsh","required":"N","read_at":"src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml:12","description":"The PowerShell 7 executable on the runner.","class":"c","source":"tool","target":"none"}
+                azurelocal_bios_idrac_validation_report_root: {"name":"azurelocal_bios_idrac_validation_report_root","type":"string","declared_type":"str","default":"/var/tmp/azurelocal-bios-idrac-validation","required":"N","read_at":"src/ansible/roles/azurelocal_bios_idrac_validation/defaults/main.yml:14","description":"Folder on the runner for the report (bios-validation-report.json).","class":"c","source":"tool","target":"none"}
             src_ansible_roles_domain_controller_defaults_main_yml:
               type: object
               area: "src/ansible/roles/domain-controller/defaults/main.yml"
@@ -27778,6 +27792,51 @@ tools:
                 role_tag_name: {"name":"role_tag_name","type":"string","declared_type":"string","default":"\"Role\"","required":"N","read_at":"src/terraform/modules/compute/variables.tf:73","description":"Name of the tag that carries landing_zone.virtual_machines[].role.","class":"c","source":"tool","target":"tfvars"}
                 secret_content_type: {"name":"secret_content_type","type":"string","declared_type":"string","default":"\"password\"","required":"N","read_at":"src/terraform/modules/compute/variables.tf:79","description":"Content type of the administrator password secret in Key Vault.","class":"c","source":"tool","target":"tfvars"}
                 tags: {"name":"tags","type":"object","declared_type":"map(string)","default":"{}","required":"N","read_at":"src/terraform/modules/compute/variables.tf:85","description":"Tags to apply to all compute resources.","class":"a","source":"infrastructure","infrastructure_key":"tags","target":"none","passed_from":"tools.terraform.variables.src_terraform_environments_azure_local_variables_tf.tags"}
+            src_terraform_modules_resource_providers_variables_tf:
+              type: object
+              area: "src/terraform/modules/resource-providers/variables.tf"
+              properties:
+                resource_providers: {"name":"resource_providers","type":"array","declared_type":"set(string)","required":"Y","read_at":"src/terraform/modules/resource-providers/variables.tf:1","description":"Resource provider namespaces to register in the subscription of the azurerm provider. Computed: the toolkit's one list is Get-AzlArmMandatoryProvider, plus Get-AzlSimplifiedProvisioningProvider when scenario.os_install is simplified.","class":"a","source":"infrastructure","infrastructure_key":"scenario.os_install","target":"none","note":"Computed by the code, not listed in infrastructure.yml: the 13 providers of Get-AzlArmMandatoryProvider, plus those of Get-AzlSimplifiedProvisioningProvider when scenario.os_install is simplified. The module is not called by an environment yet, so the generator writes nothing for it."}
+                provider_features: {"name":"provider_features","type":"object","declared_type":"map(set(string))","required":"Y","read_at":"src/terraform/modules/resource-providers/variables.tf:6","description":"Preview features to register with a provider: provider namespace to the set of feature names. A namespace here must also be in resource_providers. Computed, as resource_providers.","class":"a","source":"infrastructure","infrastructure_key":"scenario.os_install","target":"none","note":"Computed by the code, not listed in infrastructure.yml: the 13 providers of Get-AzlArmMandatoryProvider, plus those of Get-AzlSimplifiedProvisioningProvider when scenario.os_install is simplified. The module is not called by an environment yet, so the generator writes nothing for it."}
+            src_terraform_modules_cost_budgets_variables_tf:
+              type: object
+              area: "src/terraform/modules/cost-budgets/variables.tf"
+              properties:
+                budgets: {"name":"budgets","type":"array","declared_type":"list(object({...}))","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:1","description":"Cost Management budgets (landing_zone.budgets[]). scope is subscription or resource_group; start_date is the first day of a month; a budget has at most five notifications in all.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[]","target":"none"}
+                budgets_name: {"name":"budgets.name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:3","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). Name of the budget.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].name","target":"none"}
+                budgets_scope: {"name":"budgets.scope","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:4","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). subscription or resource_group.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].scope","target":"none"}
+                budgets_subscription_id: {"name":"budgets.subscription_id","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:5","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). The subscription the budget sits on: the id of the subscription named in landing_zone.budgets[].subscription, else azure.subscription_id.","class":"a","source":"infrastructure","infrastructure_key":["landing_zone.budgets[].subscription","landing_zone.subscriptions[].id","azure.subscription_id"],"target":"none"}
+                budgets_resource_group_name: {"name":"budgets.resource_group_name","type":"string","declared_type":"optional(string)","required":"N","read_at":"src/terraform/modules/cost-budgets/variables.tf:6","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). The resource group a resource_group budget tracks.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].resource_group","target":"none"}
+                budgets_amount: {"name":"budgets.amount","type":"number","declared_type":"number","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:7","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). The amount for one time grain.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].amount","target":"none"}
+                budgets_time_grain: {"name":"budgets.time_grain","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:8","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). Monthly, Quarterly or Annually.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].time_grain","target":"none"}
+                budgets_start_date: {"name":"budgets.start_date","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:9","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). First day of the budget (YYYY-MM-DD, the first of a month).","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].start_date","target":"none"}
+                budgets_end_date: {"name":"budgets.end_date","type":"string","declared_type":"optional(string)","required":"N","read_at":"src/terraform/modules/cost-budgets/variables.tf:10","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). Last day of the budget.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].end_date","target":"none"}
+                budgets_thresholds: {"name":"budgets.thresholds","type":"array","declared_type":"optional(list(number))","required":"N","read_at":"src/terraform/modules/cost-budgets/variables.tf:11","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). Percentages of the amount at which the actual cost sends an e-mail.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].thresholds","target":"none"}
+                budgets_forecast_thresholds: {"name":"budgets.forecast_thresholds","type":"array","declared_type":"optional(list(number))","required":"N","read_at":"src/terraform/modules/cost-budgets/variables.tf:12","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). Percentages of the amount at which the forecast cost sends an e-mail.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].forecast_thresholds","target":"none"}
+                budgets_contact_emails: {"name":"budgets.contact_emails","type":"array","declared_type":"list(string)","required":"Y","read_at":"src/terraform/modules/cost-budgets/variables.tf:13","description":"Attribute of budgets. Cost Management budgets (landing_zone.budgets[]). E-mail addresses that get every alert.","class":"a","source":"infrastructure","infrastructure_key":"landing_zone.budgets[].contact_emails","target":"none"}
+            src_terraform_modules_arc_gateway_variables_tf:
+              type: object
+              area: "src/terraform/modules/arc-gateway/variables.tf"
+              properties:
+                name: {"name":"name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/arc-gateway/variables.tf:1","description":"Name of the Azure Arc gateway resource.","class":"a","source":"infrastructure","infrastructure_key":"networking.outbound.arc_gateway.name","target":"none"}
+                resource_group_id: {"name":"resource_group_id","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/arc-gateway/variables.tf:11","description":"Resource ID of the resource group that holds the gateway: built from azure.subscription_id and networking.outbound.arc_gateway.resource_group.","class":"a","source":"infrastructure","infrastructure_key":["networking.outbound.arc_gateway.resource_group","azure.subscription_id"],"target":"none"}
+                location: {"name":"location","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/arc-gateway/variables.tf:16","description":"Azure region of the gateway.","class":"a","source":"infrastructure","infrastructure_key":"azure.location","target":"none"}
+                allowed_features: {"name":"allowed_features","type":"array","declared_type":"list(string)","default":"[\"*\"]","required":"Y","read_at":"src/terraform/modules/arc-gateway/variables.tf:21","description":"Features the gateway enables. [\"*\"] enables all, as az arcgateway create does.","class":"c","source":"tool","target":"none"}
+                tags: {"name":"tags","type":"object","declared_type":"map(string)","required":"Y","read_at":"src/terraform/modules/arc-gateway/variables.tf:26","description":"Tags of the gateway (the tags section of infrastructure.yml).","class":"a","source":"infrastructure","infrastructure_key":"tags","target":"none"}
+            src_terraform_modules_entra_identity_variables_tf:
+              type: object
+              area: "src/terraform/modules/entra-identity/variables.tf"
+              properties:
+                deployment_identity: {"name":"deployment_identity","type":"object","declared_type":"object({...})","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:1","description":"The deployment service principal (azure.automation_identity, type service_principal): display name and the one federated credential (OpenID Connect) that replaces a client secret.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity","target":"none"}
+                deployment_identity_name: {"name":"deployment_identity.name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:3","description":"Attribute of deployment_identity. Display name of the deployment service principal.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity.name","target":"none"}
+                deployment_identity_federated_credential: {"name":"deployment_identity.federated_credential","type":"object","declared_type":"object({...})","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:4","description":"Attribute of deployment_identity. The federated credential of the service principal.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity.federated_credential","target":"none"}
+                deployment_identity_federated_credential_name: {"name":"deployment_identity.federated_credential.name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:5","description":"Attribute of deployment_identity. Name of the federated credential.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity.federated_credential.name","target":"none"}
+                deployment_identity_federated_credential_issuer: {"name":"deployment_identity.federated_credential.issuer","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:6","description":"Attribute of deployment_identity. Issuer of the pipeline token.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity.federated_credential.issuer","target":"none"}
+                deployment_identity_federated_credential_subject: {"name":"deployment_identity.federated_credential.subject","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:7","description":"Attribute of deployment_identity. Subject of the pipeline token.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity.federated_credential.subject","target":"none"}
+                deployment_identity_federated_credential_audience: {"name":"deployment_identity.federated_credential.audience","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:8","description":"Attribute of deployment_identity. Audience of the pipeline token.","class":"a","source":"infrastructure","infrastructure_key":"azure.automation_identity.federated_credential.audience","target":"none"}
+                security_groups: {"name":"security_groups","type":"array","declared_type":"list(object({...}))","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:14","description":"Microsoft Entra security groups (identity.entra.groups[]): name, description and the object IDs of the members.","class":"a","source":"infrastructure","infrastructure_key":"identity.entra.groups[]","target":"none"}
+                security_groups_name: {"name":"security_groups.name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/modules/entra-identity/variables.tf:16","description":"Attribute of security_groups. Display name of the group.","class":"a","source":"infrastructure","infrastructure_key":"identity.entra.groups[].name","target":"none"}
+                security_groups_description: {"name":"security_groups.description","type":"string","declared_type":"optional(string)","required":"N","read_at":"src/terraform/modules/entra-identity/variables.tf:17","description":"Attribute of security_groups. What the group is for (identity.entra.groups[].purpose).","class":"a","source":"infrastructure","infrastructure_key":"identity.entra.groups[].purpose","target":"none"}
             src_terraform_modules_cicd_runner_variables_tf:
               type: object
               area: "src/terraform/modules/cicd-runner/variables.tf"
