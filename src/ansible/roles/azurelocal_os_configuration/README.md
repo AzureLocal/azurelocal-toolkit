@@ -141,9 +141,7 @@ Import-Module Pester -RequiredVersion 5.9.1; Invoke-Pester ./tests/ansible      
 cd src/ansible
 ansible-lint playbooks/ roles/
 ansible-playbook playbooks/02-os-configuration.yml --syntax-check
-cd roles/azurelocal_os_configuration
 yamllint .
 ```
 
-The Pester test parses the files and runs the launcher against a stub wrapper; it does not run Ansible. `src/ansible/.ansible-lint` (profile `moderate`) is the lint configuration of the whole tree, as the pipelines run it; `.yamllint` in this folder
-applies to this role only. The other roles of `src/ansible` are Windows-host oriented and are not used by this front end.
+The Pester test parses the files and runs the launcher against a stub wrapper; it does not run Ansible. `src/ansible/.ansible-lint` (profile `moderate`) is the lint configuration of the whole tree, as the pipelines run it; `src/ansible/.yamllint` is the yamllint configuration of the whole tree. The other roles of `src/ansible` are Windows-host oriented and are not used by this front end.

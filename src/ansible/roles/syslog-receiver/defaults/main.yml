@@ -1,4 +1,4 @@
-# =============================================================================
+---
 # Role: syslog-receiver — Default Variables
 # =============================================================================
 # Syslog forwarding is parked (out of scope, registry class d): no playbook runs this role.

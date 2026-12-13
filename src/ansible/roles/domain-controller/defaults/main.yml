@@ -1,4 +1,4 @@
-# =============================================================================
+---
 # Role: domain-controller — Default Variables
 # =============================================================================
 # Per machine, from landing_zone.virtual_machines[] (inventory/host_vars/<host>.yml, written by New-IacVariableFiles.ps1):

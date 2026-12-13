@@ -1,4 +1,4 @@
-# =============================================================================
+---
 # Role: ad-preparation — Default Variables
 # =============================================================================
 # Settings of this role only. Every fact of the deployment comes from infrastructure.yml: New-IacVariableFiles.ps1

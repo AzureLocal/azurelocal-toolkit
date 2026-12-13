@@ -1,4 +1,4 @@
-# =============================================================================
+---
 # Role: cicd_runner - default variables
 # =============================================================================
 # Configures a Linux or Windows host as a self-hosted CI/CD runner for GitHub

@@ -4,5 +4,9 @@
 profile: moderate
 exclude_paths:
   - .git/
+skip_list:
+  # The role folders ad-preparation, arc-registration, domain-controller, monitoring-agents, syslog-receiver and wac-server have a hyphen. The variable
+  # registry names each role by the path of its defaults file (tools.ansible.variables area), so renaming a folder needs a registry change first.
+  - role-name
 warn_list:
   - experimental

@@ -50,7 +50,7 @@
     owner: root
     group: root
     mode: "0644"
-  notify: restart rsyslog
+  notify: Restart rsyslog
   when: ansible_os_family == "Debian"
 
 - name: Ensure log directory exists (Linux)
@@ -75,7 +75,7 @@
     group: root
     mode: "0600"
   no_log: true
-  notify: restart snmptrapd
+  notify: Restart snmptrapd
   when: ansible_os_family == "Debian"
 
 - name: Ensure rsyslog is running (Linux)

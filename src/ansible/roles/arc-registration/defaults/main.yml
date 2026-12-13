@@ -1,4 +1,4 @@
-# =============================================================================
+---
 # Role: arc-registration — Default Variables
 # =============================================================================
 # Empty means not used. New-IacVariableFiles.ps1 writes both from infrastructure.yml

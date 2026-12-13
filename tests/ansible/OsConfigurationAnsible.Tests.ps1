@@ -67,7 +67,7 @@ BeforeAll {
 
 Describe 'The files' {
     It 'has the role, the playbook, the inventory examples, the lint configuration and the README' {
-        foreach ($rel in 'playbooks/02-os-configuration.yml', 'ansible.cfg', 'roles/azurelocal_os_configuration/.yamllint', '.ansible-lint', 'vars/os-configuration.yml.example', 'vars/vault.yml.example',
+        foreach ($rel in 'playbooks/02-os-configuration.yml', 'ansible.cfg', '.yamllint', '.ansible-lint', 'vars/os-configuration.yml.example', 'vars/vault.yml.example',
             'roles/azurelocal_os_configuration/README.md', 'roles/azurelocal_os_configuration/tasks/main.yml', 'roles/azurelocal_os_configuration/tasks/phase.yml', 'roles/azurelocal_os_configuration/defaults/main.yml',
             'roles/azurelocal_os_configuration/meta/main.yml', 'roles/azurelocal_os_configuration/meta/argument_specs.yml',
             'roles/azurelocal_os_configuration/files/Invoke-OsConfigurationFromAnsible.ps1') {

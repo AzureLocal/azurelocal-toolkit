@@ -1,4 +1,4 @@
-# =============================================================================
+---
 # Role: monitoring-agents — Default Variables
 # =============================================================================
 # hci_insights_enabled (operations.monitoring.enabled) is in inventory/group_vars/all.yml, which
