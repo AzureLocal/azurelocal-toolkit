@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.81. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.82. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 791 | 538 | 87 | 6 | 158 | 2 |
-| Owned by a tool (`tools.*`) | 5067 | 4864 | 0 | 0 | 203 | 0 |
+| Keys of infrastructure.yml | 806 | 548 | 84 | 6 | 166 | 2 |
+| Owned by a tool (`tools.*`) | 5092 | 4889 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7231 | 5404 | 98 | 6 | 1711 | 12 |
+| All registry leaves | 7271 | 5439 | 95 | 6 | 1719 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -45,7 +45,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | Pre-cluster verification | AzlPreClusterVerification.psm1 | 66 | azure, cluster, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
 | ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 97 | _metadata, azure, cluster, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
 | Sonar | azurelocal-sonar | 19 | _metadata, azure, cluster, identity, nodes, provisioning, scenario | monitoring | a live view; reads the feeds above |
-| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 389 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
+| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 399 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
 
 ### Which section is read in which phase (number of keys)
 
@@ -60,7 +60,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `operations` | 13 |  |  |  |  |  |  | 21 |
 | `devops` | 4 |  |  |  |  |  |  | 75 |
 | `scenario` | 9 | 1 | 2 | 6 | 5 | 6 | 2 | 8 |
-| `azure` | 8 | 1 | 5 | 4 | 5 | 6 | 3 | 12 |
+| `azure` | 8 | 1 | 5 | 4 | 5 | 6 | 3 | 22 |
 | `key_vaults` |  |  | 1 |  | 3 | 3 |  | 3 |
 | `secrets` |  |  |  |  |  |  |  | 5 |
 | `cluster` | 9 |  |  | 1 | 1 | 11 | 1 | 4 |
@@ -94,12 +94,12 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 91 | 0 | 282 |
 | pre-cluster-verification | Pre-cluster verification | 66 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 97 | 0 | 1100 |
+| arm-deployment | ARM Validate/Deploy | 97 | 0 | 1125 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 91 | 0 | 947 |
 | infrastructure-helpers | Outside the flow | 51 | 0 | 0 |
 | validator | Outside the flow | 128 | 0 | 0 |
-| toolkit-legacy-scripts | Outside the flow | 267 | 0 | 0 |
+| toolkit-legacy-scripts | Outside the flow | 278 | 0 | 0 |
 
 ### trailwright
 
@@ -307,12 +307,13 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 
 ### toolkit-legacy-scripts
 
-**Reads (267):** the keys are listed by section; the CSV has each key with the file and function.
+**Reads (278):** the keys are listed by section; the CSV has each key with the file and function.
 
-- `azure`: 12 keys
+- `azure`: 22 keys
 - `cluster`: 3 keys
 - `hardware`: 14 keys
 - `identity`: 20 keys
+- `key_vaults`: 1 keys
 - `landing_zone`: 82 keys
 - `network_devices`: 16 keys
 - `networking`: 30 keys
@@ -327,7 +328,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 - `storage`: 32 keys
 - `tags`: 1 keys
 
-Where in the code (file, function, keys read by name; 151 places, the first 12):
+Where in the code (file, function, keys read by name; 154 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -440,6 +441,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `scenario.os_install` | iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp automates (needs pr... | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; sonar; toolkit-legacy-scripts; ztp | Sonar provisioningRoute |
 | `nodes[].network_adapters[].ip_address` | The host address. | operator by hand | infrastructure-helpers; os-configuration; pre-cluster-verification; sonar; ztp | OS Dns; Mpio; Network; NicNames; RemoteManagement; SanVerify; UnusedAdapters; Gate ND-001; NW-001; NW-015; SB-005 |
 | `identity.active_directory.ou_path` | Distinguished name of the dedicated OU. | operator by hand; Trailwright questionnaire | arm-deployment; discovery; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM adouPath; OS DomainJoin |
+| `key_vaults[].name` | Key Vault name, as a keyvault://<name>/<secret> reference uses it: 3 to 24 characters, letters, digits and hyphens. | operator by hand | arm-deployment; cicd-infra; pre-cluster-verification; toolkit-legacy-scripts; ztp |  |
 | `identity.active_directory.lcm_user.username` | Name only, no domain. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM AzureStackLCMAdminUsername; OS DomainJoin; RemoteManagement |
 | `identity.local_admin.password` | At least 14 characters with lowercase, uppercase, a digit and a special character. | operator by hand; Trailwright questionnaire; Key Vault reference (keyvault://) | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM localAdminPassword; OS LocalAdmin |
 | `identity.active_directory.netbios_name` | Up to 15 letters, digits and hyphens. | operator by hand; Trailwright questionnaire | os-configuration; pre-cluster-verification; sonar; toolkit-legacy-scripts | OS DomainJoin; RemoteManagement |
@@ -456,7 +458,6 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `nodes[].arc_machine_name` | Name of the machine's Arc resource (Microsoft.HybridCompute/machines). | operator by hand; Trailwright questionnaire | infrastructure-helpers; sonar; toolkit-legacy-scripts; ztp | OS Network |
 | `storage.san.type` | Whether the SAN is fibre_channel or iscsi. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS Mpio; SanVerify; Gate ST-011 |
 | `hardware.model` | Model, for example AX-760. | operator by hand; Trailwright questionnaire | discovery; pre-cluster-verification; toolkit-legacy-scripts; ztp | Gate SB-001; SB-002; SB-003; SB-004; SB-005; SB-006 |
-| `key_vaults[].name` | Key Vault name, as a keyvault://<name>/<secret> reference uses it: 3 to 24 characters, letters, digits and hyphens. | operator by hand | arm-deployment; cicd-infra; pre-cluster-verification; ztp |  |
 | `nodes[].network_adapters[].mac_address` | The port's identity. | operator by hand; Dell/Redfish discovery (proposed) | discovery; infrastructure-helpers; os-configuration; ztp | OS Dns; Mpio; Network; NicNames; SanVerify; UnusedAdapters; ~RemoteManagement; Gate NW-013 (named) |
 | `azure.hci_resource_provider_object_id` | Object ID of the Azure Local resource provider's service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d) in the tenant. | operator by hand; Trailwright questionnaire | arm-deployment; pre-cluster-verification; ztp | ARM hciResourceProviderObjectID |
 | `networking.management.infrastructure_pool.start` | First address of the pool the Azure Local infrastructure services use (ARM startingIPAddress): inside the management subnet, outside every machine address and... | operator by hand; Trailwright questionnaire | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | ARM startingIPAddress; OS ~Dns; ~Network; ~NicNames; ~UnusedAdapters; Gate NW-015 |
@@ -469,7 +470,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 
 Variables the registry documents that no tool in the scan reads by name. Each is either a key a coming phase will read, a key only the validator checks, or a name kept for compatibility. Nothing here is an error; it is the list to look at before you spend time filling a key in that nothing uses yet.
 
-### Placeholder: documented, not read by any tool in the scan (158)
+### Placeholder: documented, not read by any tool in the scan (166)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -533,9 +534,17 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `devops.runner.labels` | cicd_infra | operator by hand | documented in the registry; no tool in the scan reads it |
 | `devops.runner.registration_token` | cicd_infra | operator by hand; Key Vault reference (keyvault://) | documented in the registry; no tool in the scan reads it |
 | `scenario.deploy_method` | trailwright | operator by hand; Trailwright questionnaire | documented in the registry; no tool in the scan reads it |
-| `azure.automation_identity.object_id` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
 | `azure.automation_identity.resource_group_roles[].resource_group` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
 | `azure.automation_identity.resource_group_roles[].roles` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.arc_registration_identity.name` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.deployment` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.deployment_subscription` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.arc_registration` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.arb_deployment` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.hci_resource_provider` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `key_vaults[].purpose` | cicd_infra; trailwright; loadtools | operator by hand | documented in the registry; no tool in the scan reads it |
+| `key_vaults[].soft_delete_retention_days` | deployment; terraform | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `key_vaults[].allowed_ip_ranges` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].vendor` | os_configuration; discovery | operator by hand; Dell/Redfish discovery (proposed) | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].speed_gbps` | os_configuration | operator by hand; Dell/Redfish discovery (proposed) | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].allowed_vlans` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
@@ -643,7 +652,7 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `storage.san.fibre_channel.target_wwpns[].fabric` | deployment | operator by hand | only the validator names it |
 | `landing_zone.subscriptions[].billing_scope` |  | operator by hand | only the validator names it |
 
-### Read as part: no tool names the key; a tool reads the section or list that holds it (87)
+### Read as part: no tool names the key; a tool reads the section or list that holds it (84)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -684,9 +693,6 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `devops.state.blob_soft_delete_days` | terraform | operator by hand; default | read as part by cicd-infra |
 | `devops.state.container_soft_delete_days` | terraform | operator by hand; default | read as part by cicd-infra |
 | `devops.state.network_bypass` | terraform | operator by hand; default | read as part by cicd-infra |
-| `key_vaults[].purpose` | cicd_infra; trailwright; loadtools | operator by hand | read as part by toolkit-legacy-scripts |
-| `key_vaults[].soft_delete_retention_days` | deployment; terraform | operator by hand; default | read as part by toolkit-legacy-scripts |
-| `key_vaults[].allowed_ip_ranges` | terraform | operator by hand | read as part by toolkit-legacy-scripts |
 | `deployment.poll_seconds` | deployment | operator by hand; default | read as part by arm-deployment |
 | `deployment.poll_max_seconds` | deployment | operator by hand; default | read as part by arm-deployment |
 | `deployment.approval` | deployment | operator by hand; default | read as part by arm-deployment |
@@ -1010,11 +1016,26 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `azure.automation_identity.client_id` | string (guid) | operator | cicd_infra; ansible | cicd-infra; toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.client_secret` | string (kv_ref) | operator; Key Vault ref | deployment; ztp | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.certificate_thumbprint` | string | operator | deployment; ztp | toolkit-legacy-scripts |  | read |
-| `azure.automation_identity.object_id` | string (guid) | operator | terraform |  |  | placeholder |
+| `azure.automation_identity.object_id` | string (guid) | operator | terraform | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.subscription_id` | string (guid) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.resource_group` | string (resource_group) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.resource_group_roles[].resource_group` | string (resource_group), required | operator | terraform |  |  | placeholder |
 | `azure.automation_identity.resource_group_roles[].roles` | array, required | operator | terraform |  |  | placeholder |
+| `azure.automation_identity.federated_credential.name` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.issuer` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.subject` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.audience` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.certificate.key_vault` | string (key_vault_name) | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.certificate.name` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.certificate.validity_months` | integer | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.arc_registration_identity.name` | string | operator | deployment |  |  | placeholder |
+| `azure.arc_registration_identity.object_id` | string (guid) | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.arc_registration_identity.principal_type` | string, one of `User`, `ServicePrincipal` | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.role_sets.deployment` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.deployment_subscription` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.arc_registration` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.arb_deployment` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.hci_resource_provider` | array | operator | deployment |  |  | placeholder |
 
 ### cluster
 
@@ -1331,12 +1352,12 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `key_vaults[].name` | string (key_vault_name), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; ansible; terraform; ranger; s2d_cartographer; loadtools | arm-deployment; cicd-infra; pre-cluster-verification; ztp |  | read |
+| `key_vaults[].name` | string (key_vault_name), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; ansible; terraform; ranger; s2d_cartographer; loadtools | arm-deployment; cicd-infra; pre-cluster-verification; toolkit-legacy-scripts; ztp |  | read |
 | `key_vaults[].subscription_id` | string (guid), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; terraform; ranger; s2d_cartographer | arm-deployment; cicd-infra; pre-cluster-verification |  | read |
 | `key_vaults[].resource_group` | string (resource_group), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; terraform; ranger; s2d_cartographer | arm-deployment; cicd-infra; pre-cluster-verification |  | read |
-| `key_vaults[].purpose` | string | operator | cicd_infra; trailwright; loadtools | (part: toolkit-legacy-scripts) |  | read-as-part |
-| `key_vaults[].soft_delete_retention_days` | integer, default `90` | operator; default | deployment; terraform | (part: toolkit-legacy-scripts) |  | read-as-part |
-| `key_vaults[].allowed_ip_ranges` | array | operator | terraform | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `key_vaults[].purpose` | string | operator | cicd_infra; trailwright; loadtools |  |  | placeholder |
+| `key_vaults[].soft_delete_retention_days` | integer, default `90` | operator; default | deployment; terraform |  |  | placeholder |
+| `key_vaults[].allowed_ip_ranges` | array | operator | terraform |  |  | placeholder |
 
 ### landing_zone
 
@@ -1911,7 +1932,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 987 | 987 | 0 |
+| arm_deployment | parameters | 1012 | 1012 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 44 | 44 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |

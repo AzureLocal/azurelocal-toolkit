@@ -1,13 +1,13 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for infrastructure.yml with every variable. Schema 5.6.40.
+# Template for infrastructure.yml with every variable. Schema 5.6.41.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.40"
+  schema_version: "5.6.41"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
   # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman; default: "full"; used by: ztp, trailwright
   scope: "full"
@@ -154,6 +154,63 @@ azure:
         # Names of the roles, for example Contributor.
         # required; used by: terraform
         roles: ["Contributor"]
+    # (since 5.6.41) Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app regist...
+    # used by: deployment, cicd_infra
+    federated_credential:
+      # Name of the federated credential on the app registration (3 to 120 characters: letters, digits, hyphen, underscore).
+      # used by: deployment
+      name: "fic-azl-deploy-main"
+      # The OpenID Connect issuer URL of the token (https, no trailing slash).
+      # used by: deployment
+      issuer: "https://token.actions.githubusercontent.com"
+      # The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms).
+      # used by: deployment
+      subject: "repo:<owner>/<repo>:environment:<environment>"
+      # The audience (aud) claim the token must carry.
+      # used by: deployment
+      audience: "api://AzureADTokenExchange"
+    # (since 5.6.41) Service principal only, the fallback when the pipeline cannot use a federated credential: a certificate that New-AzureLocalDeploymentServic...
+    # used by: deployment
+    certificate:
+      # Name of the platform Key Vault (an entry of key_vaults) that holds the certificate.
+      # used by: deployment
+      key_vault: "kv-iic-mgmt-01"
+      # Name of the certificate in the vault (1 to 127 letters, digits and hyphens).
+      # used by: deployment
+      name: "cert-azl-deploy"
+      # How long the certificate is valid, in months (1 to 24; short on purpose).
+      # used by: deployment
+      validity_months: 12
+  # (since 5.6.41) The identity that registers the machines with Azure Arc (Invoke-AzStackHciArcInitialization -ArmAccessToken), kept separate from azure.auto...
+  # used by: deployment
+  arc_registration_identity:
+    # Display name of the user or service principal.
+    # used by: deployment
+    name: "sp-iic-arc-registration"
+    # Object ID (GUID) of the user or service principal in Microsoft Entra ID.
+    # used by: deployment
+    object_id: "00000000-0000-0000-0000-000000000000"
+    # User or ServicePrincipal.
+    # one of: User | ServicePrincipal; used by: deployment
+    principal_type: "ServicePrincipal"
+  # (since 5.6.41) The Azure roles Set-DeploymentRoleAssignments.ps1 assigns, one list per role set.
+  # used by: deployment
+  role_sets:
+    # Resource group scope.
+    # used by: deployment
+    deployment: []
+    # Subscription scope, for the ARM template route, which creates and assigns the resource permissions itself.
+    # used by: deployment
+    deployment_subscription: []
+    # Resource group scope, for azure.arc_registration_identity.
+    # used by: deployment
+    arc_registration: []
+    # Subscription scope, for the Arc Resource Bridge deployment service principal (arbDeploymentAppId).
+    # used by: deployment
+    arb_deployment: []
+    # Resource group scope, for the Azure Local resource provider service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d, looked up...
+    # used by: deployment
+    hci_resource_provider: []
 
 # Every Key Vault that a keyvault:// reference in this file names, with where it is.
 # used by: ztp, cicd_infra, os_configuration, deployment, monitoring, discovery, ranger, s2d_cartographer, loadtools

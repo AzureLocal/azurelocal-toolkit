@@ -169,6 +169,116 @@
               "description": "Schema 5.6.39. Service principal only: thumbprint (40 hex characters) of the service principal certificate in the certificate store of the machine that runs the automation (CurrentUser or LocalMachine My). Connect-AzureSession.ps1 -AsAutomationIdentity signs in with it before it considers client_secret. Not a secret.",
               "type": "string",
               "pattern": "^[0-9A-Fa-f]{40}$"
+            },
+            "federated_credential": {
+              "description": "Schema 5.6.41. Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app registration. New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType FederatedCredential creates it. Issuer, subject and audience must match, character for character, what the pipeline's token carries. GitHub Actions: issuer https://token.actions.githubusercontent.com, subject repo:<owner>/<repo>:ref:refs/heads/<branch> for a branch, or repo:<owner>/<repo>:environment:<environment> for an environment (the two differ; one credential matches one subject). GitLab: issuer https://<gitlab host> (an external issuer in Entra), subject project_path:<group>/<project>:ref_type:branch:ref:<branch>, audience set by the id_tokens block of the job (aud). Scope the subject to one repository and one branch or environment, and never share the identity across environments.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the federated credential on the app registration (3 to 120 characters: letters, digits, hyphen, underscore).",
+                  "type": "string"
+                },
+                "issuer": {
+                  "description": "The OpenID Connect issuer URL of the token (https, no trailing slash).",
+                  "type": "string"
+                },
+                "subject": {
+                  "description": "The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms). Matched exactly.",
+                  "type": "string"
+                },
+                "audience": {
+                  "description": "The audience (aud) claim the token must carry. Entra's default is api://AzureADTokenExchange; GitLab sets it in the job's id_tokens block.",
+                  "type": "string"
+                }
+              }
+            },
+            "certificate": {
+              "description": "Schema 5.6.41. Service principal only, the fallback when the pipeline cannot use a federated credential: a certificate that New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType Certificate creates in a platform Key Vault (a vault of key_vaults) and registers, public part only, on the app registration. A client secret is never created. Key Vault alone does not solve bootstrap: the machine that signs in still needs a safe way to obtain the private key (an exportable PFX it is allowed to read once and import into its certificate store as non-exportable; the signed-in identity that reads it needs Key Vault Secrets User on the certificate). Set certificate_thumbprint to the thumbprint it imports.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "key_vault": {
+                  "$ref": "#/$defs/key_vault_name",
+                  "description": "Name of the platform Key Vault (an entry of key_vaults) that holds the certificate."
+                },
+                "name": {
+                  "description": "Name of the certificate in the vault (1 to 127 letters, digits and hyphens).",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9-]{1,127}$"
+                },
+                "validity_months": {
+                  "description": "How long the certificate is valid, in months (1 to 24; short on purpose).",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                }
+              }
+            }
+          }
+        },
+        "arc_registration_identity": {
+          "description": "Schema 5.6.41. The identity that registers the machines with Azure Arc (Invoke-AzStackHciArcInitialization -ArmAccessToken), kept separate from azure.automation_identity, which runs the deployment and the post-deployment work. Set-DeploymentRoleAssignments.ps1 -RoleSet ArcRegistration assigns it Azure Connected Machine Onboarding and Azure Connected Machine Resource Administrator on the cluster resource group. With simplified provisioning (ZTP) the deployment identity does not register machines, so this identity is only needed for the manual Arc registration route.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "Display name of the user or service principal.",
+              "type": "string"
+            },
+            "object_id": {
+              "$ref": "#/$defs/guid",
+              "description": "Object ID (GUID) of the user or service principal in Microsoft Entra ID. Not a secret."
+            },
+            "principal_type": {
+              "description": "User or ServicePrincipal. Passed explicitly on the role assignment (Learn: Understand Azure role assignments).",
+              "type": "string",
+              "enum": [
+                "User",
+                "ServicePrincipal"
+              ]
+            }
+          }
+        },
+        "role_sets": {
+          "description": "Schema 5.6.41. The Azure roles Set-DeploymentRoleAssignments.ps1 assigns, one list per role set. Each key is optional: when it is absent the script uses the default named here, with the source of each role. Least privilege: list only what the identity needs. The identity that RUNS the assignment script needs Role Based Access Control Administrator or User Access Administrator at the scope; the roles below do not grant Microsoft.Authorization/roleAssignments/write.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deployment": {
+              "description": "Resource group scope. Default: Azure Stack HCI Administrator, Reader, Key Vault Data Access Administrator, Key Vault Secrets Officer, Key Vault Contributor, Storage Account Contributor (Learn: Assign required permissions for Azure Local deployment).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "deployment_subscription": {
+              "description": "Subscription scope, for the ARM template route, which creates and assigns the resource permissions itself. Default: Contributor, User Access Administrator (Learn: Review deployment prerequisites, Deploy Azure Local via ARM template).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "arc_registration": {
+              "description": "Resource group scope, for azure.arc_registration_identity. Default: Azure Connected Machine Onboarding, Azure Connected Machine Resource Administrator (Learn: Assign required permissions for Azure Local deployment, Arc registration).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "arb_deployment": {
+              "description": "Subscription scope, for the Arc Resource Bridge deployment service principal (arbDeploymentAppId). Default: Contributor, Reader, Azure Connected Machine Onboarding, Azure Connected Machine Resource Administrator, Key Vault Secrets Officer, User Access Administrator (Azure Verified Module Microsoft.AzureStackHCI/clusters, README).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hci_resource_provider": {
+              "description": "Resource group scope, for the Azure Local resource provider service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d, looked up by that ID). Default: Azure Connected Machine Resource Manager (Azure Verified Module Microsoft.AzureStackHCI/clusters, README).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }
