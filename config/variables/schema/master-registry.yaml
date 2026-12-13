@@ -1,7 +1,7 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.84
+# Version: 5.0.85
 # Schema: infrastructure.schema.json (generated from this file)
 # Last Updated: 2026-12-12
 #
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.85 (2026-12-12):
+#     - New key hardware.gpu.mode (allowed values DDA and GPU-P; default empty; infrastructure schema 5.6.43; optional, so a file of any 5.6 version stays valid): how the GPUs of the machines are given to virtual machines, Discrete Device Assignment (DDA) or GPU partitioning (GPU-P). Only meaningful when hardware.gpu.enabled is true. Not read by the tools yet.
 #   v5.0.84 (2026-12-12):
 #     - New key identity.active_directory.break_glass_account (username, display_name, password; infrastructure schema 5.6.42; optional, so a file of any 5.6 version stays valid) for New-ADAccounts.ps1 (DC-071): the logon name (sAMAccountName) is at most 20 characters, so the long form goes in display_name; the account is created enabled, with the password set never to expire and the user unable to change it, and the password is a secret reference read in memory. The root management group of the example has an empty parent (DC-056): Deploy-ManagementGroups.ps1 refuses an entry that is its own parent. The description of networking.outbound.arc_gateway.name no longer says the Arc gateway is not supported with simplified machine provisioning (ZTP supports it). New parameters are registered by the generator for the scripts New-DnsNodeRecords.ps1 (DC-069), Test-NetworkValidation.ps1 (DC-080), Initialize-ManagementHost.ps1 (DC-066), the PreparationHost parameter of Set-ADConfiguration.ps1 (DC-066) and the break-glass flow of New-ADAccounts.ps1; Get-HardwareInventory.ps1 now also writes a file per machine named by its service tag (DC-102, no key change); the pre-cluster check SB-007 reads C:\SBE on every node (DC-099, no key change).
 #   v5.0.83 (2026-12-12):
@@ -281,15 +283,19 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.84"
+  version: "5.0.85"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.42"
+  infrastructure_schema_version: "5.6.43"
   last_updated: "2026-12-12"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-12"
+      version: "5.0.85"
+      change: "New key hardware.gpu.mode (infrastructure schema 5.6.43; optional, default empty, so a file of any 5.6 version stays valid). Allowed values DDA (Discrete Device Assignment) and GPU-P (GPU partitioning). Only meaningful when hardware.gpu.enabled is true. Not read by the tools yet."
+      reason: "Owner request: the GPU assignment mode is a choice of the design, so it is a key before any script reads it. The registry, the infrastructure schema and the templates are regenerated from this entry."
     - date: "2026-12-12"
       version: "5.0.84"
       change: "New key identity.active_directory.break_glass_account (username, display_name, password; infrastructure schema 5.6.42; optional, so a file of any 5.6 version stays valid) for New-ADAccounts.ps1 (DC-071): the logon name (sAMAccountName) is at most 20 characters, so the long form goes in display_name; the account is created enabled, with the password set never to expire and the user unable to change it, and the password is a secret reference read in memory. The root management group of the example has an empty parent (DC-056): Deploy-ManagementGroups.ps1 refuses an entry that is its own parent. The description of networking.outbound.arc_gateway.name no longer says the Arc gateway is not supported with simplified machine provisioning (ZTP supports it). New parameters are registered by the generator for the scripts New-DnsNodeRecords.ps1 (DC-069), Test-NetworkValidation.ps1 (DC-080), Initialize-ManagementHost.ps1 (DC-066), the PreparationHost parameter of Set-ADConfiguration.ps1 (DC-066) and the break-glass flow of New-ADAccounts.ps1; Get-HardwareInventory.ps1 now also writes a file per machine named by its service tag (DC-102, no key change); the pre-cluster check SB-007 reads C:\\SBE on every node (DC-099, no key change)."
@@ -16572,6 +16578,14 @@ hardware:
           required: false
           minimum: 0
           used_by: [discovery]
+        mode:
+          description: "Schema 5.6.43. How the GPUs are given to virtual machines: DDA (Discrete Device Assignment, a whole GPU to one virtual machine) or GPU-P (GPU partitioning, a GPU shared between virtual machines). Only meaningful when enabled is true; leave empty when the machines carry no GPUs. Not read by the tools yet."
+          type: string
+          required: false
+          enum: ["DDA", "GPU-P"]
+          default: ""
+          since: "5.6.43"
+          example: "DDA"
     bmc:
       description: "BMC (iDRAC, iLO, XCC) login used for every machine unless a node sets its own."
       type: object

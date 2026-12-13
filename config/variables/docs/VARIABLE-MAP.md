@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.84. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.85. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 809 | 551 | 67 | 10 | 179 | 2 |
+| Keys of infrastructure.yml | 810 | 551 | 67 | 10 | 180 | 2 |
 | Owned by a tool (`tools.*`) | 5108 | 4905 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7290 | 5458 | 78 | 10 | 1732 | 12 |
+| All registry leaves | 7291 | 5458 | 78 | 10 | 1733 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -471,7 +471,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 
 Variables the registry documents that no tool in the scan reads by name. Each is either a key a coming phase will read, a key only the validator checks, or a name kept for compatibility. Nothing here is an error; it is the list to look at before you spend time filling a key in that nothing uses yet.
 
-### Placeholder: documented, not read by any tool in the scan (179)
+### Placeholder: documented, not read by any tool in the scan (180)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -567,6 +567,7 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `nodes[].network_adapters[].switch_port.description` | os_configuration | operator by hand | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].notes` | os_configuration | operator by hand | documented in the registry; no tool in the scan reads it |
 | `nodes[].rack` | trailwright | operator by hand; Trailwright questionnaire | documented in the registry; no tool in the scan reads it |
+| `hardware.gpu.mode` |  | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `hardware.network_cards[].label` | os_configuration; trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
 | `hardware.network_cards[].make` | os_configuration; trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
 | `hardware.network_cards[].model` | os_configuration; trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
@@ -1261,6 +1262,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `hardware.gpu.enabled` | boolean | operator; Trailwright | discovery; trailwright | discovery; infrastructure-helpers |  | read |
 | `hardware.gpu.model` | string | operator; Trailwright | discovery; trailwright | discovery |  | read |
 | `hardware.gpu.count_per_node` | integer | operator | discovery | discovery |  | read |
+| `hardware.gpu.mode` | string, one of `DDA`, `GPU-P` | operator; default |  |  |  | placeholder |
 | `hardware.bmc.username` | string, required | operator; Trailwright | ztp; discovery; trailwright; ranger | discovery; ztp |  | read |
 | `hardware.bmc.password` | string (kv_ref), required | operator; Trailwright; Key Vault ref | ztp; discovery; trailwright; ranger | discovery; ztp |  | read |
 | `hardware.bmc.rfs_write_attribute` | boolean | operator | ztp; discovery | ztp |  | read |
