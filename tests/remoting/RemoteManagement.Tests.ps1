@@ -623,3 +623,100 @@ Describe 'The step in the node configuration loop' {
         @($t.Log | Where-Object { $_ -like 'remoting:*' }) | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Built-in Remote Desktop and ICMP echo rules match the guide (Phase 03 Tasks 02 and 08, #198)' {
+    It 'production: the built-in RDP and ICMP echo rules are scoped (on, every profile), not switched off' {
+        $s = Get-NodeSpecFor 'production'
+        $scoped = @($s.Rules | Where-Object kind -eq 'scopeBuiltin')
+        @($scoped | ForEach-Object name | Sort-Object) | Should -Be @('FPS-ICMP4-ERQ-In', 'FPS-ICMP6-ERQ-In', 'RemoteDesktop-UserMode-In-TCP', 'RemoteDesktop-UserMode-In-UDP')
+        @($scoped | Where-Object name -like 'RemoteDesktop*' | ForEach-Object { $_.remote }) | Should -Not -Contain 'Any'
+        @($s.Rules | Where-Object { $_.kind -eq 'disableRule' } | ForEach-Object name) | Should -Not -Contain 'RemoteDesktop-UserMode-In-TCP'
+        @($s.Rules | Where-Object { $_.kind -eq 'disableRule' } | ForEach-Object name) | Should -Contain 'RemoteDesktop-Shadow-In-TCP'
+        $s.RuleNames | Should -Contain 'FPS-ICMP4-ERQ-In'
+    }
+    It 'lab: the built-in rules are scoped Any (the profile has RDP and ICMP), nothing is switched off' {
+        $s = Get-NodeSpecFor 'lab'
+        @($s.Rules | Where-Object kind -eq 'scopeBuiltin').Count | Should -Be 4
+        @($s.Rules | Where-Object kind -eq 'scopeBuiltin' | ForEach-Object { $_.remote } | Select-Object -Unique) | Should -Be @('Any')
+        @($s.Rules | Where-Object kind -eq 'disableRule') | Should -BeNullOrEmpty
+    }
+    It 'dmz: RDP is off, so its built-in rules are switched off; the ICMP echo rules are scoped to the nodes' {
+        $s = Get-NodeSpecFor 'dmz' { param($d) $d['os_configuration']['remoting']['certificate'] = ('AB' * 20) }
+        @($s.Rules | Where-Object { $_.kind -eq 'disableRule' } | ForEach-Object name) | Should -Contain 'RemoteDesktop-UserMode-In-TCP'
+        @($s.Rules | Where-Object kind -eq 'scopeBuiltin' | ForEach-Object name | Sort-Object) | Should -Be @('FPS-ICMP4-ERQ-In', 'FPS-ICMP6-ERQ-In')
+    }
+    It 'a built-in rule that is off or open to Any is a Change; one with the profile scope is Ok; one the node does not have is not an item' {
+        $s = Get-NodeSpecFor 'production'
+        $state = Copy-State (Get-MatchingState $s)
+        $want = @($s.Rules | Where-Object { $_.kind -eq 'scopeBuiltin' -and $_.name -eq 'RemoteDesktop-UserMode-In-TCP' })[0]
+        $state.rules = @($state.rules) + [pscustomobject]@{ name = 'RemoteDesktop-UserMode-In-TCP'; enabled = $false; profile = 'Public'; remote = @('Any'); local = @('Any'); protocol = 'TCP'; port = '3389' }
+        $item = Get-Item2 (Compare-AzlRemotingState -Spec $s -State $state) 'firewall RemoteDesktop-UserMode-In-TCP'
+        $item.Count | Should -Be 1
+        $item[0].Action | Should -Be 'Change'
+        $item[0].Note | Should -Match 'disabled'
+        $state2 = Copy-State (Get-MatchingState $s)
+        $state2.rules = @($state2.rules) + [pscustomobject]@{ name = 'RemoteDesktop-UserMode-In-TCP'; enabled = $true; profile = 'Any'; remote = @($want.remote); local = @('Any'); protocol = 'TCP'; port = '3389' }
+        (Get-Item2 (Compare-AzlRemotingState -Spec $s -State $state2) 'firewall RemoteDesktop-UserMode-In-TCP')[0].Action | Should -Be 'Ok'
+        Get-Item2 (Compare-AzlRemotingState -Spec $s -State (Copy-State (Get-MatchingState $s))) 'firewall RemoteDesktop-UserMode-In-TCP' | Should -BeNullOrEmpty
+    }
+    It 'the Change script scopes the built-in rule at stage (union) and at commit (exact)' {
+        $text = Get-AzlRemotingPayload -Name Change
+        $text | Should -Match 'function Set-BuiltinRuleScope'
+        $text | Should -Match 'Set-BuiltinRuleScope \$r \$true'
+        $text | Should -Match 'Set-BuiltinRuleScope \$r \$false'
+    }
+}
+
+Describe 'Fresh node: the first contact sequence per class (#193, #196, #197)' {
+    BeforeAll {
+        # A fresh node: the OS install left WinRM on over HTTP 5985 (its firewall lets this host in), no HTTPS listener, nothing from this tool.
+        function Test-FreshPort($Window, $Class) {
+            $p = Get-ProfileFor $Class { param($d) $d['os_configuration']['remoting']['certificate'] = ('AB' * 20) }
+            Resolve-AzlRemotingEndpoint -RemotingProfile $p -Address '192.0.2.11' -BootstrapWindow:$Window -PortTest { param($a, $port) $port -eq 5985 }
+        }
+    }
+    It 'production: a fresh node that answers only on 5985 is not used over HTTP until the bootstrap window is open (the run says so and bootstraps)' {
+        (Test-FreshPort $false 'production').Answers | Should -BeFalse
+        $open = Test-FreshPort $true 'production'
+        $open.Answers | Should -BeTrue
+        $open.UseSsl | Should -BeFalse
+    }
+    It 'lab and dev: HTTP is used from the first contact' {
+        foreach ($class in 'lab', 'dev') { (Test-FreshPort $false $class).Answers | Should -BeTrue -Because $class }
+    }
+    It 'dmz never uses HTTP, even in a window: the bootstrap needs the certificate thumbprint of a certificate already on the node' {
+        (Test-FreshPort $true 'dmz').Answers | Should -BeFalse
+    }
+    It 'production: over the first HTTP session the RemoteManagement step creates the HTTPS listener (self-signed before the join) and plans the HTTP listener for removal after HTTPS is verified' {
+        $s = Get-NodeSpecFor 'production'
+        $s.HttpsListener | Should -BeTrue
+        $s.HttpListener | Should -BeFalse
+        $s.Certificate.Mode | Should -Be 'selfSigned'
+        $fresh = Copy-State (Get-MatchingState $s)
+        $fresh.listeners = @([pscustomobject]@{ transport = 'HTTP'; address = '*'; port = '5985'; thumbprint = ''; hostname = '' })
+        $plan = @(Compare-AzlRemotingState -Spec $s -State $fresh)
+        (Get-Item2 $plan 'HTTPS listener')[0].Action | Should -Be 'Change'
+        (Get-Item2 $plan 'HTTP listener to remove*')[0].Action | Should -Be 'Change'
+        (Get-Item2 $plan 'HTTP listener to remove*')[0].Note | Should -Match 'after the new path is verified'
+    }
+    It 'the stage step of the Change script adds the listeners first and removes nothing; the HTTP listener goes at commit, only when the HTTPS path is verified' {
+        $text = Get-AzlRemotingPayload -Name Change
+        $text | Should -Match "absentAfterVerify' -and \`$verified"
+        $text | Should -Match 'Add-Result .listeners. .changed. \(Add-Listeners \$cert\)'
+    }
+    It 'the first Plan on a fresh node reads nothing before the bootstrap has opened WinRM: the plan item says so and names the one-time bootstrap' {
+        $p = Get-ProfileFor 'production'
+        $msg = Format-AzlWinRmUnreachableMessage -RemotingProfile $p -Node 'n1' -Address '192.0.2.11' -Port @(5986)
+        $msg | Should -Match 'one-time bootstrap'
+        $msg | Should -Match 'ApprovedBootstrap'
+    }
+    It 'on a fresh node the plan marks listener binding to the management IP as pending until the node holds the address (the listener stays on * until the Network step has run)' {
+        $s = Get-NodeSpecFor 'production' $null '192.0.2.250'
+        $state = Copy-State (Get-MatchingState $s)
+        $state.addresses = @('192.0.2.250')
+        $item = @(Compare-AzlRemotingState -Spec $s -State $state | Where-Object { $_.Item -eq 'listener address' })
+        $item.Count | Should -Be 1
+        $item[0].Action | Should -Be 'Info'
+        $item[0].Note | Should -Match 'stays on \*'
+    }
+}

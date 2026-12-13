@@ -36,6 +36,9 @@ $script:Rule = [ordered]@{
 # (the OS install limits the Public one to LocalSubnet). These others are switched off outside the relaxed classes.
 $script:BuiltinOther = @('WINRM-HTTP-Compat-In-TCP', 'WINRM-HTTP-Compat-In-TCP-NoScope', 'RemoteDesktop-UserMode-In-TCP', 'RemoteDesktop-UserMode-In-UDP', 'RemoteDesktop-Shadow-In-TCP', 'FPS-ICMP4-ERQ-In', 'FPS-ICMP4-ERQ-In-NoScope', 'FPS-ICMP6-ERQ-In', 'FPS-ICMP6-ERQ-In-NoScope')
 
+# The built-in rules that are scoped, not switched off, when the profile has the feature: the rule name and which scope of the profile it takes.
+$script:BuiltinScoped = @{ 'RemoteDesktop-UserMode-In-TCP' = 'Rdp'; 'RemoteDesktop-UserMode-In-UDP' = 'Rdp'; 'FPS-ICMP4-ERQ-In' = 'Icmp'; 'FPS-ICMP6-ERQ-In' = 'Icmp' }
+
 function Get-RmProp { param($Object, [string]$Name, $Default = $null) if ($null -ne $Object -and $Object.PSObject.Properties[$Name] -and $null -ne $Object.PSObject.Properties[$Name].Value) { return $Object.PSObject.Properties[$Name].Value } return $Default }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -76,9 +79,14 @@ function New-AzlRemotingNodeSpec {
     & $managed 'NodeSmb' 'Azure Local OS configuration: SMB between the nodes' 'TCP' '445' '' $(if (@($fw.NodeAddress).Count) { 'present' } else { 'absent' }) @($fw.NodeAddress)
     # The built-in WinRM rules (found by port on the node): ALWAYS enabled, on every profile, with the scope of the profile; disabled once the HTTP listener goes.
     $rules.Add([ordered]@{ kind = 'discoverWinRm'; desired = $httpDesired; remote = $winrmRemote })
-    # Outside the relaxed classes the other built-in rules (Any scope) are switched off, so the scope above is the only way in.
-    if (-not $p.Relaxed) {
-        foreach ($ruleName in $script:BuiltinOther) { $rules.Add([ordered]@{ kind = 'disableRule'; name = $ruleName; desired = 'absent' }) }
+    # The built-in Remote Desktop and ICMP echo rules (what the guide's Phase 03 Tasks 02 and 08 turn on): ON, every profile, with the scope of the profile, when the
+    # profile has RDP or ICMP (#198). The guide's own check (Task 16) looks for exactly these rules. Everything else of the built-in list is switched off outside the
+    # relaxed classes, so the scope is the only way in; so are these rules when the profile has no RDP or no ICMP.
+    foreach ($ruleName in $script:BuiltinOther) {
+        $scoped = $script:BuiltinScoped[$ruleName]
+        $remote = @(if ($scoped -eq 'Rdp' -and $fw.RdpEnabled) { $fw.RdpRemoteAddress } elseif ($scoped -eq 'Icmp' -and $fw.IcmpEnabled) { $fw.IcmpRemoteAddress })
+        if ($scoped -and $remote.Count) { $rules.Add([ordered]@{ kind = 'scopeBuiltin'; name = $ruleName; desired = 'present'; remote = $remote }) }
+        elseif (-not $p.Relaxed) { $rules.Add([ordered]@{ kind = 'disableRule'; name = $ruleName; desired = 'absent' }) }
     }
     $listeners = [System.Collections.Generic.List[object]]::new()
     if (-not $t.HttpEnabled) {
@@ -370,6 +378,16 @@ function Compare-AzlRemotingState {
                     else {
                         $items.Add((Get-RmPlanItem $n "firewall $($f.name)" "$(if ($f.enabled) { 'on' } else { 'off' })" 'off' $(if ($f.enabled) { 'Change' } else { 'Ok' }) $(if ($f.enabled) { 'Disabled with the HTTP listener, after the HTTPS path is verified.' } else { '' }) $(if ($f.enabled) { & $change "rule-$($f.name)" })))
                     }
+                }
+            }
+            'scopeBuiltin' {
+                # A rule this Windows version does not ship is not an error: our own rule carries the scope.
+                if ($have) {
+                    $reasons = @()
+                    if (-not $have.enabled) { $reasons += 'disabled' }
+                    if ($have.profile -ne 'Any') { $reasons += "profile $($have.profile)" }
+                    if (-not (Test-RmSameAddressSet @($have.remote) @($r.remote))) { $reasons += "from $(@($have.remote) -join ', ')" }
+                    $items.Add((Get-RmPlanItem $n $label "$(if ($have.enabled) { 'on' } else { 'off' }), $($have.profile), from $(@($have.remote) -join ', ')" "on, every profile, from $(@($r.remote) -join ', ')" $(if ($reasons.Count) { 'Change' } else { 'Ok' }) $(if ($reasons.Count) { "The built-in rule the guide turns on (Phase 03 Task 02 or 08), with the scope of the profile. $($reasons -join '; ')" } else { '' }) $(if ($reasons.Count) { & $change "rule-$($r.name)" })))
                 }
             }
             'disableRule' {

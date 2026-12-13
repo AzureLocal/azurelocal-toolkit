@@ -342,6 +342,21 @@ function Set-DiscoveredWinRmScope($spec, [bool]$union, [string]$only = 'all') {
     }
     return ($done -join '; ')
 }
+# A built-in rule the guide turns on (Remote Desktop, ICMP echo): enabled, every profile, with the scope of the profile. At stage the scope is widened (union)
+# so nothing already allowed stops; at commit it is the exact scope. A rule this Windows version does not have is skipped.
+function Set-BuiltinRuleScope($spec, [bool]$union) {
+    $name = [string]$spec.name
+    if (-not (Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue)) { return ($name + ' not on this node') }
+    $remote = @($spec.remote | ForEach-Object { [string]$_ })
+    if ($union) {
+        $now = Get-RuleState $name
+        if ($now -and $now.remote -notcontains 'Any') { $remote = @(@($remote) + @($now.remote) | Select-Object -Unique) }
+        elseif ($now) { $remote = @('Any') }
+    }
+    if ($remote -contains 'Any') { $remote = @('Any') }
+    Set-NetFirewallRule -Name $name -Enabled True -Profile Any -RemoteAddress $remote
+    return ($name + ' (every profile, from ' + ($remote -join ', ') + ')')
+}
 # Only the rules that allow exactly 5985 go with the HTTP listener. A rule that allows 5986 (or anything else besides) is never disabled here.
 function Disable-DiscoveredWinRm {
     $names = @(Get-WinRmRuleName 'http')
@@ -503,6 +518,7 @@ elseif ($mode -eq 'stage') {
         foreach ($r in $rules) {
             if ([string]$r.kind -eq 'managed' -and [string]$r.desired -ne 'absent') { Add-Result ([string]$r.name) 'changed' (Set-ManagedRule $r $true) }
             elseif ([string]$r.kind -eq 'discoverWinRm') { Add-Result 'winrm-builtin-rules' 'changed' (Set-DiscoveredWinRmScope $r $true) }
+            elseif ([string]$r.kind -eq 'scopeBuiltin') { Add-Result ([string]$r.name) 'changed' (Set-BuiltinRuleScope $r $true) }
         }
         Set-RdpState $false
         Add-Result 'rdp' 'changed' $(if ([bool](Get-P $P 'rdpEnabled' $false)) { 'RDP allowed, NLA required' } else { 'RDP left as it is until the commit' })
@@ -548,6 +564,9 @@ elseif ($mode -eq 'commit') {
                     Add-Result 'winrm-builtin-rules' 'changed' (Disable-DiscoveredWinRm)
                     Add-Result 'winrm-builtin-https-rules' 'changed' (Set-DiscoveredWinRmScope $r $false 'https')
                 }
+            }
+            elseif ($kind -eq 'scopeBuiltin') {
+                if ($desired -eq 'present') { Add-Result $r.name 'changed' (Set-BuiltinRuleScope $r $false) }
             }
             elseif ($kind -eq 'disableRule') {
                 if ($desired -eq 'absent' -or ($desired -eq 'absentAfterVerify' -and $verified)) { Add-Result ([string]$r.name) 'changed' (Disable-BuiltinRule ([string]$r.name)) }
