@@ -19,7 +19,7 @@ Task folders: 118.
 
 | Kind | built | not built | not applicable |
 |---|--:|--:|--:|
-| PowerShell | 82 | 36 | 0 |
+| PowerShell | 84 | 34 | 0 |
 | Azure CLI | 50 | 0 | 68 |
 
 Azure CLI applies to 50 tasks, does not apply to 68, and is not decided for 0.
@@ -76,7 +76,7 @@ Azure CLI applies to 50 tasks, does not apply to 68, and is not decided for 0.
 |---|---|---|---|
 | `phase-01-active-directory/task-01-ou-creation-pre-creation-artifacts` | built | not applicable | no |
 | `phase-01-active-directory/task-02-security-groups` | built | not applicable | no |
-| `phase-01-active-directory/task-03-dns-node-a-records` | not built | not applicable | no |
+| `phase-01-active-directory/task-03-dns-node-a-records` | built | not applicable | no |
 | `phase-01-active-directory/task-04-service-admin-accounts` | built | not applicable | no |
 | `phase-01-active-directory/task-05-group-assignments` | built | not applicable | no |
 | `phase-02-enterprise-readiness/task-01-hardware-inspection` | not built | not applicable | no |
@@ -86,7 +86,7 @@ Azure CLI applies to 50 tasks, does not apply to 68, and is not decided for 0.
 | `phase-03-network-infrastructure/task-01-opengear-console-server` | not built | not applicable | no |
 | `phase-03-network-infrastructure/task-02-dell-powerswitch-configuration` | built | not applicable | no |
 | `phase-03-network-infrastructure/task-03-firewall-endpoint-verification` | not built | not applicable | no |
-| `phase-03-network-infrastructure/task-04-network-validation` | not built | not applicable | no |
+| `phase-03-network-infrastructure/task-04-network-validation` | built | not applicable | no |
 
 ## 04-cluster-deployment
 

@@ -1,7 +1,7 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.83
+# Version: 5.0.84
 # Schema: infrastructure.schema.json (generated from this file)
 # Last Updated: 2026-12-12
 #
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.84 (2026-12-12):
+#     - New key identity.active_directory.break_glass_account (username, display_name, password; infrastructure schema 5.6.42; optional, so a file of any 5.6 version stays valid) for New-ADAccounts.ps1 (DC-071): the logon name (sAMAccountName) is at most 20 characters, so the long form goes in display_name; the account is created enabled, with the password set never to expire and the user unable to change it, and the password is a secret reference read in memory. The root management group of the example has an empty parent (DC-056): Deploy-ManagementGroups.ps1 refuses an entry that is its own parent. The description of networking.outbound.arc_gateway.name no longer says the Arc gateway is not supported with simplified machine provisioning (ZTP supports it). New parameters are registered by the generator for the scripts New-DnsNodeRecords.ps1 (DC-069), Test-NetworkValidation.ps1 (DC-080), Initialize-ManagementHost.ps1 (DC-066), the PreparationHost parameter of Set-ADConfiguration.ps1 (DC-066) and the break-glass flow of New-ADAccounts.ps1; Get-HardwareInventory.ps1 now also writes a file per machine named by its service tag (DC-102, no key change); the pre-cluster check SB-007 reads C:\SBE on every node (DC-099, no key change).
 #   v5.0.83 (2026-12-12):
 #     - New keys for the deployment identity (infrastructure schema 5.6.41; every key optional, so a file of any 5.6 version stays valid): azure.automation_identity.federated_credential (name, issuer, subject, audience), azure.automation_identity.certificate (key_vault, name, validity_months), azure.arc_registration_identity (name, object_id, principal_type) and azure.role_sets (deployment, deployment_subscription, arc_registration, arb_deployment, hci_resource_provider). New-AzureLocalDeploymentServicePrincipal.ps1 creates the deployment service principal with a federated credential or a certificate in the platform Key Vault and refuses a client secret; Set-DeploymentRoleAssignments.ps1 assigns the role sets to a named principal (DC-146, DC-147).
 #   v5.0.82 (2026-12-12):
@@ -279,15 +281,19 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.83"
+  version: "5.0.84"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.41"
+  infrastructure_schema_version: "5.6.42"
   last_updated: "2026-12-12"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-12"
+      version: "5.0.84"
+      change: "New key identity.active_directory.break_glass_account (username, display_name, password; infrastructure schema 5.6.42; optional, so a file of any 5.6 version stays valid) for New-ADAccounts.ps1 (DC-071): the logon name (sAMAccountName) is at most 20 characters, so the long form goes in display_name; the account is created enabled, with the password set never to expire and the user unable to change it, and the password is a secret reference read in memory. The root management group of the example has an empty parent (DC-056): Deploy-ManagementGroups.ps1 refuses an entry that is its own parent. The description of networking.outbound.arc_gateway.name no longer says the Arc gateway is not supported with simplified machine provisioning (ZTP supports it). New parameters are registered by the generator for the scripts New-DnsNodeRecords.ps1 (DC-069), Test-NetworkValidation.ps1 (DC-080), Initialize-ManagementHost.ps1 (DC-066), the PreparationHost parameter of Set-ADConfiguration.ps1 (DC-066) and the break-glass flow of New-ADAccounts.ps1; Get-HardwareInventory.ps1 now also writes a file per machine named by its service tag (DC-102, no key change); the pre-cluster check SB-007 reads C:\\SBE on every node (DC-099, no key change)."
+      reason: "The toolkit left over items of the doc corrections log: the TPPoC run needed a break-glass account whose logon name fits 20 characters, a root management group example the script accepts, and a correct statement that ZTP supports the Arc gateway."
     - date: "2026-12-12"
       version: "5.0.83"
       change: "New keys for the deployment identity (infrastructure schema 5.6.41; every key optional, so a file of any 5.6 version stays valid): azure.automation_identity.federated_credential (name, issuer, subject, audience), azure.automation_identity.certificate (key_vault, name, validity_months), azure.arc_registration_identity (name, object_id, principal_type) and azure.role_sets (deployment, deployment_subscription, arc_registration, arb_deployment, hci_resource_provider). New-AzureLocalDeploymentServicePrincipal.ps1 creates the deployment service principal with a federated credential or a certificate in the platform Key Vault and refuses a client secret; Set-DeploymentRoleAssignments.ps1 assigns the role sets to a named principal (DC-146, DC-147)."
@@ -2448,6 +2454,39 @@ identity:
             required: true
             pattern: "^(keyvault://[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]/[A-Za-z0-9-]{1,127}|env://[A-Za-z_][A-Za-z0-9_]{0,127}|(file|command)://[A-Za-z0-9][A-Za-z0-9_-]{0,100}([.][A-Za-z0-9]{1,10})?)$"
             used_by: [os_configuration, monitoring, ansible]
+      break_glass_account:
+        description: "Schema 5.6.42. Optional. The emergency (break-glass) account of the instance, created in the OU by New-ADAccounts.ps1 (Part 3, Phase 01, Task 04): enabled, with the password set never to expire and the user unable to change it. The logon name (sAMAccountName) can be at most 20 characters, so a name that carries the cluster id will not fit as a logon name: give a short form in username and keep the long form (for example adm-AzureLocal-BreakGlass-<clusterId>) in display_name."
+        type: object
+        required: false
+        since: "5.6.42"
+        used_by: [os_configuration]
+        additionalProperties: false
+        properties:
+          username:
+            description: "Schema 5.6.42. The logon name: a name, NETBIOS\\name or name@domain. The name part is the sAMAccountName: 1 to 20 characters, none of the characters Microsoft lists (Microsoft Learn: Naming conventions in Active Directory)."
+            type: string
+            required: true
+            minLength: 1
+            maxLength: 60
+            since: "5.6.42"
+            example: "adm-azl-bg-01"
+            used_by: [os_configuration]
+          display_name:
+            description: "Schema 5.6.42. The display name of the account, where the long form of the name goes (it has no 20 character limit). Empty: the logon name."
+            type: string
+            required: false
+            since: "5.6.42"
+            example: "adm-AzureLocal-BreakGlass-iic-azl-01"
+            used_by: [os_configuration]
+          password:
+            description: "Schema 5.6.42. A secret reference (keyvault://, env://, file:// or command://) to the account's password, generated and stored in the platform vault by the operator beforehand. The script reads it in memory and never generates, shows or stores it."
+            type: string
+            format: kv_ref
+            sensitive: true
+            required: true
+            since: "5.6.42"
+            pattern: "^(keyvault://[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]/[A-Za-z0-9-]{1,127}|env://[A-Za-z_][A-Za-z0-9_]{0,127}|(file|command)://[A-Za-z0-9][A-Za-z0-9_-]{0,100}([.][A-Za-z0-9]{1,10})?)$"
+            used_by: [os_configuration]
       local_admin_members:
         description: "Domain principals the OS configuration adds to the local Administrators group of every machine after the join and the restart, so a domain account can be used for remoting and log access (a domain account is not a local administrator by default; the deployment adds the LCM user itself later). Names without the domain; users and groups. Default: the security_groups entries whose purpose says they administer the instance, and the LCM user. (since 5.5)"
         type: array
@@ -8032,7 +8071,7 @@ networking:
           additionalProperties: false
           properties:
             name:
-              description: "Name of the Azure Arc gateway resource (Azure public cloud only; not supported with simplified machine provisioning in the preview)."
+              description: "Name of the Azure Arc gateway resource (Azure public cloud only). Simplified machine provisioning (ZTP) supports the Arc gateway: ZTP passes it to the machines, so the same resource serves both the manual and the ZTP route."
               used_by: [os_configuration, trailwright, ansible]
               type: string
               required: true
@@ -18533,7 +18572,7 @@ landing_zone:
             description: "Parent management group name; empty for the tenant root. Read by Deploy-ManagementGroups.ps1."
             type: string
             required: false
-            example: "mg-iic"
+            example: ""
             used_by: [terraform]
           role:
             description: "Which group of the fixed Azure landing zone hierarchy this is: root, platform, identity, connectivity, management, security or landing_zones. The Terraform landing zone module builds exactly this hierarchy and takes the names from the groups that carry a role. Leave it out when Terraform does not build the hierarchy."
@@ -21952,6 +21991,15 @@ tools:
                 UseDeviceAuthentication: {"name":"UseDeviceAuthentication","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/utilities/helpers/Connect-AzureSession.ps1","description":"Connect-AzureSession.ps1. Use device code flow instead of browser-based login. Useful for headless/SSH sessions."}
                 AsAutomationIdentity: {"name":"AsAutomationIdentity","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/utilities/helpers/Connect-AzureSession.ps1","description":"Connect-AzureSession.ps1. Sign in as azure.automation_identity of the file (a managed identity or a service principal) instead of a person."}
                 Scope: {"name":"Scope","type":"string","declared_type":"string","default":"Process","enum":["Process","CurrentUser"],"required":"N","read_at":"scripts/common/utilities/helpers/Connect-AzureSession.ps1","description":"Connect-AzureSession.ps1. Azure context scope. Default is 'Process' to avoid persisting credentials. Use 'CurrentUser' to persist the session across PowerShell instances."}
+            scripts_common_utilities_tools_Initialize_ManagementHost_ps1_generated:
+              type: object
+              area: "scripts/common/utilities/tools/Initialize-ManagementHost.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/utilities/tools/Initialize-ManagementHost.ps1","description":"Initialize-ManagementHost.ps1. Optional. The master infrastructure.yml. Only devops.pipelines.tool_versions.powershell_yaml and .az_keyvault are read."}
+                Install: {"name":"Install","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/utilities/tools/Initialize-ManagementHost.ps1","description":"Initialize-ManagementHost.ps1. Install the missing or too old gallery modules. Without it the script only checks."}
+                Scope: {"name":"Scope","type":"string","declared_type":"string","default":"CurrentUser","enum":["CurrentUser","AllUsers"],"required":"N","read_at":"scripts/common/utilities/tools/Initialize-ManagementHost.ps1","description":"Initialize-ManagementHost.ps1. Where -Install puts the modules: CurrentUser (default) or AllUsers (needs an elevated session)."}
+                Repository: {"name":"Repository","type":"string","declared_type":"string","default":"PSGallery","required":"N","read_at":"scripts/common/utilities/tools/Initialize-ManagementHost.ps1","description":"Initialize-ManagementHost.ps1. The PowerShell repository -Install reads from. Default: PSGallery."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/utilities/tools/Initialize-ManagementHost.ps1","description":"Initialize-ManagementHost.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
             scripts_common_utilities_tools_New_RdpRemediationPolicy_ps1_generated:
               type: object
               area: "scripts/common/utilities/tools/New-RdpRemediationPolicy.ps1"
@@ -22477,6 +22525,7 @@ tools:
               properties:
                 InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-01-ou-creation-pre-creation-artifacts/powershell/Set-ADConfiguration.ps1","description":"Set-ADConfiguration.ps1. Infrastructure file (no help text for this parameter)."}
                 Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-01-ou-creation-pre-creation-artifacts/powershell/Set-ADConfiguration.ps1","description":"Set-ADConfiguration.ps1. Credential (no help text for this parameter)."}
+                PreparationHost: {"name":"PreparationHost","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-01-ou-creation-pre-creation-artifacts/powershell/Set-ADConfiguration.ps1","description":"Set-ADConfiguration.ps1. Preparation host (no help text for this parameter)."}
                 LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-01-ou-creation-pre-creation-artifacts/powershell/Set-ADConfiguration.ps1","description":"Set-ADConfiguration.ps1. Log path (no help text for this parameter)."}
             scripts_deploy_03_onprem_readiness_phase_01_active_directory_task_02_security_groups_powershell_New_ADSecurityGroups_ps1_generated:
               type: object
@@ -22485,6 +22534,17 @@ tools:
                 InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-02-security-groups/powershell/New-ADSecurityGroups.ps1","description":"New-ADSecurityGroups.ps1. The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here."}
                 Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-02-security-groups/powershell/New-ADSecurityGroups.ps1","description":"New-ADSecurityGroups.ps1. Optional. The account that creates the groups. Without it the account that runs the script is used."}
                 LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-02-security-groups/powershell/New-ADSecurityGroups.ps1","description":"New-ADSecurityGroups.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
+            scripts_deploy_03_onprem_readiness_phase_01_active_directory_task_03_dns_node_a_records_powershell_New_DnsNodeRecords_ps1_generated:
+              type: object
+              area: "scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here."}
+                Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. Optional. The account that creates the records (a CIM session to the primary server). Without it the account that runs the script is used."}
+                DnsServer: {"name":"DnsServer","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. Optional. The server that holds the primary copy of the zone, when the SOA record cannot be read. Without it the primary server of the SOA is used."}
+                ClientAccessPointName: {"name":"ClientAccessPointName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. Optional. The name of the Cluster Aware Updating client access point (VCO). Needs ClientAccessPointAddress."}
+                ClientAccessPointAddress: {"name":"ClientAccessPointAddress","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. Optional. The IPv4 address of the client access point. Needs ClientAccessPointName."}
+                Force: {"name":"Force","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. Create the cluster record even when the DNS servers support secure dynamic updates."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-03-dns-node-a-records/powershell/New-DnsNodeRecords.ps1","description":"New-DnsNodeRecords.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
             scripts_deploy_03_onprem_readiness_phase_01_active_directory_task_04_service_admin_accounts_powershell_New_ADAccounts_ps1_generated:
               type: object
               area: "scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-ADAccounts.ps1"
@@ -22509,6 +22569,14 @@ tools:
                 OutputDirectory: {"name":"OutputDirectory","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-02-dell-powerswitch-configuration/powershell/New-SwitchConfiguration.ps1","description":"New-SwitchConfiguration.ps1. Output directory (no help text for this parameter)."}
                 Hostname: {"name":"Hostname","type":"array","declared_type":"string[]","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-02-dell-powerswitch-configuration/powershell/New-SwitchConfiguration.ps1","description":"New-SwitchConfiguration.ps1. Hostname (no help text for this parameter)."}
                 TemplateRoot: {"name":"TemplateRoot","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-02-dell-powerswitch-configuration/powershell/New-SwitchConfiguration.ps1","description":"New-SwitchConfiguration.ps1. Template root (no help text for this parameter)."}
+            scripts_deploy_03_onprem_readiness_phase_03_network_infrastructure_task_04_network_validation_powershell_Test_NetworkValidation_ps1_generated:
+              type: object
+              area: "scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-04-network-validation/powershell/Test-NetworkValidation.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-04-network-validation/powershell/Test-NetworkValidation.ps1","description":"Test-NetworkValidation.ps1. The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here."}
+                AdditionalEndpoint: {"name":"AdditionalEndpoint","type":"array","declared_type":"string[]","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-04-network-validation/powershell/Test-NetworkValidation.ps1","description":"Test-NetworkValidation.ps1. Optional. More endpoints to test, host or host:port (port 443 when left out)."}
+                TimeoutSeconds: {"name":"TimeoutSeconds","type":"integer","declared_type":"int","default":"10","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-04-network-validation/powershell/Test-NetworkValidation.ps1","description":"Test-NetworkValidation.ps1. Optional. How long the Redfish request waits. 5 to 120. Default 10."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-03-network-infrastructure/task-04-network-validation/powershell/Test-NetworkValidation.ps1","description":"Test-NetworkValidation.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
             scripts_deploy_04_cluster_deployment_phase_01_hardware_provisioning_task_01_create_dhcp_reservations_for_idrac_interfaces_powershell_Invoke_DhcpReservationsIdrac_Orchestrated_ps1_generated:
               type: object
               area: "scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-01-create-dhcp-reservations-for-idrac-interfaces/powershell/Invoke-DhcpReservationsIdrac-Orchestrated.ps1"

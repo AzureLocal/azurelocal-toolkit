@@ -1151,7 +1151,7 @@
               "additionalProperties": false,
               "properties": {
                 "name": {
-                  "description": "Name of the Azure Arc gateway resource (Azure public cloud only; not supported with simplified machine provisioning in the preview).",
+                  "description": "Name of the Azure Arc gateway resource (Azure public cloud only). Simplified machine provisioning (ZTP) supports the Arc gateway: ZTP passes it to the machines, so the same resource serves both the manual and the ZTP route.",
                   "type": "string"
                 },
                 "resource_group": {
@@ -1258,6 +1258,27 @@
                 "password": {
                   "$ref": "#/$defs/kv_ref",
                   "description": "A Key Vault secret reference. The toolkit reads it on the machine that runs the OS configuration, passes it to the node as a secret and never writes it to disk, a log, the event feed or the report. (since 5.5)"
+                }
+              }
+            },
+            "break_glass_account": {
+              "description": "Schema 5.6.42. Optional. The emergency (break-glass) account of the instance, created in the OU by New-ADAccounts.ps1 (Part 3, Phase 01, Task 04): enabled, with the password set never to expire and the user unable to change it. The logon name (sAMAccountName) can be at most 20 characters, so a name that carries the cluster id will not fit as a logon name: give a short form in username and keep the long form (for example adm-AzureLocal-BreakGlass-<clusterId>) in display_name.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "username": {
+                  "description": "Schema 5.6.42. The logon name: a name, NETBIOS\\name or name@domain. The name part is the sAMAccountName: 1 to 20 characters, none of the characters Microsoft lists (Microsoft Learn: Naming conventions in Active Directory).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "display_name": {
+                  "description": "Schema 5.6.42. The display name of the account, where the long form of the name goes (it has no 20 character limit). Empty: the logon name.",
+                  "type": "string"
+                },
+                "password": {
+                  "$ref": "#/$defs/kv_ref",
+                  "description": "Schema 5.6.42. A secret reference (keyvault://, env://, file:// or command://) to the account's password, generated and stored in the platform vault by the operator beforehand. The script reads it in memory and never generates, shows or stores it."
                 }
               }
             },

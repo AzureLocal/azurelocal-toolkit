@@ -1,13 +1,13 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for infrastructure.yml for scenario.outbound_path = proxy with every variable. Schema 5.6.41. Scenario: outbound_path=proxy.
+# Template for infrastructure.yml for scenario.outbound_path = proxy with every variable. Schema 5.6.42. Scenario: outbound_path=proxy.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.41"
+  schema_version: "5.6.42"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
   # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman; default: "full"; used by: ztp, trailwright
   scope: "full"
@@ -1135,6 +1135,18 @@ identity:
       # A Key Vault secret reference.
       # required; used by: os_configuration, monitoring, ansible
       password: "keyvault://kv-example-01/password"
+    # (since 5.6.42) Optional.
+    # used by: os_configuration
+    break_glass_account:
+      # (since 5.6.42) The logon name: a name, NETBIOS\name or name@domain.
+      # required; used by: os_configuration
+      username: "adm-azl-bg-01"
+      # (since 5.6.42) The display name of the account, where the long form of the name goes (it has no 20 character limit).
+      # used by: os_configuration
+      display_name: "adm-AzureLocal-BreakGlass-iic-azl-01"
+      # (since 5.6.42) A secret reference (keyvault://, env://, file:// or command://) to the account's password, generated and stored in the platform vault by th...
+      # required; used by: os_configuration
+      password: "keyvault://kv-example-01/password"
     # Domain principals the OS configuration adds to the local Administrators group of every machine after the join and the restart, so a domain...
     # used by: os_configuration
     local_admin_members: []
@@ -1986,7 +1998,7 @@ landing_zone:
       display_name: "IIC"
       # Parent management group name; empty for the tenant root.
       # used by: terraform
-      parent: "mg-iic"
+      parent: ""
       # Which group of the fixed Azure landing zone hierarchy this is: root, platform, identity, connectivity, management, security or landing_zone...
       # one of: root | platform | identity | connectivity | management | security | landing_zones; used by: terraform
       role: "root"
