@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.85. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.86. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 810 | 551 | 67 | 10 | 180 | 2 |
-| Owned by a tool (`tools.*`) | 5108 | 4905 | 0 | 0 | 203 | 0 |
+| Keys of infrastructure.yml | 820 | 551 | 77 | 10 | 180 | 2 |
+| Owned by a tool (`tools.*`) | 5112 | 4909 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7291 | 5458 | 78 | 10 | 1733 | 12 |
+| All registry leaves | 7305 | 5462 | 88 | 10 | 1733 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -45,7 +45,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | Pre-cluster verification | AzlPreClusterVerification.psm1 | 67 | azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
 | ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 98 | _metadata, azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
 | Sonar | azurelocal-sonar | 19 | _metadata, azure, cluster, identity, nodes, provisioning, scenario | monitoring | a live view; reads the feeds above |
-| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 405 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
+| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 406 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
 
 ### Which section is read in which phase (number of keys)
 
@@ -75,7 +75,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `network_devices` |  |  |  |  |  |  |  | 16 |
 | `landing_zone` | 1 |  |  |  |  |  |  | 88 |
 | `extensions` |  |  |  |  |  |  |  |  |
-| `_metadata` |  |  | 1 | 1 |  | 1 | 1 | 1 |
+| `_metadata` |  |  | 1 | 1 |  | 1 | 1 | 2 |
 
 ### Keys that three or more phases read (64)
 
@@ -94,10 +94,10 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 91 | 0 | 282 |
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1141 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1145 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 91 | 0 | 947 |
-| infrastructure-helpers | Outside the flow | 51 | 0 | 0 |
+| infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
 | validator | Outside the flow | 134 | 0 | 0 |
 | toolkit-legacy-scripts | Outside the flow | 290 | 0 | 0 |
 
@@ -263,10 +263,10 @@ Where in the code (file, function, keys read by name; 10 places):
 
 ### infrastructure-helpers
 
-**Reads (51):**
-`networking.management.subnet`, `networking.management.gateway`, `networking.management.vlan_id`, `networking.management.dns_servers`, `networking.management.ip_assignment`, `networking.management.site_ip_range.start`, `networking.management.site_ip_range.end`, `networking.management.provisioning_network`, `networking.management.static_method`, `networking.outbound.arc_gateway.name`, `networking.outbound.arc_gateway.resource_group`, `scenario.outbound_path`, `scenario.os_install`, `azure.subscription_id`, `azure.resource_group`, `cluster.name`, `cluster.witness.type`, `cluster.witness.storage_account`, `cluster.witness.path`, `deployment.events_directory`, `nodes[].name`, `nodes[].management.ip_address`, `nodes[].management.mac_address`, `nodes[].management.adapter_name`, `nodes[].network_adapters[].name`, `nodes[].network_adapters[].mac_address`, `nodes[].network_adapters[].slot`, `nodes[].network_adapters[].port_index`, `nodes[].network_adapters[].os_name_override`, `nodes[].network_adapters[].roles`, `nodes[].network_adapters[].ip_assignment`, `nodes[].network_adapters[].ip_address`, `nodes[].network_adapters[].prefix_length`, `nodes[].network_adapters[].gateway`, `nodes[].network_adapters[].dns_servers`, `nodes[].network_adapters[].vlan_mode`, `nodes[].serial_number`, `nodes[].bmc.ip_address`, `nodes[].bmc.mac_address`, `nodes[].bmc.type`, `nodes[].arc_machine_name`, `nodes[].arc_resource_name`, `hardware.vendor`, `hardware.gpu.enabled`, `hardware.discovery.output_directory`, `provisioning.simplified.site_name`, `provisioning.simplified.evidence_path`, `landing_zone.storage_accounts[].name`, `landing_zone.storage_accounts[].resource_group`, `landing_zone.storage_accounts[].sku`, `_metadata.scope`
+**Reads (52):**
+`networking.management.subnet`, `networking.management.gateway`, `networking.management.vlan_id`, `networking.management.dns_servers`, `networking.management.ip_assignment`, `networking.management.site_ip_range.start`, `networking.management.site_ip_range.end`, `networking.management.provisioning_network`, `networking.management.static_method`, `networking.outbound.arc_gateway.name`, `networking.outbound.arc_gateway.resource_group`, `scenario.outbound_path`, `scenario.os_install`, `azure.subscription_id`, `azure.resource_group`, `cluster.name`, `cluster.witness.type`, `cluster.witness.storage_account`, `cluster.witness.path`, `deployment.events_directory`, `nodes[].name`, `nodes[].management.ip_address`, `nodes[].management.mac_address`, `nodes[].management.adapter_name`, `nodes[].network_adapters[].name`, `nodes[].network_adapters[].mac_address`, `nodes[].network_adapters[].slot`, `nodes[].network_adapters[].port_index`, `nodes[].network_adapters[].os_name_override`, `nodes[].network_adapters[].roles`, `nodes[].network_adapters[].ip_assignment`, `nodes[].network_adapters[].ip_address`, `nodes[].network_adapters[].prefix_length`, `nodes[].network_adapters[].gateway`, `nodes[].network_adapters[].dns_servers`, `nodes[].network_adapters[].vlan_mode`, `nodes[].serial_number`, `nodes[].bmc.ip_address`, `nodes[].bmc.mac_address`, `nodes[].bmc.type`, `nodes[].arc_machine_name`, `nodes[].arc_resource_name`, `hardware.vendor`, `hardware.gpu.enabled`, `hardware.discovery.output_directory`, `provisioning.simplified.site_name`, `provisioning.simplified.evidence_path`, `landing_zone.storage_accounts[].name`, `landing_zone.storage_accounts[].resource_group`, `landing_zone.storage_accounts[].sku`, `_metadata.schema_version`, `_metadata.scope`
 
-Where in the code (file, function, keys read by name; 18 places, the first 12):
+Where in the code (file, function, keys read by name; 19 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -329,7 +329,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 - `storage`: 32 keys
 - `tags`: 1 keys
 
-Where in the code (file, function, keys read by name; 157 places, the first 12):
+Where in the code (file, function, keys read by name; 158 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -442,6 +442,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `identity.active_directory.domain_fqdn` | ARM domainFqdn. | operator by hand; Trailwright questionnaire | arm-deployment; discovery; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM domainFqdn; OS DomainJoin; RemoteManagement |
 | `scenario.os_install` | iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp automates (needs pr... | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; sonar; toolkit-legacy-scripts; ztp | Sonar provisioningRoute |
 | `networking.management.dns_servers` | ARM dnsServers. | operator by hand; Trailwright questionnaire | arm-deployment; infrastructure-helpers; pre-cluster-verification; toolkit-legacy-scripts; ztp | ARM dnsServers; OS Dns; Network; NicNames; UnusedAdapters; Gate ND-006; NW-015 |
+| `_metadata.schema_version` | The schema version this file follows. | operator by hand | arm-deployment; infrastructure-helpers; os-configuration; sonar; ztp |  |
 | `identity.active_directory.ou_path` | Distinguished name of the dedicated OU. | operator by hand; Trailwright questionnaire | arm-deployment; discovery; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM adouPath; OS DomainJoin |
 | `key_vaults[].name` | Key Vault name, as a keyvault://<name>/<secret> reference uses it: 3 to 24 characters, letters, digits and hyphens. | operator by hand | arm-deployment; cicd-infra; pre-cluster-verification; toolkit-legacy-scripts; ztp |  |
 | `identity.active_directory.lcm_user.username` | Name only, no domain. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM AzureStackLCMAdminUsername; OS DomainJoin; RemoteManagement |
@@ -456,7 +457,6 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `scenario.outbound_path` | How the machines reach Azure. | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; pre-cluster-verification; ztp | OS ArcRegistration; Gate NW-006 |
 | `scenario.cloud` | Azure public cloud or Azure Government. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS ArcRegistration; Gate NW-005 |
 | `networking.management.vlan_id` | 0 means untagged. | operator by hand; Trailwright questionnaire | infrastructure-helpers; pre-cluster-verification; toolkit-legacy-scripts; ztp | OS Dns; Network; NicNames; UnusedAdapters; Gate NW-013; NW-015 |
-| `_metadata.schema_version` | The schema version this file follows. | operator by hand | arm-deployment; os-configuration; sonar; ztp |  |
 | `nodes[].arc_machine_name` | Name of the machine's Arc resource (Microsoft.HybridCompute/machines). | operator by hand; Trailwright questionnaire | infrastructure-helpers; sonar; toolkit-legacy-scripts; ztp | OS Network |
 | `storage.san.type` | Whether the SAN is fibre_channel or iscsi. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS Mpio; SanVerify; Gate ST-011 |
 | `hardware.model` | Model, for example AX-760. | operator by hand; Trailwright questionnaire | discovery; pre-cluster-verification; toolkit-legacy-scripts; ztp | Gate SB-001; SB-002; SB-003; SB-004; SB-005; SB-006; SB-007 |
@@ -671,10 +671,20 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `storage.san.fibre_channel.target_wwpns[].fabric` | deployment | operator by hand | only the validator names it |
 | `landing_zone.subscriptions[].billing_scope` |  | operator by hand | only the validator names it |
 
-### Read as part: no tool names the key; a tool reads the section or list that holds it (67)
+### Read as part: no tool names the key; a tool reads the section or list that holds it (77)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
+| `identity.entra.pim.eligible_assignments[].group` | deployment | operator by hand | read as part by toolkit-legacy-scripts |
+| `identity.entra.pim.eligible_assignments[].role` | deployment | operator by hand | read as part by toolkit-legacy-scripts |
+| `identity.entra.pim.eligible_assignments[].max_activation_hours` | deployment | operator by hand; default | read as part by toolkit-legacy-scripts |
+| `identity.entra.pim.eligible_assignments[].require_justification` | deployment | operator by hand; default | read as part by toolkit-legacy-scripts |
+| `identity.entra.pim.eligible_assignments[].require_approval` | deployment | operator by hand; default | read as part by toolkit-legacy-scripts |
+| `identity.entra.conditional_access.policies[].name` | deployment | operator by hand | read as part by toolkit-legacy-scripts |
+| `identity.entra.conditional_access.policies[].state` | deployment | operator by hand; default | read as part by toolkit-legacy-scripts |
+| `identity.entra.conditional_access.policies[].include_groups` | deployment | operator by hand | read as part by toolkit-legacy-scripts |
+| `identity.entra.conditional_access.policies[].exclude_groups` | deployment | operator by hand | read as part by toolkit-legacy-scripts |
+| `identity.entra.conditional_access.policies[].require_mfa` | deployment | operator by hand; default | read as part by toolkit-legacy-scripts |
 | `networking.management.provisioning_dhcp_range.start` | ztp; os_configuration; trailwright | operator by hand | read as part by ztp |
 | `networking.management.provisioning_dhcp_range.end` | ztp; os_configuration; trailwright | operator by hand | read as part by ztp |
 | `networking.intents[].overrides.qos.cluster_priority` | os_configuration; deployment; trailwright | operator by hand; default | read as part by arm-deployment |
@@ -996,7 +1006,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `_metadata.schema_version` | string, required | operator | ztp; os_configuration; deployment; monitoring; trailwright | arm-deployment; os-configuration; sonar; ztp |  | read |
+| `_metadata.schema_version` | string, required | operator | ztp; os_configuration; deployment; monitoring; trailwright | arm-deployment; infrastructure-helpers; os-configuration; sonar; ztp |  | read |
 | `_metadata.scope` | default `full`, one of `full`, `ztp`, `trailwright`, `surveyor`, `os_configuration`, `deployment`, ... (16) | operator; default | ztp; trailwright | infrastructure-helpers |  | read |
 | `_metadata.file_version` | string | operator | trailwright |  |  | placeholder |
 | `_metadata.last_updated` | string (date) | operator |  |  |  | placeholder |
@@ -1353,6 +1363,16 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `identity.entra.groups[].purpose` | string | operator | trailwright | toolkit-legacy-scripts |  | read |
 | `identity.entra.groups[].roles` | array | operator |  | toolkit-legacy-scripts |  | read |
 | `identity.entra.groups[].scope` | string | operator | trailwright | toolkit-legacy-scripts |  | read |
+| `identity.entra.pim.eligible_assignments[].group` | string, required | operator | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.pim.eligible_assignments[].role` | string, required | operator | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.pim.eligible_assignments[].max_activation_hours` | integer, default `8` | operator; default | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.pim.eligible_assignments[].require_justification` | boolean, default `true` | operator; default | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.pim.eligible_assignments[].require_approval` | boolean, default `false` | operator; default | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.conditional_access.policies[].name` | string, required | operator | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.conditional_access.policies[].state` | string, default `enabledForReportingButNotEnforced`, one of `enabled`, `disabled`, `enabledForReportingButNotEnforced` | operator; default | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.conditional_access.policies[].include_groups` | array, required | operator | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.conditional_access.policies[].exclude_groups` | array | operator | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `identity.entra.conditional_access.policies[].require_mfa` | boolean, default `true` | operator; default | deployment | (part: toolkit-legacy-scripts) |  | read-as-part |
 
 ### key_vaults
 
@@ -1938,7 +1958,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 1029 | 1029 | 0 |
+| arm_deployment | parameters | 1033 | 1033 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 43 | 43 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |

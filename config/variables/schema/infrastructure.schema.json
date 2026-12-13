@@ -2542,6 +2542,106 @@
                   "name"
                 ]
               }
+            },
+            "pim": {
+              "description": "Schema 5.6.44. Optional. Privileged Identity Management for the instance's groups. Read by the parked task scripts/deferred/pim-conditional-access (it needs paid Microsoft Entra ID licences; DC-059). Absent: no PIM assignment is planned.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "eligible_assignments": {
+                  "description": "Schema 5.6.44. The Microsoft Entra roles a group is eligible for through PIM. Each group must be listed under identity.entra.groups.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "group": {
+                        "description": "Schema 5.6.44. Name of the group (identity.entra.groups[].name) that becomes eligible.",
+                        "type": "string"
+                      },
+                      "role": {
+                        "description": "Schema 5.6.44. Display name of the Microsoft Entra role the group is eligible for.",
+                        "type": "string"
+                      },
+                      "max_activation_hours": {
+                        "description": "Schema 5.6.44. The longest time one activation lasts, in hours (1 to 24).",
+                        "type": "integer",
+                        "default": 8,
+                        "minimum": 1,
+                        "maximum": 24
+                      },
+                      "require_justification": {
+                        "description": "Schema 5.6.44. Whether an activation needs a written justification.",
+                        "type": "boolean",
+                        "default": true
+                      },
+                      "require_approval": {
+                        "description": "Schema 5.6.44. Whether an activation needs the approval of another person.",
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "group",
+                      "role"
+                    ]
+                  }
+                }
+              }
+            },
+            "conditional_access": {
+              "description": "Schema 5.6.44. Optional. Conditional Access policies for the instance's groups. Read by the parked task scripts/deferred/pim-conditional-access (it needs paid Microsoft Entra ID licences; DC-059). Absent: no policy is planned.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "policies": {
+                  "description": "Schema 5.6.44. The policies to create. A policy that is enforced (state enabled) must exclude the emergency access (break-glass) accounts.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "Schema 5.6.44. Display name of the policy. Unique in the list.",
+                        "type": "string"
+                      },
+                      "state": {
+                        "description": "Schema 5.6.44. The policy state. Empty: enabledForReportingButNotEnforced (report-only), so a new policy cannot lock anybody out.",
+                        "type": "string",
+                        "default": "enabledForReportingButNotEnforced",
+                        "enum": [
+                          "enabled",
+                          "disabled",
+                          "enabledForReportingButNotEnforced"
+                        ]
+                      },
+                      "include_groups": {
+                        "description": "Schema 5.6.44. Names of the groups (identity.entra.groups[].name) the policy applies to.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "exclude_groups": {
+                        "description": "Schema 5.6.44. Names of the groups the policy skips: the emergency access (break-glass) accounts go here.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "require_mfa": {
+                        "description": "Schema 5.6.44. Whether the policy grants access only after multifactor authentication.",
+                        "type": "boolean",
+                        "default": true
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "include_groups"
+                    ]
+                  }
+                }
+              }
             }
           }
         },

@@ -1,7 +1,7 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.85
+# Version: 5.0.86
 # Schema: infrastructure.schema.json (generated from this file)
 # Last Updated: 2026-12-12
 #
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.86 (2026-12-12):
+#     - New optional keys identity.entra.pim.eligible_assignments[] (group, role, max_activation_hours, require_justification, require_approval) and identity.entra.conditional_access.policies[] (name, state, include_groups, exclude_groups, require_mfa) (infrastructure schema 5.6.44; every key optional, so a file of any 5.6 version stays valid) for the parked PIM and Conditional Access scripts (DC-059): they read infrastructure.yml through -InfrastructureFile and say which key is absent. Also new scripts: Initialize-InfrastructureForZtp.ps1 (DC-138) and New-BreakGlassSecret.ps1 (DC-071), registered by the generator.
 #   v5.0.85 (2026-12-12):
 #     - New key hardware.gpu.mode (allowed values DDA and GPU-P; default empty; infrastructure schema 5.6.43; optional, so a file of any 5.6 version stays valid): how the GPUs of the machines are given to virtual machines, Discrete Device Assignment (DDA) or GPU partitioning (GPU-P). Only meaningful when hardware.gpu.enabled is true. Not read by the tools yet.
 #   v5.0.84 (2026-12-12):
@@ -283,9 +285,9 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.85"
+  version: "5.0.86"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.43"
+  infrastructure_schema_version: "5.6.44"
   last_updated: "2026-12-12"
   total_variables: "5100+"
   maintainers:
@@ -293,7 +295,7 @@ _metadata:
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
     - date: "2026-12-12"
-      version: "5.0.85"
+      version: "5.0.86"
       change: "New key hardware.gpu.mode (infrastructure schema 5.6.43; optional, default empty, so a file of any 5.6 version stays valid). Allowed values DDA (Discrete Device Assignment) and GPU-P (GPU partitioning). Only meaningful when hardware.gpu.enabled is true. Not read by the tools yet."
       reason: "Owner request: the GPU assignment mode is a choice of the design, so it is a key before any script reads it. The registry, the infrastructure schema and the templates are regenerated from this entry."
     - date: "2026-12-12"
@@ -3049,6 +3051,119 @@ identity:
                 required: false
                 example: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-iic-azl-01"
                 used_by: [trailwright]
+        pim:
+          description: "Schema 5.6.44. Optional. Privileged Identity Management for the instance's groups. Read by the parked task scripts/deferred/pim-conditional-access (it needs paid Microsoft Entra ID licences; DC-059). Absent: no PIM assignment is planned."
+          type: object
+          required: false
+          since: "5.6.44"
+          used_by: [deployment]
+          additionalProperties: false
+          properties:
+            eligible_assignments:
+              description: "Schema 5.6.44. The Microsoft Entra roles a group is eligible for through PIM. Each group must be listed under identity.entra.groups."
+              type: array
+              required: false
+              since: "5.6.44"
+              used_by: [deployment]
+              items:
+                type: object
+                additionalProperties: false
+                properties:
+                  group:
+                    description: "Schema 5.6.44. Name of the group (identity.entra.groups[].name) that becomes eligible."
+                    type: string
+                    required: true
+                    since: "5.6.44"
+                    example: "grp-iic-azl-operators"
+                    used_by: [deployment]
+                  role:
+                    description: "Schema 5.6.44. Display name of the Microsoft Entra role the group is eligible for."
+                    type: string
+                    required: true
+                    since: "5.6.44"
+                    example: "Security Reader"
+                    used_by: [deployment]
+                  max_activation_hours:
+                    description: "Schema 5.6.44. The longest time one activation lasts, in hours (1 to 24)."
+                    type: integer
+                    required: false
+                    minimum: 1
+                    maximum: 24
+                    default: 8
+                    since: "5.6.44"
+                    used_by: [deployment]
+                  require_justification:
+                    description: "Schema 5.6.44. Whether an activation needs a written justification."
+                    type: boolean
+                    required: false
+                    default: true
+                    since: "5.6.44"
+                    used_by: [deployment]
+                  require_approval:
+                    description: "Schema 5.6.44. Whether an activation needs the approval of another person."
+                    type: boolean
+                    required: false
+                    default: false
+                    since: "5.6.44"
+                    used_by: [deployment]
+        conditional_access:
+          description: "Schema 5.6.44. Optional. Conditional Access policies for the instance's groups. Read by the parked task scripts/deferred/pim-conditional-access (it needs paid Microsoft Entra ID licences; DC-059). Absent: no policy is planned."
+          type: object
+          required: false
+          since: "5.6.44"
+          used_by: [deployment]
+          additionalProperties: false
+          properties:
+            policies:
+              description: "Schema 5.6.44. The policies to create. A policy that is enforced (state enabled) must exclude the emergency access (break-glass) accounts."
+              type: array
+              required: false
+              since: "5.6.44"
+              used_by: [deployment]
+              items:
+                type: object
+                additionalProperties: false
+                properties:
+                  name:
+                    description: "Schema 5.6.44. Display name of the policy. Unique in the list."
+                    type: string
+                    required: true
+                    since: "5.6.44"
+                    example: "CA-iic-azl-admins-require-mfa"
+                    used_by: [deployment]
+                  state:
+                    description: "Schema 5.6.44. The policy state. Empty: enabledForReportingButNotEnforced (report-only), so a new policy cannot lock anybody out."
+                    type: string
+                    required: false
+                    enum: ["enabled", "disabled", "enabledForReportingButNotEnforced"]
+                    default: "enabledForReportingButNotEnforced"
+                    since: "5.6.44"
+                    used_by: [deployment]
+                  include_groups:
+                    description: "Schema 5.6.44. Names of the groups (identity.entra.groups[].name) the policy applies to."
+                    type: array
+                    required: true
+                    since: "5.6.44"
+                    example: [["grp-iic-azl-operators"]]
+                    used_by: [deployment]
+                    items:
+                      {"type":"string"}
+                  exclude_groups:
+                    description: "Schema 5.6.44. Names of the groups the policy skips: the emergency access (break-glass) accounts go here."
+                    type: array
+                    required: false
+                    since: "5.6.44"
+                    example: [["grp-iic-azl-breakglass"]]
+                    used_by: [deployment]
+                    items:
+                      {"type":"string"}
+                  require_mfa:
+                    description: "Schema 5.6.44. Whether the policy grants access only after multifactor authentication."
+                    type: boolean
+                    required: false
+                    default: true
+                    since: "5.6.44"
+                    used_by: [deployment]
 
   # =============================================================================
   # GITLAB CI/CD CONFIGURATION
@@ -21985,6 +22100,15 @@ tools:
                 WriteBack: {"name":"WriteBack","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/discovery/Invoke-AzlDiscoveryRun.ps1","description":"Invoke-AzlDiscoveryRun.ps1. Write back switch (no help text for this parameter)."}
                 IncludeRBAC: {"name":"IncludeRBAC","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/discovery/Invoke-AzlDiscoveryRun.ps1","description":"Invoke-AzlDiscoveryRun.ps1. Include rbac switch (no help text for this parameter)."}
                 ToolkitRoot: {"name":"ToolkitRoot","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/discovery/Invoke-AzlDiscoveryRun.ps1","description":"Invoke-AzlDiscoveryRun.ps1. Toolkit root (no help text for this parameter)."}
+            scripts_common_infrastructure_Initialize_InfrastructureForZtp_ps1_generated:
+              type: object
+              area: "scripts/common/infrastructure/Initialize-InfrastructureForZtp.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/common/infrastructure/Initialize-InfrastructureForZtp.ps1","description":"Initialize-InfrastructureForZtp.ps1. Infrastructure file (no help text for this parameter)."}
+                DiscoveryPath: {"name":"DiscoveryPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/infrastructure/Initialize-InfrastructureForZtp.ps1","description":"Initialize-InfrastructureForZtp.ps1. Discovery path (no help text for this parameter)."}
+                SeedFromExample: {"name":"SeedFromExample","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/infrastructure/Initialize-InfrastructureForZtp.ps1","description":"Initialize-InfrastructureForZtp.ps1. Seed from example switch (no help text for this parameter)."}
+                SkipRegistryCheck: {"name":"SkipRegistryCheck","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/infrastructure/Initialize-InfrastructureForZtp.ps1","description":"Initialize-InfrastructureForZtp.ps1. Skip registry check switch (no help text for this parameter)."}
+                Apply: {"name":"Apply","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/infrastructure/Initialize-InfrastructureForZtp.ps1","description":"Initialize-InfrastructureForZtp.ps1. Apply switch (no help text for this parameter)."}
             scripts_common_infrastructure_Test_InfrastructureFile_ps1_generated:
               type: object
               area: "scripts/common/infrastructure/Test-InfrastructureFile.ps1"
@@ -22174,10 +22298,8 @@ tools:
             scripts_deferred_pim_conditional_access_phase_05_identity_security_task_01_pim_conditional_access_azurecli_az_configure_pim_conditional_access_ps1_generated:
               type: object
               area: "scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/azurecli/az-configure-pim-conditional-access.ps1"
-              description: "Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED) and changes nothing. Its parameters are registered as declared."
               properties:
-                ConfigPath: {"name":"ConfigPath","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/azurecli/az-configure-pim-conditional-access.ps1","description":"az-configure-pim-conditional-access.ps1. Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED). Config path (no help text for this parameter)."}
-                LogPath: {"name":"LogPath","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/azurecli/az-configure-pim-conditional-access.ps1","description":"az-configure-pim-conditional-access.ps1. Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED). Log path (no help text for this parameter)."}
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/azurecli/az-configure-pim-conditional-access.ps1","description":"az-configure-pim-conditional-access.ps1. The master infrastructure.yml (schema 5)."}
             scripts_deferred_pim_conditional_access_phase_05_identity_security_task_01_pim_conditional_access_powershell_Deploy_KeyVault_ps1_generated:
               type: object
               area: "scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Deploy-KeyVault.ps1"
@@ -22191,12 +22313,8 @@ tools:
             scripts_deferred_pim_conditional_access_phase_05_identity_security_task_01_pim_conditional_access_powershell_Invoke_PimConditionalAccess_Orchestrated_ps1_generated:
               type: object
               area: "scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Invoke-PimConditionalAccess-Orchestrated.ps1"
-              description: "Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED) and changes nothing. Its parameters are registered as declared."
               properties:
-                ConfigPath: {"name":"ConfigPath","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Invoke-PimConditionalAccess-Orchestrated.ps1","description":"Invoke-PimConditionalAccess-Orchestrated.ps1. Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED). Config path (no help text for this parameter)."}
-                Credential: {"name":"Credential","type":"string","declared_type":"System.Management.Automation.PSCredential","default":"$null","required":"N","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Invoke-PimConditionalAccess-Orchestrated.ps1","description":"Invoke-PimConditionalAccess-Orchestrated.ps1. Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED). Credential (no help text for this parameter)."}
-                TargetNode: {"name":"TargetNode","type":"array","declared_type":"string[]","default":"@()","required":"N","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Invoke-PimConditionalAccess-Orchestrated.ps1","description":"Invoke-PimConditionalAccess-Orchestrated.ps1. Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED). Target node (no help text for this parameter)."}
-                LogPath: {"name":"LogPath","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Invoke-PimConditionalAccess-Orchestrated.ps1","description":"Invoke-PimConditionalAccess-Orchestrated.ps1. Placeholder script: it ends with exit code 3 (NOT IMPLEMENTED). Log path (no help text for this parameter)."}
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deferred/pim-conditional-access/phase-05-identity-security/task-01-pim-conditional-access/powershell/Invoke-PimConditionalAccess-Orchestrated.ps1","description":"Invoke-PimConditionalAccess-Orchestrated.ps1. The master infrastructure.yml (schema 5)."}
             scripts_deferred_windows_admin_center_phase_02_monitoring_observability_task_05_deploy_omimswac_monitoring_powershell_Invoke_OmimswacConfiguration_Orchestrated_ps1_generated:
               type: object
               area: "scripts/deferred/windows-admin-center/phase-02-monitoring-observability/task-05-deploy-omimswac-monitoring/powershell/Invoke-OmimswacConfiguration-Orchestrated.ps1"
@@ -22566,6 +22684,13 @@ tools:
                 InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-ADAccounts.ps1","description":"New-ADAccounts.ps1. The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here."}
                 Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-ADAccounts.ps1","description":"New-ADAccounts.ps1. Optional. The account that creates the user. Without it the account that runs the script is used."}
                 LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-ADAccounts.ps1","description":"New-ADAccounts.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
+            scripts_deploy_03_onprem_readiness_phase_01_active_directory_task_04_service_admin_accounts_powershell_New_BreakGlassSecret_ps1_generated:
+              type: object
+              area: "scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-BreakGlassSecret.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-BreakGlassSecret.ps1","description":"New-BreakGlassSecret.ps1. The master infrastructure.yml (schema 5)."}
+                GeneratePassword: {"name":"GeneratePassword","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-BreakGlassSecret.ps1","description":"New-BreakGlassSecret.ps1. Required to generate. The explicit order."}
+                Length: {"name":"Length","type":"integer","declared_type":"int","default":"40","required":"N","read_at":"scripts/deploy/03-onprem-readiness/phase-01-active-directory/task-04-service-admin-accounts/powershell/New-BreakGlassSecret.ps1","description":"New-BreakGlassSecret.ps1. 32 to 128 characters. Default 40."}
             scripts_deploy_03_onprem_readiness_phase_02_enterprise_readiness_task_04_validation_signoff_powershell_Complete_ValidationSignoff_ps1_generated:
               type: object
               area: "scripts/deploy/03-onprem-readiness/phase-02-enterprise-readiness/task-04-validation-signoff/powershell/Complete-ValidationSignoff.ps1"
