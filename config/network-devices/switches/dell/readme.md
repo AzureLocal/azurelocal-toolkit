@@ -38,7 +38,7 @@ The template of a Dell PowerSwitch top-of-rack pair running SmartFabric OS10 for
 | DNS and NTP | `networking.management.dns_servers`, `networking.ntp_servers` |
 | Login | `network_devices[].credentials.username`; the password is a secret reference that the script names and never reads |
 
-Values that stay in the template are fixed by Dell or Microsoft and say so in a comment: the SSH ciphers, LLDP and DCBX, the console and session hardening, RSTP with bridge priority 4096, the OS10 syntax. Syslog and SNMP forwarding are parked: the template leaves them out, and they have no keys.
+Values that stay in the template are fixed by Dell or Microsoft and say so in a comment: the SSH ciphers, LLDP (DCBX stays off: Azure Local does not configure it, PFC and ETS are static on the switch), the console and session hardening, RSTP with bridge priority 4096, the OS10 syntax. Syslog and SNMP forwarding are parked: the template leaves them out, and they have no keys.
 
 ## Supported switch models
 
