@@ -78,11 +78,10 @@ $logFile = $LogPath
 # -WhatIf default: nothing is run unless -Execute is given and -WhatIf is not.
 $runImport = ($Execute.IsPresent -and -not $WhatIfPreference)
 
-$common = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..', '..', 'common'))
-Import-Module (Join-Path (Join-Path $common 'infrastructure') 'AzlInfrastructure.psm1') -Force
-Import-Module (Join-Path (Join-Path $common 'azure-local') 'AzlAzure.psm1') -Force
-Import-Module (Join-Path (Join-Path $common 'sbe') 'AzlSbePackage.psm1') -Force
-Import-Module (Join-Path (Join-Path $common 'secrets') 'AzlSecret.psm1') -Force
+Import-Module ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..', '..', 'common', 'infrastructure', 'AzlInfrastructure.psm1'))) -Force
+Import-Module ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..', '..', 'common', 'azure-local', 'AzlAzure.psm1'))) -Force
+Import-Module ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..', '..', 'common', 'sbe', 'AzlSbePackage.psm1'))) -Force
+Import-Module ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..', '..', 'common', 'secrets', 'AzlSecret.psm1'))) -Force
 
 function Write-Line([string]$Text) {
     Write-Information -MessageData $Text -InformationAction Continue
