@@ -65,7 +65,7 @@ BeforeAll {
         @{ File = 'src/ansible/roles/cicd_runner/tasks/windows.yml'; Pattern = "else \{ 'latest' \}"; Reason = 'The GitHub release of Git for Windows and PowerShell: latest only when the class c version variable is empty.' }
         @{ File = 'src/ansible/roles/syslog-receiver/tasks/main.yml'; Pattern = '127\.0\.0\.1'; Reason = 'The loopback address (protocol): messages of the receiver itself are not written to the device logs.' }
         @{ File = '*.ps1'; Pattern = '^\s*Set-StrictMode -Version Latest$'; Reason = 'The PowerShell script standard (Set-StrictMode -Version Latest), not a version of a tool.' }
-        @{ File = 'src/ansible/collections/requirements.yml'; Pattern = 'version: ">='; Reason = 'The lowest version of each collection the roles need (Ansible Galaxy requirement), not a pin.' }
+        @{ File = 'src/ansible/collections/requirements.yml'; Pattern = 'version: "\d'; Reason = 'The exact version of each collection the playbooks were syntax-checked and linted against (Ansible Galaxy requirement).' }
         @{ File = '*/roles/*/meta/main.yml'; Pattern = 'min_ansible_version:'; Reason = 'Ansible Galaxy metadata: the lowest Ansible version the role supports.' }
     )
 
