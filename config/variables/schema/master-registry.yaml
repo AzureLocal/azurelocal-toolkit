@@ -1,7 +1,7 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.81
+# Version: 5.0.83
 # Schema: infrastructure.schema.json (generated from this file)
 # Last Updated: 2026-12-12
 #
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.83 (2026-12-12):
+#     - New keys for the deployment identity (infrastructure schema 5.6.41; every key optional, so a file of any 5.6 version stays valid): azure.automation_identity.federated_credential (name, issuer, subject, audience), azure.automation_identity.certificate (key_vault, name, validity_months), azure.arc_registration_identity (name, object_id, principal_type) and azure.role_sets (deployment, deployment_subscription, arc_registration, arb_deployment, hci_resource_provider). New-AzureLocalDeploymentServicePrincipal.ps1 creates the deployment service principal with a federated credential or a certificate in the platform Key Vault and refuses a client secret; Set-DeploymentRoleAssignments.ps1 assigns the role sets to a named principal (DC-146, DC-147).
 #   v5.0.82 (2026-12-12):
 #     - The node check no longer advises Windows features (DC-151; no infrastructure key added or removed, infrastructure schema stays 5.6.40). The run setting verificationAdvisedFeatures of the ARM deployment is removed: ND-010 asks only for the features the OS carries before the deployment (Hyper-V, Failover Clustering, Data Center Bridging, BitLocker) and never tells a person to install a management feature. The OS configuration also reads IPv4 autoconfiguration per port and the WinRM listener addresses (state fields autoconf and allListener; no registry key). No key of infrastructure.yml changes.
 #   v5.0.81 (2026-12-12):
@@ -277,15 +279,18 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.82"
+  version: "5.0.83"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.40"
+  infrastructure_schema_version: "5.6.41"
   last_updated: "2026-12-12"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-12"
+      version: "5.0.83"
+      change: "New keys for the deployment identity (infrastructure schema 5.6.41; every key optional, so a file of any 5.6 version stays valid): azure.automation_identity.federated_credential (name, issuer, subject, audience), azure.automation_identity.certificate (key_vault, name, validity_months), azure.arc_registration_identity (name, object_id, principal_type) and azure.role_sets (deployment, deployment_subscription, arc_registration, arb_deployment, hci_resource_provider). New-AzureLocalDeploymentServicePrincipal.ps1 creates the deployment service principal with a federated credential or a certificate in the platform Key Vault and refuses a client secret; Set-DeploymentRoleAssignments.ps1 assigns the role sets to a named principal (DC-146, DC-147)."
     - date: "2026-12-12"
       version: "5.0.82"
       change: "The node check no longer advises Windows features (DC-151; no infrastructure key added or removed, infrastructure schema stays 5.6.40). The run setting verificationAdvisedFeatures of the ARM deployment is removed: ND-010 asks only for the features the OS carries before the deployment and never tells a person to install a management feature."
@@ -15457,6 +15462,146 @@ azure:
                 used_by: [terraform]
                 items:
                   {"type":"string"}
+        federated_credential:
+          description: "Schema 5.6.41. Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app registration. New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType FederatedCredential creates it. Issuer, subject and audience must match, character for character, what the pipeline's token carries. GitHub Actions: issuer https://token.actions.githubusercontent.com, subject repo:<owner>/<repo>:ref:refs/heads/<branch> for a branch, or repo:<owner>/<repo>:environment:<environment> for an environment (the two differ; one credential matches one subject). GitLab: issuer https://<gitlab host> (an external issuer in Entra), subject project_path:<group>/<project>:ref_type:branch:ref:<branch>, audience set by the id_tokens block of the job (aud). Scope the subject to one repository and one branch or environment, and never share the identity across environments."
+          type: object
+          since: "5.6.41"
+          required: false
+          used_by: [deployment, cicd_infra]
+          additionalProperties: false
+          properties:
+            name:
+              description: "Name of the federated credential on the app registration (3 to 120 characters: letters, digits, hyphen, underscore)."
+              type: string
+              required: false
+              example: "fic-azl-deploy-main"
+              used_by: [deployment]
+            issuer:
+              description: "The OpenID Connect issuer URL of the token (https, no trailing slash)."
+              type: string
+              required: false
+              example: "https://token.actions.githubusercontent.com"
+              used_by: [deployment]
+            subject:
+              description: "The subject claim the token must carry (see federated_credential for the GitHub and GitLab forms). Matched exactly."
+              type: string
+              required: false
+              example: "repo:<owner>/<repo>:environment:<environment>"
+              used_by: [deployment]
+            audience:
+              description: "The audience (aud) claim the token must carry. Entra's default is api://AzureADTokenExchange; GitLab sets it in the job's id_tokens block."
+              type: string
+              required: false
+              example: "api://AzureADTokenExchange"
+              used_by: [deployment]
+        certificate:
+          description: "Schema 5.6.41. Service principal only, the fallback when the pipeline cannot use a federated credential: a certificate that New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType Certificate creates in a platform Key Vault (a vault of key_vaults) and registers, public part only, on the app registration. A client secret is never created. Key Vault alone does not solve bootstrap: the machine that signs in still needs a safe way to obtain the private key (an exportable PFX it is allowed to read once and import into its certificate store as non-exportable; the signed-in identity that reads it needs Key Vault Secrets User on the certificate). Set certificate_thumbprint to the thumbprint it imports."
+          type: object
+          since: "5.6.41"
+          required: false
+          used_by: [deployment]
+          additionalProperties: false
+          properties:
+            key_vault:
+              description: "Name of the platform Key Vault (an entry of key_vaults) that holds the certificate."
+              type: string
+              format: key_vault_name
+              required: false
+              pattern: "^[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]$"
+              example: "kv-iic-mgmt-01"
+              used_by: [deployment]
+            name:
+              description: "Name of the certificate in the vault (1 to 127 letters, digits and hyphens)."
+              type: string
+              required: false
+              pattern: "^[A-Za-z0-9-]{1,127}$"
+              example: "cert-azl-deploy"
+              used_by: [deployment]
+            validity_months:
+              description: "How long the certificate is valid, in months (1 to 24; short on purpose)."
+              type: integer
+              required: false
+              minimum: 1
+              maximum: 24
+              example: 12
+              used_by: [deployment]
+    arc_registration_identity:
+      description: "Schema 5.6.41. The identity that registers the machines with Azure Arc (Invoke-AzStackHciArcInitialization -ArmAccessToken), kept separate from azure.automation_identity, which runs the deployment and the post-deployment work. Set-DeploymentRoleAssignments.ps1 -RoleSet ArcRegistration assigns it Azure Connected Machine Onboarding and Azure Connected Machine Resource Administrator on the cluster resource group. With simplified provisioning (ZTP) the deployment identity does not register machines, so this identity is only needed for the manual Arc registration route."
+      type: object
+      since: "5.6.41"
+      required: false
+      used_by: [deployment]
+      additionalProperties: false
+      properties:
+        name:
+          description: "Display name of the user or service principal."
+          type: string
+          required: false
+          example: "sp-iic-arc-registration"
+          used_by: [deployment]
+        object_id:
+          description: "Object ID (GUID) of the user or service principal in Microsoft Entra ID. Not a secret."
+          type: string
+          format: guid
+          required: false
+          pattern: "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+          example: "00000000-0000-0000-0000-000000000000"
+          used_by: [deployment]
+        principal_type:
+          description: "User or ServicePrincipal. Passed explicitly on the role assignment (Learn: Understand Azure role assignments)."
+          type: string
+          required: false
+          enum: ["User", "ServicePrincipal"]
+          example: "ServicePrincipal"
+          used_by: [deployment]
+    role_sets:
+      description: "Schema 5.6.41. The Azure roles Set-DeploymentRoleAssignments.ps1 assigns, one list per role set. Each key is optional: when it is absent the script uses the default named here, with the source of each role. Least privilege: list only what the identity needs. The identity that RUNS the assignment script needs Role Based Access Control Administrator or User Access Administrator at the scope; the roles below do not grant Microsoft.Authorization/roleAssignments/write."
+      type: object
+      since: "5.6.41"
+      required: false
+      used_by: [deployment]
+      additionalProperties: false
+      properties:
+        deployment:
+          description: "Resource group scope. Default: Azure Stack HCI Administrator, Reader, Key Vault Data Access Administrator, Key Vault Secrets Officer, Key Vault Contributor, Storage Account Contributor (Learn: Assign required permissions for Azure Local deployment)."
+          type: array
+          since: "5.6.41"
+          required: false
+          used_by: [deployment]
+          items:
+            {"type":"string"}
+        deployment_subscription:
+          description: "Subscription scope, for the ARM template route, which creates and assigns the resource permissions itself. Default: Contributor, User Access Administrator (Learn: Review deployment prerequisites, Deploy Azure Local via ARM template)."
+          type: array
+          since: "5.6.41"
+          required: false
+          used_by: [deployment]
+          items:
+            {"type":"string"}
+        arc_registration:
+          description: "Resource group scope, for azure.arc_registration_identity. Default: Azure Connected Machine Onboarding, Azure Connected Machine Resource Administrator (Learn: Assign required permissions for Azure Local deployment, Arc registration)."
+          type: array
+          since: "5.6.41"
+          required: false
+          used_by: [deployment]
+          items:
+            {"type":"string"}
+        arb_deployment:
+          description: "Subscription scope, for the Arc Resource Bridge deployment service principal (arbDeploymentAppId). Default: Contributor, Reader, Azure Connected Machine Onboarding, Azure Connected Machine Resource Administrator, Key Vault Secrets Officer, User Access Administrator (Azure Verified Module Microsoft.AzureStackHCI/clusters, README)."
+          type: array
+          since: "5.6.41"
+          required: false
+          used_by: [deployment]
+          items:
+            {"type":"string"}
+        hci_resource_provider:
+          description: "Resource group scope, for the Azure Local resource provider service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d, looked up by that ID). Default: Azure Connected Machine Resource Manager (Azure Verified Module Microsoft.AzureStackHCI/clusters, README)."
+          type: array
+          since: "5.6.41"
+          required: false
+          used_by: [deployment]
+          items:
+            {"type":"string"}
 
 key_vaults:
   description: "Every Key Vault that a keyvault:// reference in this file names, with where it is. Tools resolve references against this list, and grant roles on the vault from it."
@@ -22211,6 +22356,20 @@ tools:
               properties:
                 InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/azurecli/New-AutomationManagedIdentity.azcli.ps1","description":"New-AutomationManagedIdentity.azcli.ps1. The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here."}
                 LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/azurecli/New-AutomationManagedIdentity.azcli.ps1","description":"New-AutomationManagedIdentity.azcli.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
+            scripts_deploy_02_azure_foundation_phase_03_rbac_permissions_task_01_create_azure_local_deployment_spn_powershell_New_AzureLocalDeploymentServicePrincipal_ps1_generated:
+              type: object
+              area: "scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. The master infrastructure.yml (schema 5). Only the keys above are read."}
+                CredentialType: {"name":"CredentialType","type":"string","declared_type":"string","enum":["FederatedCredential","Certificate","Secret"],"required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. FederatedCredential (preferred) or Certificate. Secret is accepted only to be refused with a clear message."}
+                FederatedIssuer: {"name":"FederatedIssuer","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Federated credential only. The OpenID Connect issuer URL of the token (https, no trailing slash). Overrides azure.automation_identity.federated_credential.issuer."}
+                FederatedSubject: {"name":"FederatedSubject","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Federated credential only. The subject claim the token must carry, matched exactly (see the forms for GitHub and GitLab above). Overrides ...federated_credential.subject."}
+                FederatedAudience: {"name":"FederatedAudience","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Federated credential only. The audience (aud) claim the token must carry. Overrides ...federated_credential.audience."}
+                FederatedCredentialName: {"name":"FederatedCredentialName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Federated credential only. The name of the credential on the app registration. Overrides ...federated_credential.name."}
+                KeyVaultName: {"name":"KeyVaultName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Certificate only. The platform Key Vault that holds the certificate. Overrides azure.automation_identity.certificate.key_vault."}
+                CertificateName: {"name":"CertificateName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Certificate only. The certificate name in the vault. Overrides azure.automation_identity.certificate.name."}
+                PrecheckOnly: {"name":"PrecheckOnly","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Report the directory precheck (read only) and stop."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-01-create-azure-local-deployment-spn/powershell/New-AzureLocalDeploymentServicePrincipal.ps1","description":"New-AzureLocalDeploymentServicePrincipal.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
             scripts_deploy_02_azure_foundation_phase_03_rbac_permissions_task_02_assign_rbac_roles_azurecli_New_EntraSecurityGroups_azcli_ps1_generated:
               type: object
               area: "scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/azurecli/New-EntraSecurityGroups.azcli.ps1"
@@ -22223,6 +22382,17 @@ tools:
               properties:
                 InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/azurecli/Set-EntraGroupRoleAssignments.azcli.ps1","description":"Set-EntraGroupRoleAssignments.azcli.ps1. The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here."}
                 LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/azurecli/Set-EntraGroupRoleAssignments.azcli.ps1","description":"Set-EntraGroupRoleAssignments.azcli.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
+            scripts_deploy_02_azure_foundation_phase_03_rbac_permissions_task_02_assign_rbac_roles_powershell_Set_DeploymentRoleAssignments_ps1_generated:
+              type: object
+              area: "scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. The master infrastructure.yml (schema 5). Only the keys above are read."}
+                RoleSet: {"name":"RoleSet","type":"string","declared_type":"string","enum":["Deployment","DeploymentSubscription","ArcRegistration","ArbDeployment","HciResourceProvider"],"required":"Y","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. Deployment, DeploymentSubscription, ArcRegistration, ArbDeployment or HciResourceProvider."}
+                PrincipalObjectId: {"name":"PrincipalObjectId","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. The object id (GUID) of the principal. Not a secret. Overrides the object id of the file. Not used by HciResourceProvider."}
+                PrincipalType: {"name":"PrincipalType","type":"string","declared_type":"string","enum":["User","Group","ServicePrincipal"],"required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. User, Group or ServicePrincipal. Passed on the assignment. Required with -PrincipalObjectId or -PrincipalName unless the file gives it."}
+                PrincipalName: {"name":"PrincipalName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. The principal by name instead of by id: the display name of a service principal or group, or the user principal name of a user. Must match exactly one principal."}
+                Scope: {"name":"Scope","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. Optional. Overrides the scope of the set: a subscription or resource group scope (/subscriptions/<id>[/resourceGroups/<name>])."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1","description":"Set-DeploymentRoleAssignments.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
             scripts_deploy_02_azure_foundation_phase_04_azure_management_infrastructure_01_cicd_pipeline_deployment_phase_03_validation_task_01_verify_resources_azurecli_Test_ManagementResources_azcli_ps1_generated:
               type: object
               area: "scripts/deploy/02-azure-foundation/phase-04-azure-management-infrastructure/01-cicd-pipeline-deployment/phase-03-validation/task-01-verify-resources/azurecli/Test-ManagementResources.azcli.ps1"

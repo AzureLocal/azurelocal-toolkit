@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.82. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.83. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 791 | 538 | 87 | 6 | 158 | 2 |
-| Owned by a tool (`tools.*`) | 5074 | 4871 | 0 | 0 | 203 | 0 |
+| Keys of infrastructure.yml | 806 | 548 | 67 | 10 | 179 | 2 |
+| Owned by a tool (`tools.*`) | 5091 | 4888 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7238 | 5411 | 98 | 6 | 1711 | 12 |
+| All registry leaves | 7270 | 5438 | 78 | 10 | 1732 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -42,10 +42,10 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | Discovery | Get-HardwareInventory.ps1, Invoke-HardwareDiscovery.ps1 | 39 | azure, hardware, identity, nodes, scenario | discovery | a proposal for nodes[] (serial number, ports, MACs), reviewed by you |
 | ZTP | azurelocal-ztp | 85 | _metadata, azure, hardware, key_vaults, networking, nodes, provisioning, scenario, site | ztp | ztp-handoff.json (Arc machine IDs, installed build, management address verified), ztp-events.jsonl |
 | OS configuration | Set-AzureLocalNodeConfiguration.ps1, Invoke-AzureLocalOsConfiguration.ps1 | 91 | _metadata, azure, cluster, deployment, hardware, identity, networking, nodes, os_configuration, provisioning, scenario, site, storage | os_configuration | the OS configuration report (ports and OS adapter names by MAC, SAN disks), os-configuration-events.jsonl |
-| Pre-cluster verification | AzlPreClusterVerification.psm1 | 66 | azure, cluster, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
-| ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 97 | _metadata, azure, cluster, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
+| Pre-cluster verification | AzlPreClusterVerification.psm1 | 67 | azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
+| ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 98 | _metadata, azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
 | Sonar | azurelocal-sonar | 19 | _metadata, azure, cluster, identity, nodes, provisioning, scenario | monitoring | a live view; reads the feeds above |
-| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 389 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
+| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 399 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
 
 ### Which section is read in which phase (number of keys)
 
@@ -60,11 +60,11 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `operations` | 13 |  |  |  |  |  |  | 21 |
 | `devops` | 4 |  |  |  |  |  |  | 75 |
 | `scenario` | 9 | 1 | 2 | 6 | 5 | 6 | 2 | 8 |
-| `azure` | 8 | 1 | 5 | 4 | 5 | 6 | 3 | 12 |
+| `azure` | 8 | 1 | 5 | 4 | 5 | 6 | 3 | 22 |
 | `key_vaults` |  |  | 1 |  | 3 | 3 |  | 3 |
 | `secrets` |  |  |  |  |  |  |  | 5 |
 | `cluster` | 9 |  |  | 1 | 1 | 11 | 1 | 4 |
-| `deployment` |  |  |  | 1 |  |  |  | 3 |
+| `deployment` |  |  |  | 1 | 1 | 1 |  | 3 |
 | `nodes` | 10 | 19 | 27 | 17 | 5 | 7 | 6 | 22 |
 | `hardware` | 20 | 15 | 6 | 6 | 4 | 8 |  | 16 |
 | `storage` | 4 |  |  | 16 | 3 | 15 |  | 32 |
@@ -77,11 +77,11 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `extensions` |  |  |  |  |  |  |  |  |
 | `_metadata` |  |  | 1 | 1 |  | 1 | 1 | 1 |
 
-### Keys that three or more phases read (63)
+### Keys that three or more phases read (64)
 
 These are the keys to get right first: a wrong value reaches every phase that reads it.
 
-`site.time_zone`, `identity.active_directory.domain_fqdn`, `identity.active_directory.netbios_name`, `identity.active_directory.ou_path`, `identity.active_directory.lcm_user.username`, `identity.active_directory.lcm_user.password`, `identity.active_directory.domain_controllers`, `identity.local_admin.username`, `identity.local_admin.password`, `identity.local_identity.dns_server_config`, `identity.local_identity.dns_zone`, `identity.local_identity.dns_forwarders`, `networking.management.subnet`, `networking.management.gateway`, `networking.management.vlan_id`, `networking.management.dns_servers`, `networking.management.use_dhcp`, `networking.management.infrastructure_pool.start`, `networking.management.infrastructure_pool.end`, `networking.ntp_servers`, `networking.outbound.proxy.url`, `networking.outbound.proxy.bypass`, `networking.outbound.arc_gateway.name`, `scenario.identity`, `scenario.storage_architecture`, `scenario.connectivity`, `scenario.cloud`, `scenario.outbound_path`, `scenario.os_install`, `azure.tenant_id`, `azure.location`, `azure.subscription_id`, `azure.resource_group`, `azure.hci_resource_provider_object_id`, `key_vaults[].name`, `cluster.name`, `nodes[].name`, `nodes[].management.ip_address`, `nodes[].management.mac_address`, `nodes[].network_adapters[].name`, `nodes[].network_adapters[].mac_address`, `nodes[].network_adapters[].roles`, `nodes[].network_adapters[].ip_assignment`, `nodes[].network_adapters[].ip_address`, `nodes[].serial_number`, `nodes[].bmc.ip_address`, `nodes[].arc_machine_name`, `nodes[].maintenance_address`, `hardware.vendor`, `hardware.model`, `hardware.cpu_cores`, `hardware.memory_gib`, `hardware.bmc.username`, `hardware.bmc.password`, `hardware.sbe.bundle_path`, `hardware.sbe.requirement`, `hardware.sbe.source_path`, `storage.san.type`, `storage.san.infra_volume_lun_id`, `storage.san.performance_history_lun_id`, `provisioning.os_version`, `provisioning.simplified.site_name`, `_metadata.schema_version`
+`site.time_zone`, `identity.active_directory.domain_fqdn`, `identity.active_directory.netbios_name`, `identity.active_directory.ou_path`, `identity.active_directory.lcm_user.username`, `identity.active_directory.lcm_user.password`, `identity.active_directory.domain_controllers`, `identity.local_admin.username`, `identity.local_admin.password`, `identity.local_identity.dns_server_config`, `identity.local_identity.dns_zone`, `identity.local_identity.dns_forwarders`, `networking.management.subnet`, `networking.management.gateway`, `networking.management.vlan_id`, `networking.management.dns_servers`, `networking.management.use_dhcp`, `networking.management.infrastructure_pool.start`, `networking.management.infrastructure_pool.end`, `networking.ntp_servers`, `networking.outbound.proxy.url`, `networking.outbound.proxy.bypass`, `networking.outbound.arc_gateway.name`, `scenario.identity`, `scenario.storage_architecture`, `scenario.connectivity`, `scenario.cloud`, `scenario.outbound_path`, `scenario.os_install`, `azure.tenant_id`, `azure.location`, `azure.subscription_id`, `azure.resource_group`, `azure.hci_resource_provider_object_id`, `key_vaults[].name`, `cluster.name`, `deployment.solution_version`, `nodes[].name`, `nodes[].management.ip_address`, `nodes[].management.mac_address`, `nodes[].network_adapters[].name`, `nodes[].network_adapters[].mac_address`, `nodes[].network_adapters[].roles`, `nodes[].network_adapters[].ip_assignment`, `nodes[].network_adapters[].ip_address`, `nodes[].serial_number`, `nodes[].bmc.ip_address`, `nodes[].arc_machine_name`, `nodes[].maintenance_address`, `hardware.vendor`, `hardware.model`, `hardware.cpu_cores`, `hardware.memory_gib`, `hardware.bmc.username`, `hardware.bmc.password`, `hardware.sbe.bundle_path`, `hardware.sbe.requirement`, `hardware.sbe.source_path`, `storage.san.type`, `storage.san.infra_volume_lun_id`, `storage.san.performance_history_lun_id`, `provisioning.os_version`, `provisioning.simplified.site_name`, `_metadata.schema_version`
 
 ## By tool: the variables it reads and writes
 
@@ -93,13 +93,13 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | discovery | Discovery | 30 | 15 | 152 |
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 91 | 0 | 282 |
-| pre-cluster-verification | Pre-cluster verification | 66 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 97 | 0 | 1107 |
+| pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1124 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 91 | 0 | 947 |
 | infrastructure-helpers | Outside the flow | 51 | 0 | 0 |
 | validator | Outside the flow | 134 | 0 | 0 |
-| toolkit-legacy-scripts | Outside the flow | 267 | 0 | 0 |
+| toolkit-legacy-scripts | Outside the flow | 278 | 0 | 0 |
 
 ### trailwright
 
@@ -177,8 +177,8 @@ Where in the code (file, function, keys read by name; 25 places, the first 12):
 
 ### pre-cluster-verification
 
-**Reads (66):**
-`identity.active_directory.domain_fqdn`, `identity.active_directory.netbios_name`, `identity.active_directory.ou_path`, `identity.active_directory.lcm_user.username`, `identity.active_directory.lcm_user.password`, `identity.active_directory.join_options.node_placement`, `identity.active_directory.domain_controllers`, `identity.active_directory.use_gmsa`, `identity.active_directory.dns_secure_dynamic_updates`, `identity.local_admin.username`, `identity.local_admin.username_secret`, `identity.local_admin.password`, `identity.local_identity.dns_server_config`, `identity.local_identity.dns_zone`, `identity.local_identity.dns_forwarders`, `networking.management.subnet`, `networking.management.gateway`, `networking.management.vlan_id`, `networking.management.dns_servers`, `networking.management.use_dhcp`, `networking.management.infrastructure_pool.start`, `networking.management.infrastructure_pool.end`, `networking.ntp_servers`, `networking.intents[].name`, `networking.intents[].traffic`, `networking.intents[].adapters`, `networking.intents[].overrides.adapter.jumbo_packet`, `networking.intents[].overrides.adapter.network_direct`, `networking.vlans[].name`, `networking.vlans[].id`, `networking.vlans[].subnet`, `networking.vlans[].purpose`, `networking.logical_networks[].name`, `networking.logical_networks[].purpose`, `networking.logical_networks[].vlan_id`, `networking.logical_networks[].address_prefix`, `networking.outbound.proxy.url`, `networking.outbound.arc_gateway.name`, `networking.outbound.arc_gateway.resource_group`, `scenario.identity`, `scenario.storage_architecture`, `scenario.connectivity`, `scenario.cloud`, `scenario.outbound_path`, `azure.tenant_id`, `azure.location`, `azure.subscription_id`, `azure.resource_group`, `azure.hci_resource_provider_object_id`, `key_vaults[].name`, `key_vaults[].subscription_id`, `key_vaults[].resource_group`, `cluster.name`, `nodes[].name`, `nodes[].management.ip_address`, `nodes[].network_adapters[].roles`, `nodes[].network_adapters[].ip_address`, `nodes[].maintenance_address`, `hardware.model`, `hardware.cpu_cores`, `hardware.memory_gib`, `hardware.drives.capacity.count`, `storage.san.type`, `storage.san.array.vendor`, `storage.san.array.model`, `provisioning.os_version`
+**Reads (67):**
+`identity.active_directory.domain_fqdn`, `identity.active_directory.netbios_name`, `identity.active_directory.ou_path`, `identity.active_directory.lcm_user.username`, `identity.active_directory.lcm_user.password`, `identity.active_directory.join_options.node_placement`, `identity.active_directory.domain_controllers`, `identity.active_directory.use_gmsa`, `identity.active_directory.dns_secure_dynamic_updates`, `identity.local_admin.username`, `identity.local_admin.username_secret`, `identity.local_admin.password`, `identity.local_identity.dns_server_config`, `identity.local_identity.dns_zone`, `identity.local_identity.dns_forwarders`, `networking.management.subnet`, `networking.management.gateway`, `networking.management.vlan_id`, `networking.management.dns_servers`, `networking.management.use_dhcp`, `networking.management.infrastructure_pool.start`, `networking.management.infrastructure_pool.end`, `networking.ntp_servers`, `networking.intents[].name`, `networking.intents[].traffic`, `networking.intents[].adapters`, `networking.intents[].overrides.adapter.jumbo_packet`, `networking.intents[].overrides.adapter.network_direct`, `networking.vlans[].name`, `networking.vlans[].id`, `networking.vlans[].subnet`, `networking.vlans[].purpose`, `networking.logical_networks[].name`, `networking.logical_networks[].purpose`, `networking.logical_networks[].vlan_id`, `networking.logical_networks[].address_prefix`, `networking.outbound.proxy.url`, `networking.outbound.arc_gateway.name`, `networking.outbound.arc_gateway.resource_group`, `scenario.identity`, `scenario.storage_architecture`, `scenario.connectivity`, `scenario.cloud`, `scenario.outbound_path`, `azure.tenant_id`, `azure.location`, `azure.subscription_id`, `azure.resource_group`, `azure.hci_resource_provider_object_id`, `key_vaults[].name`, `key_vaults[].subscription_id`, `key_vaults[].resource_group`, `cluster.name`, `deployment.solution_version`, `nodes[].name`, `nodes[].management.ip_address`, `nodes[].network_adapters[].roles`, `nodes[].network_adapters[].ip_address`, `nodes[].maintenance_address`, `hardware.model`, `hardware.cpu_cores`, `hardware.memory_gib`, `hardware.drives.capacity.count`, `storage.san.type`, `storage.san.array.vendor`, `storage.san.array.model`, `provisioning.os_version`
 
 Where in the code (file, function, keys read by name; 36 places, the first 12):
 
@@ -199,10 +199,10 @@ Where in the code (file, function, keys read by name; 36 places, the first 12):
 
 ### arm-deployment
 
-**Reads (97):**
-`identity.active_directory.domain_fqdn`, `identity.active_directory.ou_path`, `identity.active_directory.lcm_user.username`, `identity.active_directory.lcm_user.password`, `identity.local_admin.username`, `identity.local_admin.password`, `identity.local_identity.dns_server_config`, `identity.local_identity.dns_zone`, `identity.local_identity.dns_forwarders`, `networking.management.subnet`, `networking.management.gateway`, `networking.management.dns_servers`, `networking.management.use_dhcp`, `networking.management.infrastructure_pool.start`, `networking.management.infrastructure_pool.end`, `networking.ntp_servers`, `networking.storage.auto_ip`, `networking.storage.networks[].name`, `networking.storage.networks[].adapter`, `networking.storage.networks[].vlan_id`, `networking.storage.networks[].subnet`, `networking.cluster_network_properties.bandwidth_percentage_smb`, `networking.cluster_network_properties.jumbo_packet`, `networking.cluster_network_properties.priority_cluster`, `networking.cluster_network_properties.priority_smb`, `networking.cluster_networks[].name`, `networking.cluster_networks[].adapter`, `networking.cluster_networks[].vlan_id`, `networking.cluster_networks[].subnet`, `security.level`, `security.drift_control`, `security.credential_guard`, `security.smb_signing`, `security.smb_cluster_encryption`, `security.bitlocker_boot_volume`, `security.bitlocker_data_volumes`, `security.wdac`, `security.telemetry.streaming_data`, `security.telemetry.episodic_data_upload`, `security.telemetry.eu_location`, `scenario.identity`, `scenario.storage_architecture`, `scenario.storage_connectivity`, `scenario.topology`, `scenario.connectivity`, `scenario.cloud`, `azure.tenant_id`, `azure.location`, `azure.subscription_id`, `azure.resource_group`, `azure.hci_resource_provider_object_id`, `azure.custom_location`, `key_vaults[].name`, `key_vaults[].subscription_id`, `key_vaults[].resource_group`, `cluster.name`, `cluster.naming_prefix`, `cluster.deployment_mode`, `cluster.witness.type`, `cluster.witness.storage_account`, `cluster.key_vault.name`, `cluster.key_vault.create_new`, `cluster.key_vault.soft_delete_retention_days`, `cluster.diagnostics.storage_account`, `cluster.diagnostics.logs_retention_days`, `cluster.diagnostics.storage_account_type`, `nodes[].name`, `nodes[].network_adapters[].name`, `nodes[].network_adapters[].rdma`, `nodes[].network_adapters[].roles`, `nodes[].zone`, `nodes[].storage_ips`, `nodes[].san.initiator_iqn`, `hardware.vendor`, `hardware.sbe.bundle_path`, `hardware.sbe.requirement`, `hardware.sbe.source_path`, `hardware.sbe.partner_properties[].name`, `hardware.sbe.partner_properties[].value`, `hardware.sbe.partner_credentials[].secret_name`, `hardware.sbe.partner_credentials[].secret`, `storage.configuration_mode`, `storage.san.type`, `storage.san.iscsi.targets[].portals`, `storage.san.iscsi.targets[].fabric`, `storage.san.iscsi.chap.enabled`, `storage.san.iscsi.chap.username`, `storage.san.iscsi.chap.secret`, `storage.san.iscsi.chap.mutual`, `storage.san.iscsi.jumbo_packet`, `storage.san.iscsi.networks[].fabric`, `storage.san.iscsi.networks[].vlan_id`, `storage.san.iscsi.networks[].subnet`, `storage.san.iscsi.networks[].next_hop`, `storage.san.infra_volume_lun_id`, `storage.san.performance_history_lun_id`, `_metadata.schema_version`
+**Reads (98):**
+`identity.active_directory.domain_fqdn`, `identity.active_directory.ou_path`, `identity.active_directory.lcm_user.username`, `identity.active_directory.lcm_user.password`, `identity.local_admin.username`, `identity.local_admin.password`, `identity.local_identity.dns_server_config`, `identity.local_identity.dns_zone`, `identity.local_identity.dns_forwarders`, `networking.management.subnet`, `networking.management.gateway`, `networking.management.dns_servers`, `networking.management.use_dhcp`, `networking.management.infrastructure_pool.start`, `networking.management.infrastructure_pool.end`, `networking.ntp_servers`, `networking.storage.auto_ip`, `networking.storage.networks[].name`, `networking.storage.networks[].adapter`, `networking.storage.networks[].vlan_id`, `networking.storage.networks[].subnet`, `networking.cluster_network_properties.bandwidth_percentage_smb`, `networking.cluster_network_properties.jumbo_packet`, `networking.cluster_network_properties.priority_cluster`, `networking.cluster_network_properties.priority_smb`, `networking.cluster_networks[].name`, `networking.cluster_networks[].adapter`, `networking.cluster_networks[].vlan_id`, `networking.cluster_networks[].subnet`, `security.level`, `security.drift_control`, `security.credential_guard`, `security.smb_signing`, `security.smb_cluster_encryption`, `security.bitlocker_boot_volume`, `security.bitlocker_data_volumes`, `security.wdac`, `security.telemetry.streaming_data`, `security.telemetry.episodic_data_upload`, `security.telemetry.eu_location`, `scenario.identity`, `scenario.storage_architecture`, `scenario.storage_connectivity`, `scenario.topology`, `scenario.connectivity`, `scenario.cloud`, `azure.tenant_id`, `azure.location`, `azure.subscription_id`, `azure.resource_group`, `azure.hci_resource_provider_object_id`, `azure.custom_location`, `key_vaults[].name`, `key_vaults[].subscription_id`, `key_vaults[].resource_group`, `cluster.name`, `cluster.naming_prefix`, `cluster.deployment_mode`, `cluster.witness.type`, `cluster.witness.storage_account`, `cluster.key_vault.name`, `cluster.key_vault.create_new`, `cluster.key_vault.soft_delete_retention_days`, `cluster.diagnostics.storage_account`, `cluster.diagnostics.logs_retention_days`, `cluster.diagnostics.storage_account_type`, `deployment.solution_version`, `nodes[].name`, `nodes[].network_adapters[].name`, `nodes[].network_adapters[].rdma`, `nodes[].network_adapters[].roles`, `nodes[].zone`, `nodes[].storage_ips`, `nodes[].san.initiator_iqn`, `hardware.vendor`, `hardware.sbe.bundle_path`, `hardware.sbe.requirement`, `hardware.sbe.source_path`, `hardware.sbe.partner_properties[].name`, `hardware.sbe.partner_properties[].value`, `hardware.sbe.partner_credentials[].secret_name`, `hardware.sbe.partner_credentials[].secret`, `storage.configuration_mode`, `storage.san.type`, `storage.san.iscsi.targets[].portals`, `storage.san.iscsi.targets[].fabric`, `storage.san.iscsi.chap.enabled`, `storage.san.iscsi.chap.username`, `storage.san.iscsi.chap.secret`, `storage.san.iscsi.chap.mutual`, `storage.san.iscsi.jumbo_packet`, `storage.san.iscsi.networks[].fabric`, `storage.san.iscsi.networks[].vlan_id`, `storage.san.iscsi.networks[].subnet`, `storage.san.iscsi.networks[].next_hop`, `storage.san.infra_volume_lun_id`, `storage.san.performance_history_lun_id`, `_metadata.schema_version`
 
-Where in the code (file, function, keys read by name; 13 places, the first 12):
+Where in the code (file, function, keys read by name; 14 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -307,12 +307,13 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 
 ### toolkit-legacy-scripts
 
-**Reads (267):** the keys are listed by section; the CSV has each key with the file and function.
+**Reads (278):** the keys are listed by section; the CSV has each key with the file and function.
 
-- `azure`: 12 keys
+- `azure`: 22 keys
 - `cluster`: 3 keys
 - `hardware`: 14 keys
 - `identity`: 20 keys
+- `key_vaults`: 1 keys
 - `landing_zone`: 82 keys
 - `network_devices`: 16 keys
 - `networking`: 30 keys
@@ -327,7 +328,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 - `storage`: 32 keys
 - `tags`: 1 keys
 
-Where in the code (file, function, keys read by name; 152 places, the first 12):
+Where in the code (file, function, keys read by name; 154 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -436,10 +437,11 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `hardware.vendor` | OEM, for example Dell, HPE, Lenovo or DataON. azurelocal-ztp picks config/oem/<vendor>.json from it (the BMC log services and signals of its Bootstrap watch, t... | operator by hand; Trailwright questionnaire | arm-deployment; discovery; infrastructure-helpers; os-configuration; toolkit-legacy-scripts; ztp | OS Drivers; Sbe |
 | `identity.local_admin.username` | User name of the deployment local administrator on every machine (ARM localAdminUserName). | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; sonar; toolkit-legacy-scripts | ARM localAdminUserName; OS LocalAdmin |
 | `identity.active_directory.domain_fqdn` | ARM domainFqdn. | operator by hand; Trailwright questionnaire | arm-deployment; discovery; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM domainFqdn; OS DomainJoin; RemoteManagement |
-| `nodes[].management.ip_address` | Management address. | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; pre-cluster-verification; sonar; ztp | OS Mpio; Network; NicNames; RemoteManagement; SanVerify; UnusedAdapters; Gate ND-001; NW-001; NW-015; SB-005 |
 | `scenario.os_install` | iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp automates (needs pr... | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; sonar; toolkit-legacy-scripts; ztp | Sonar provisioningRoute |
+| `nodes[].management.ip_address` | Management address. | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; pre-cluster-verification; sonar; ztp | OS Mpio; Network; NicNames; RemoteManagement; SanVerify; UnusedAdapters; Gate ND-001; NW-001; NW-015; SB-005 |
 | `nodes[].network_adapters[].ip_address` | The host address. | operator by hand | infrastructure-helpers; os-configuration; pre-cluster-verification; sonar; ztp | OS Dns; Mpio; Network; NicNames; RemoteManagement; SanVerify; UnusedAdapters; Gate ND-001; NW-001; NW-015; SB-005 |
 | `identity.active_directory.ou_path` | Distinguished name of the dedicated OU. | operator by hand; Trailwright questionnaire | arm-deployment; discovery; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM adouPath; OS DomainJoin |
+| `key_vaults[].name` | Key Vault name, as a keyvault://<name>/<secret> reference uses it: 3 to 24 characters, letters, digits and hyphens. | operator by hand | arm-deployment; cicd-infra; pre-cluster-verification; toolkit-legacy-scripts; ztp |  |
 | `identity.active_directory.lcm_user.username` | Name only, no domain. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM AzureStackLCMAdminUsername; OS DomainJoin; RemoteManagement |
 | `identity.local_admin.password` | At least 14 characters with lowercase, uppercase, a digit and a special character. | operator by hand; Trailwright questionnaire; Key Vault reference (keyvault://) | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM localAdminPassword; OS LocalAdmin |
 | `identity.active_directory.netbios_name` | Up to 15 letters, digits and hyphens. | operator by hand; Trailwright questionnaire | os-configuration; pre-cluster-verification; sonar; toolkit-legacy-scripts | OS DomainJoin; RemoteManagement |
@@ -456,7 +458,6 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `nodes[].arc_machine_name` | Name of the machine's Arc resource (Microsoft.HybridCompute/machines). | operator by hand; Trailwright questionnaire | infrastructure-helpers; sonar; toolkit-legacy-scripts; ztp | OS Network |
 | `storage.san.type` | Whether the SAN is fibre_channel or iscsi. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS Mpio; SanVerify; Gate ST-011 |
 | `hardware.model` | Model, for example AX-760. | operator by hand; Trailwright questionnaire | discovery; pre-cluster-verification; toolkit-legacy-scripts; ztp | Gate SB-001; SB-002; SB-003; SB-004; SB-005; SB-006 |
-| `key_vaults[].name` | Key Vault name, as a keyvault://<name>/<secret> reference uses it: 3 to 24 characters, letters, digits and hyphens. | operator by hand | arm-deployment; cicd-infra; pre-cluster-verification; ztp |  |
 | `nodes[].network_adapters[].mac_address` | The port's identity. | operator by hand; Dell/Redfish discovery (proposed) | discovery; infrastructure-helpers; os-configuration; ztp | OS Dns; Mpio; Network; NicNames; SanVerify; UnusedAdapters; ~RemoteManagement; Gate NW-013 (named) |
 | `azure.hci_resource_provider_object_id` | Object ID of the Azure Local resource provider's service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d) in the tenant. | operator by hand; Trailwright questionnaire | arm-deployment; pre-cluster-verification; ztp | ARM hciResourceProviderObjectID |
 | `networking.management.infrastructure_pool.start` | First address of the pool the Azure Local infrastructure services use (ARM startingIPAddress): inside the management subnet, outside every machine address and... | operator by hand; Trailwright questionnaire | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | ARM startingIPAddress; OS ~Dns; ~Network; ~NicNames; ~UnusedAdapters; Gate NW-015 |
@@ -469,7 +470,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 
 Variables the registry documents that no tool in the scan reads by name. Each is either a key a coming phase will read, a key only the validator checks, or a name kept for compatibility. Nothing here is an error; it is the list to look at before you spend time filling a key in that nothing uses yet.
 
-### Placeholder: documented, not read by any tool in the scan (158)
+### Placeholder: documented, not read by any tool in the scan (179)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -533,9 +534,30 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `devops.runner.labels` | cicd_infra | operator by hand | documented in the registry; no tool in the scan reads it |
 | `devops.runner.registration_token` | cicd_infra | operator by hand; Key Vault reference (keyvault://) | documented in the registry; no tool in the scan reads it |
 | `scenario.deploy_method` | trailwright | operator by hand; Trailwright questionnaire | documented in the registry; no tool in the scan reads it |
-| `azure.automation_identity.object_id` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
 | `azure.automation_identity.resource_group_roles[].resource_group` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
 | `azure.automation_identity.resource_group_roles[].roles` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.arc_registration_identity.name` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.deployment` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.deployment_subscription` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.arc_registration` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.arb_deployment` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `azure.role_sets.hci_resource_provider` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `key_vaults[].purpose` | cicd_infra; trailwright; loadtools | operator by hand | documented in the registry; no tool in the scan reads it |
+| `key_vaults[].soft_delete_retention_days` | deployment; terraform | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `key_vaults[].allowed_ip_ranges` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
+| `deployment.resume` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.require_os_configuration_report` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.skip_preconditions` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `deployment.deployment_settings_api_version` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `deployment.sbe_catalog_path` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
+| `deployment.pre_cluster_verification_max_age_hours` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.verification_min_memory_gib` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.verification_min_boot_disk_gb` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.verification_min_data_disk_gb` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.verification_min_link_gbps` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.verification_max_clock_skew_seconds` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `deployment.pre_cluster_verification_report_directory` | deployment; monitoring | operator by hand | documented in the registry; no tool in the scan reads it |
+| `deployment.register_resource_providers` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].vendor` | os_configuration; discovery | operator by hand; Dell/Redfish discovery (proposed) | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].speed_gbps` | os_configuration | operator by hand; Dell/Redfish discovery (proposed) | documented in the registry; no tool in the scan reads it |
 | `nodes[].network_adapters[].allowed_vlans` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
@@ -632,18 +654,22 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `_metadata.generated_by` | trailwright | operator by hand | documented in the registry; no tool in the scan reads it |
 | `_metadata.notes` |  | operator by hand | documented in the registry; no tool in the scan reads it |
 
-### Validated only: the validator names it, nothing consumes it (6)
+### Validated only: the validator names it, nothing consumes it (10)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
 | `devops.runner_network.address_space` | cicd_infra; terraform | operator by hand | only the validator names it |
 | `devops.runner_network.bmc_cidrs` | cicd_infra; terraform | operator by hand | only the validator names it |
+| `deployment.poll_seconds` | deployment | operator by hand; default | only the validator names it |
+| `deployment.poll_max_seconds` | deployment | operator by hand; default | only the validator names it |
+| `deployment.approval` | deployment | operator by hand; default | only the validator names it |
+| `deployment.acknowledge_known_issues` | deployment | operator by hand | only the validator names it |
 | `storage.san.fibre_channel.fabrics[].name` | deployment | operator by hand | only the validator names it |
 | `storage.san.fibre_channel.target_wwpns[].wwpn` | deployment | operator by hand | only the validator names it |
 | `storage.san.fibre_channel.target_wwpns[].fabric` | deployment | operator by hand | only the validator names it |
 | `landing_zone.subscriptions[].billing_scope` |  | operator by hand | only the validator names it |
 
-### Read as part: no tool names the key; a tool reads the section or list that holds it (87)
+### Read as part: no tool names the key; a tool reads the section or list that holds it (67)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -684,26 +710,6 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `devops.state.blob_soft_delete_days` | terraform | operator by hand; default | read as part by cicd-infra |
 | `devops.state.container_soft_delete_days` | terraform | operator by hand; default | read as part by cicd-infra |
 | `devops.state.network_bypass` | terraform | operator by hand; default | read as part by cicd-infra |
-| `key_vaults[].purpose` | cicd_infra; trailwright; loadtools | operator by hand | read as part by toolkit-legacy-scripts |
-| `key_vaults[].soft_delete_retention_days` | deployment; terraform | operator by hand; default | read as part by toolkit-legacy-scripts |
-| `key_vaults[].allowed_ip_ranges` | terraform | operator by hand | read as part by toolkit-legacy-scripts |
-| `deployment.poll_seconds` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.poll_max_seconds` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.approval` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.resume` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.require_os_configuration_report` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.skip_preconditions` | deployment | operator by hand | read as part by arm-deployment |
-| `deployment.acknowledge_known_issues` | deployment | operator by hand | read as part by arm-deployment |
-| `deployment.deployment_settings_api_version` | deployment | operator by hand | read as part by arm-deployment |
-| `deployment.sbe_catalog_path` | deployment | operator by hand | read as part by arm-deployment |
-| `deployment.pre_cluster_verification_max_age_hours` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.verification_min_memory_gib` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.verification_min_boot_disk_gb` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.verification_min_data_disk_gb` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.verification_min_link_gbps` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.verification_max_clock_skew_seconds` | deployment | operator by hand; default | read as part by arm-deployment |
-| `deployment.pre_cluster_verification_report_directory` | deployment; monitoring | operator by hand | read as part by arm-deployment |
-| `deployment.register_resource_providers` | deployment | operator by hand; default | read as part by arm-deployment |
 | `nodes[].bios_during_provisioning.*` | ztp; os_configuration | operator by hand | read as part by infrastructure-helpers; ztp |
 | `nodes[].san.hbas[].ports[].fabric` | deployment | operator by hand | read as part by pre-cluster-verification |
 | `hardware.bios_during_provisioning.*` | ztp | operator by hand | read as part by infrastructure-helpers; ztp |
@@ -1010,11 +1016,26 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `azure.automation_identity.client_id` | string (guid) | operator | cicd_infra; ansible | cicd-infra; toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.client_secret` | string (kv_ref) | operator; Key Vault ref | deployment; ztp | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.certificate_thumbprint` | string | operator | deployment; ztp | toolkit-legacy-scripts |  | read |
-| `azure.automation_identity.object_id` | string (guid) | operator | terraform |  |  | placeholder |
+| `azure.automation_identity.object_id` | string (guid) | operator | terraform | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.subscription_id` | string (guid) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.resource_group` | string (resource_group) | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `azure.automation_identity.resource_group_roles[].resource_group` | string (resource_group), required | operator | terraform |  |  | placeholder |
 | `azure.automation_identity.resource_group_roles[].roles` | array, required | operator | terraform |  |  | placeholder |
+| `azure.automation_identity.federated_credential.name` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.issuer` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.subject` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.federated_credential.audience` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.certificate.key_vault` | string (key_vault_name) | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.certificate.name` | string | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.automation_identity.certificate.validity_months` | integer | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.arc_registration_identity.name` | string | operator | deployment |  |  | placeholder |
+| `azure.arc_registration_identity.object_id` | string (guid) | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.arc_registration_identity.principal_type` | string, one of `User`, `ServicePrincipal` | operator | deployment | toolkit-legacy-scripts |  | read |
+| `azure.role_sets.deployment` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.deployment_subscription` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.arc_registration` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.arb_deployment` | array | operator | deployment |  |  | placeholder |
+| `azure.role_sets.hci_resource_provider` | array | operator | deployment |  |  | placeholder |
 
 ### cluster
 
@@ -1039,25 +1060,25 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | --- | --- | --- | --- | --- | --- | --- |
 | `deployment.validate_timeout_minutes` | integer, default `90` | operator; default | deployment | cicd-infra |  | read |
 | `deployment.deploy_timeout_minutes` | integer, default `360` | operator; default | deployment | cicd-infra |  | read |
-| `deployment.poll_seconds` | integer, default `15` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.poll_max_seconds` | integer, default `120` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.approval` | string, default `stop`, one of `stop`, `none` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.resume` | boolean, default `false` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.require_os_configuration_report` | boolean, default `false` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.skip_preconditions` | array, one of `AzureContext`, `ResourceGroup`, `ResourceProviders`, `Permissions`, `NamesAvailable`, `KeyVaultSecrets`, ... (17) | operator | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.acknowledge_known_issues` | array | operator | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.deployment_settings_api_version` | string | operator | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.solution_version` | string | operator | deployment; os_configuration; trailwright; ranger | os-configuration | OS ArcRegistration; Gate SB-006 (named) | read |
-| `deployment.sbe_catalog_path` | string | operator | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.pre_cluster_verification_max_age_hours` | integer, default `4` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.verification_min_memory_gib` | integer, default `32` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.verification_min_boot_disk_gb` | integer, default `200` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.verification_min_data_disk_gb` | integer, default `500` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.verification_min_link_gbps` | integer, default `10` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.verification_max_clock_skew_seconds` | integer, default `300` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
-| `deployment.pre_cluster_verification_report_directory` | string | operator | deployment; monitoring | (part: arm-deployment) |  | read-as-part |
+| `deployment.poll_seconds` | integer, default `15` | operator; default | deployment |  |  | validated-only |
+| `deployment.poll_max_seconds` | integer, default `120` | operator; default | deployment |  |  | validated-only |
+| `deployment.approval` | string, default `stop`, one of `stop`, `none` | operator; default | deployment |  |  | validated-only |
+| `deployment.resume` | boolean, default `false` | operator; default | deployment |  |  | placeholder |
+| `deployment.require_os_configuration_report` | boolean, default `false` | operator; default | deployment |  |  | placeholder |
+| `deployment.skip_preconditions` | array, one of `AzureContext`, `ResourceGroup`, `ResourceProviders`, `Permissions`, `NamesAvailable`, `KeyVaultSecrets`, ... (17) | operator | deployment |  |  | placeholder |
+| `deployment.acknowledge_known_issues` | array | operator | deployment |  |  | validated-only |
+| `deployment.deployment_settings_api_version` | string | operator | deployment |  |  | placeholder |
+| `deployment.solution_version` | string | operator | deployment; os_configuration; trailwright; ranger | arm-deployment; os-configuration; pre-cluster-verification | OS ArcRegistration; Gate ND-004; SB-006 (named) | read |
+| `deployment.sbe_catalog_path` | string | operator | deployment |  |  | placeholder |
+| `deployment.pre_cluster_verification_max_age_hours` | integer, default `4` | operator; default | deployment |  |  | placeholder |
+| `deployment.verification_min_memory_gib` | integer, default `32` | operator; default | deployment |  |  | placeholder |
+| `deployment.verification_min_boot_disk_gb` | integer, default `200` | operator; default | deployment |  |  | placeholder |
+| `deployment.verification_min_data_disk_gb` | integer, default `500` | operator; default | deployment |  |  | placeholder |
+| `deployment.verification_min_link_gbps` | integer, default `10` | operator; default | deployment |  |  | placeholder |
+| `deployment.verification_max_clock_skew_seconds` | integer, default `300` | operator; default | deployment |  |  | placeholder |
+| `deployment.pre_cluster_verification_report_directory` | string | operator | deployment; monitoring |  |  | placeholder |
 | `deployment.events_directory` | string | operator | os_configuration; deployment; monitoring; trailwright | infrastructure-helpers |  | read |
-| `deployment.register_resource_providers` | boolean, default `false` | operator; default | deployment | (part: arm-deployment) |  | read-as-part |
+| `deployment.register_resource_providers` | boolean, default `false` | operator; default | deployment |  |  | placeholder |
 
 ### devops
 
@@ -1331,12 +1352,12 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `key_vaults[].name` | string (key_vault_name), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; ansible; terraform; ranger; s2d_cartographer; loadtools | arm-deployment; cicd-infra; pre-cluster-verification; ztp |  | read |
+| `key_vaults[].name` | string (key_vault_name), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; ansible; terraform; ranger; s2d_cartographer; loadtools | arm-deployment; cicd-infra; pre-cluster-verification; toolkit-legacy-scripts; ztp |  | read |
 | `key_vaults[].subscription_id` | string (guid), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; terraform; ranger; s2d_cartographer | arm-deployment; cicd-infra; pre-cluster-verification |  | read |
 | `key_vaults[].resource_group` | string (resource_group), required | operator | ztp; os_configuration; deployment; monitoring; discovery; cicd_infra; trailwright; terraform; ranger; s2d_cartographer | arm-deployment; cicd-infra; pre-cluster-verification |  | read |
-| `key_vaults[].purpose` | string | operator | cicd_infra; trailwright; loadtools | (part: toolkit-legacy-scripts) |  | read-as-part |
-| `key_vaults[].soft_delete_retention_days` | integer, default `90` | operator; default | deployment; terraform | (part: toolkit-legacy-scripts) |  | read-as-part |
-| `key_vaults[].allowed_ip_ranges` | array | operator | terraform | (part: toolkit-legacy-scripts) |  | read-as-part |
+| `key_vaults[].purpose` | string | operator | cicd_infra; trailwright; loadtools |  |  | placeholder |
+| `key_vaults[].soft_delete_retention_days` | integer, default `90` | operator; default | deployment; terraform |  |  | placeholder |
+| `key_vaults[].allowed_ip_ranges` | array | operator | terraform |  |  | placeholder |
 
 ### landing_zone
 
@@ -1710,7 +1731,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `provisioning.os_version` | string, required, default `latest` | operator; Trailwright; default | ztp; os_configuration; trailwright | os-configuration; pre-cluster-verification; ztp | Gate ND-004; SB-003; SB-005; SB-006 | read |
+| `provisioning.os_version` | string, required, default `latest` | operator; Trailwright; default | ztp; os_configuration; trailwright | os-configuration; pre-cluster-verification; ztp | Gate ND-004; SB-006 (named) | read |
 | `provisioning.iso.image_source` | string, one of `microsoft`, `oem` | operator; Trailwright | trailwright |  |  | placeholder |
 | `provisioning.iso.image_uri` | string | operator |  | toolkit-legacy-scripts |  | read |
 | `provisioning.simplified.site_name` | string, required | operator; Trailwright | ztp; monitoring; trailwright; beacon | infrastructure-helpers; sonar; ztp |  | read |
@@ -1911,7 +1932,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 995 | 995 | 0 |
+| arm_deployment | parameters | 1012 | 1012 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 43 | 43 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |

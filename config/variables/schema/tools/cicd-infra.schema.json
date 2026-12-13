@@ -114,6 +114,11 @@
             "resource_group": {
               "$ref": "#/$defs/resource_group",
               "description": "Resource group that holds the identity."
+            },
+            "federated_credential": {
+              "description": "Schema 5.6.41. Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app registration. New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType FederatedCredential creates it. Issuer, subject and audience must match, character for character, what the pipeline's token carries. GitHub Actions: issuer https://token.actions.githubusercontent.com, subject repo:<owner>/<repo>:ref:refs/heads/<branch> for a branch, or repo:<owner>/<repo>:environment:<environment> for an environment (the two differ; one credential matches one subject). GitLab: issuer https://<gitlab host> (an external issuer in Entra), subject project_path:<group>/<project>:ref_type:branch:ref:<branch>, audience set by the id_tokens block of the job (aud). Scope the subject to one repository and one branch or environment, and never share the identity across environments.",
+              "type": "object",
+              "additionalProperties": false
             }
           }
         }

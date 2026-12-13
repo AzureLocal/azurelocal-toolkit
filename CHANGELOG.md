@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The deployment identity (DC-146, DC-147; registry 5.0.82, infrastructure schema 5.6.41, new keys optional): `New-AzureLocalDeploymentServicePrincipal.ps1` (Phase 03 task 01) creates the deployment service principal with a federated credential (explicit issuer, subject and audience, GitHub and GitLab forms documented) or a certificate in the platform Key Vault, refuses a client secret, reports the directory precheck (can the caller create app registrations, does the Azure Local resource provider service principal exist) read only, and is idempotent with -WhatIf. `Set-DeploymentRoleAssignments.ps1` (Phase 03 task 02) assigns a documented role set (Deployment, DeploymentSubscription, ArcRegistration, ArbDeployment, HciResourceProvider; each role names its source, `azure.role_sets.*` overrides) to a named user, group or service principal with an explicit principal type, reports an equivalent existing assignment instead of failing, and says the identity that runs it needs Role Based Access Control Administrator or User Access Administrator. New keys: `azure.automation_identity.federated_credential`, `azure.automation_identity.certificate`, `azure.arc_registration_identity`, `azure.role_sets`. The pre-cluster verification remedy of AZ-005, AZ-007 and AZ-008 now points at Phase 03 Task 02.
+
 ### Changed
 
 - Issue 13: `.github/workflows/lint-test.yml` runs PSScriptAnalyzer (Error findings fail), the YAML syntax of the pipeline files and workflows, and the Pester suites of every `tests/` folder in parallel on every pull request and push to `main`. It signs in to nothing and reads no secret. The Release Please workflow is not added (it needs a baseline version and an owner decision).
