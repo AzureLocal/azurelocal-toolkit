@@ -9,7 +9,7 @@ The QA scripts target the main automation surfaces in this repo:
 - PowerShell under `scripts/`
 - Terraform under `src/terraform/`
 - Ansible under `src/ansible/`
-- Bicep files anywhere under `src/` (the toolkit has none today; the check skips cleanly)
+- Bicep files anywhere under `src/` (the Azure foundation templates are in `src/bicep`)
 - ARM templates in a folder you name with `-Path` (the toolkit carries no ARM template of its own: the cluster template is Microsoft's quickstart template, downloaded at run time)
 - Variable registry and variable files under `config/variables/`
 
