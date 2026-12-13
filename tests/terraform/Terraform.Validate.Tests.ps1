@@ -23,7 +23,9 @@ BeforeDiscovery {
 
 Describe 'Terraform layout' {
     It 'finds the modules and the roots' {
-        $script:Dirs.Count | Should -BeGreaterThan 0
+        $root = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', 'src', 'terraform'))
+        @(Get-ChildItem -LiteralPath (Join-Path $root 'modules') -Directory).Count | Should -BeGreaterThan 0
+        @(Get-ChildItem -LiteralPath (Join-Path $root 'environments') -Directory).Count | Should -BeGreaterThan 0
     }
     It 'module <Rel> has a README.md' -ForEach $script:Modules {
         Join-Path $Path 'README.md' | Should -Exist
