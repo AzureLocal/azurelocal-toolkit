@@ -23,7 +23,7 @@
 
     Exit codes: 0 every group exists (created now, already there or planned under -WhatIf); 1 a Graph call failed, a precondition failed (not
     signed in, wrong tenant, the Microsoft.Graph.Groups module missing, missing scope), a group could not be created or the name is in conflict;
-    2 the file lists no group or a value is not usable.
+    0 also when the file lists no group (nothing to do); 2 a value is not usable.
 
 .PARAMETER InfrastructureFile
     The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here (use
@@ -92,8 +92,12 @@ $rawGroups = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'identity.e
 if ($null -ne $rawGroups -and @(@($rawGroups) | Where-Object { $_ -isnot [System.Collections.IDictionary] }).Count) { Exit-InputProblem 'An entry of identity.entra.groups is not a map (names with their settings).' }
 $entries = @(@($rawGroups) | Where-Object { $_ -is [System.Collections.IDictionary] })
 
+# No group in the file is not an error: an estate that grants operator access through groups at the tenant root management group has none per cluster.
+if ($entries.Count -eq 0) {
+    Write-Line 'The file lists no identity.entra.groups: nothing to do.'
+    exit 0
+}
 if ($tenantId -notmatch $Guid) { Exit-InputProblem 'azure.tenant_id is missing or is not a GUID. It is the tenant the sign-in must belong to.' }
-if ($entries.Count -eq 0) { Exit-InputProblem 'identity.entra.groups is empty. List the groups to create, each with a name.' }
 
 $plan = foreach ($entry in $entries) {
     $name = if ($entry.Contains('name') -and $entry['name']) { ([string]$entry['name']).Trim() } else { '' }

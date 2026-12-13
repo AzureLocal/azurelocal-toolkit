@@ -18479,6 +18479,17 @@ landing_zone:
             required: false
             example: "hub network"
             used_by: [cicd_infra, trailwright]
+          tags:
+            description: "Tags of this resource group only, merged over the file-level tags (a key here wins). Deploy-ResourceGroups.ps1 applies them when it creates the group."
+            type: object
+            since: "5.6.40"
+            required: false
+            used_by: [cicd_infra]
+            additionalProperties:
+              type: string
+              description: "The value of the tag."
+              required: false
+              used_by: [cicd_infra]
     budgets:
       description: "Cost Management budgets of the landing zone (schema 5.6.30; Microsoft Learn: Tutorial: Create and manage budgets). A budget is free: it tracks the cost of a subscription or a resource group and sends an e-mail when a threshold is passed; it never stops or deletes anything. Deploy-CostBudgets.ps1 and Deploy-CostBudgets.azcli.ps1 (phase 01, task 04) create each entry, and update an existing budget of the same name to what the file says. Leave the list out for no budget."
       type: array

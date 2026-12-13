@@ -4560,6 +4560,14 @@
               "purpose": {
                 "description": "What the resource group is for, in words.",
                 "type": "string"
+              },
+              "tags": {
+                "description": "Tags of this resource group only, merged over the file-level tags (a key here wins). Deploy-ResourceGroups.ps1 applies them when it creates the group.",
+                "type": "object",
+                "additionalProperties": {
+                  "description": "The value of the tag.",
+                  "type": "string"
+                }
               }
             },
             "required": [

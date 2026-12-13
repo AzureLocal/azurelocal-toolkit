@@ -5,7 +5,7 @@
 .DESCRIPTION
     Phase 01 (landing zones), Task 03 (resource groups), Azure CLI variant of Deploy-ResourceGroups.ps1. For each entry of
     landing_zone.resource_groups the script creates the resource group in the subscription the entry names, in the entry's location (azure.location
-    when the entry has none), with the file-level tags ("az group create --name --location --subscription --tags", Microsoft Learn: Manage Azure
+    when the entry has none), with the file-level tags merged with the tags of the entry ("az group create --name --location --subscription --tags", Microsoft Learn: Manage Azure
     resource groups by using Azure CLI).
 
     When the file has no landing_zone.resource_groups the script creates the one resource group of the instance, azure.resource_group, in
@@ -22,7 +22,7 @@
     "az login --tenant <azure.tenant_id>" first, with an account that may create resource groups on each subscription (Contributor or Owner).
 
     Values come only from infrastructure.yml (read through Import-AzlInfrastructure):
-        azure.tenant_id, azure.subscription_id, azure.resource_group, azure.location, tags
+        azure.tenant_id, azure.subscription_id, azure.resource_group, azure.location, tags, landing_zone.resource_groups[].tags
         landing_zone.subscriptions[].name, .id                     the subscription of each entry
         landing_zone.resource_groups[].name, .subscription, .location, .purpose
             (purpose is shown in the progress lines and in the result; it is not written to Azure)
@@ -152,11 +152,17 @@ foreach ($entry in $wanted) {
     $key = "$($subscriptionId.ToLowerInvariant())/$($name.ToLowerInvariant())"
     if ($seen.ContainsKey($key)) { Exit-InputProblem "$at name '$name' is listed twice for the subscription '$subscriptionName'." }
     $seen[$key] = $true
-    $plan.Add([pscustomobject]@{ Name = $name; Subscription = $subscriptionName; SubscriptionId = $subscriptionId; Location = $location; Purpose = (Get-Entry $entry 'purpose') })
+    # The tags of this group: the file-level tags, with the tags of the entry (landing_zone.resource_groups[].tags) over them.
+    $groupTags = [ordered]@{}
+    foreach ($k in $tags.Keys) { $groupTags[$k] = $tags[$k] }
+    $entryTags = if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('tags')) { $entry['tags'] } else { $null }
+    if ($null -ne $entryTags -and $entryTags -isnot [System.Collections.IDictionary]) { Exit-InputProblem "$at.tags must be a map of tag names to values." }
+    if ($entryTags) { foreach ($k in $entryTags.Keys) { if ($null -ne $entryTags[$k]) { $groupTags[[string]$k] = [string]$entryTags[$k] } } }
+    $plan.Add([pscustomobject]@{ Name = $name; Subscription = $subscriptionName; SubscriptionId = $subscriptionId; Location = $location; Purpose = (Get-Entry $entry 'purpose'); Tags = $groupTags })
 }
 
 # Every value of the file that goes into an az argument, checked before any Azure call (also under -WhatIf). A name that has its own pattern above is already safe.
-$problem = Get-AzlAzureCliValueProblem -Value ([ordered]@{ 'landing_zone.resource_groups location' = @($plan | ForEach-Object { $_.Location }) })
+$problem = Get-AzlAzureCliValueProblem -Value ([ordered]@{ 'landing_zone.resource_groups location' = @($plan | ForEach-Object { $_.Location }); 'landing_zone.resource_groups tags' = @($plan | ForEach-Object { $_.Tags }) })
 if ($problem) { Exit-InputProblem $problem }
 
 # ---- preconditions (read only)
@@ -186,7 +192,7 @@ foreach ($item in $plan) {
         }
         elseif ($PSCmdlet.ShouldProcess("resource group '$($item.Name)' in subscription '$($item.Subscription)'", "Create ($($item.Location))")) {
             $create = @('group', 'create', '--name', $item.Name, '--location', $item.Location, '--subscription', $item.SubscriptionId)
-            if ($tags.Count) { $create += @('--tags') + @($tags.Keys | ForEach-Object { "$_=$($tags[$_])" }) }
+            if ($item.Tags.Count) { $create += @('--tags') + @($item.Tags.Keys | ForEach-Object { "$_=$($item.Tags[$_])" }) }
             $null = Invoke-Az -AzArgument ($create + @('--output', 'none'))
             $row.Action = 'Created'
             Write-Line "[created] $what in $($item.Location)."

@@ -16,10 +16,10 @@ Registry version 5.0.81. Sources of the scan: toolkit (this repository), sonar d
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 790 | 537 | 87 | 6 | 158 | 2 |
+| Keys of infrastructure.yml | 791 | 538 | 87 | 6 | 158 | 2 |
 | Owned by a tool (`tools.*`) | 5067 | 4864 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7230 | 5403 | 98 | 6 | 1711 | 12 |
+| All registry leaves | 7231 | 5404 | 98 | 6 | 1711 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -45,7 +45,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | Pre-cluster verification | AzlPreClusterVerification.psm1 | 66 | azure, cluster, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
 | ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 97 | _metadata, azure, cluster, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
 | Sonar | azurelocal-sonar | 19 | _metadata, azure, cluster, identity, nodes, provisioning, scenario | monitoring | a live view; reads the feeds above |
-| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 388 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
+| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 389 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
 
 ### Which section is read in which phase (number of keys)
 
@@ -73,7 +73,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `os_configuration` |  |  |  | 10 |  |  |  |  |
 | `disconnected` | 8 |  |  |  |  |  |  |  |
 | `network_devices` |  |  |  |  |  |  |  | 16 |
-| `landing_zone` | 1 |  |  |  |  |  |  | 87 |
+| `landing_zone` | 1 |  |  |  |  |  |  | 88 |
 | `extensions` |  |  |  |  |  |  |  |  |
 | `_metadata` |  |  | 1 | 1 |  | 1 | 1 | 1 |
 
@@ -99,7 +99,7 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | cicd-infra | Outside the flow | 91 | 0 | 947 |
 | infrastructure-helpers | Outside the flow | 51 | 0 | 0 |
 | validator | Outside the flow | 128 | 0 | 0 |
-| toolkit-legacy-scripts | Outside the flow | 266 | 0 | 0 |
+| toolkit-legacy-scripts | Outside the flow | 267 | 0 | 0 |
 
 ### trailwright
 
@@ -307,13 +307,13 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 
 ### toolkit-legacy-scripts
 
-**Reads (266):** the keys are listed by section; the CSV has each key with the file and function.
+**Reads (267):** the keys are listed by section; the CSV has each key with the file and function.
 
 - `azure`: 12 keys
 - `cluster`: 3 keys
 - `hardware`: 14 keys
 - `identity`: 20 keys
-- `landing_zone`: 81 keys
+- `landing_zone`: 82 keys
 - `network_devices`: 16 keys
 - `networking`: 30 keys
 - `nodes`: 3 keys
@@ -339,10 +339,10 @@ Where in the code (file, function, keys read by name; 151 places, the first 12):
 | `scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-07-configure-nsgs/azurecli/New-NetworkSecurityGroup.azcli.ps1` | `(script)` | 18 |
 | `scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-07-configure-nsgs/powershell/New-NetworkSecurityGroup.ps1` | `(script)` | 18 |
 | `scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-08-logical-network-creation/azurecli/New-LogicalNetwork.azcli.ps1` | `(script)` | 18 |
+| `scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Invoke-VerifyPostDeployment.ps1` | `(script)` | 17 |
 | `scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-02-configure-network-security-groups/azurecli/Set-NetworkSecurityGroupRule.azcli.ps1` | `(script)` | 17 |
 | `scripts/deploy/02-azure-foundation/phase-04-azure-management-infrastructure/02-manual-deployment/task-11-deploy-management-vms/azurecli/Deploy-ManagementVMs.azcli.ps1` | `(script)` | 16 |
 | `scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-05-storage-configuration/powershell/New-StorageVolume.ps1` | `(script)` | 16 |
-| `scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Invoke-VerifyPostDeployment.ps1` | `(script)` | 16 |
 
 ## By ARM parameter: the template parameter and the file key it comes from
 
@@ -1356,6 +1356,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `landing_zone.resource_groups[].subscription` | string | operator | cicd_infra; trailwright | toolkit-legacy-scripts |  | read |
 | `landing_zone.resource_groups[].location` | string (azure_region) | operator | cicd_infra; trailwright | toolkit-legacy-scripts |  | read |
 | `landing_zone.resource_groups[].purpose` | string | operator | cicd_infra; trailwright | toolkit-legacy-scripts |  | read |
+| `landing_zone.resource_groups[].tags.*` | string | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `landing_zone.budgets[].name` | string, required | operator | cicd_infra | toolkit-legacy-scripts |  | read |
 | `landing_zone.budgets[].scope` | string, default `subscription`, one of `subscription`, `resource_group` | operator; default | cicd_infra | toolkit-legacy-scripts |  | read |
 | `landing_zone.budgets[].subscription` | string | operator | cicd_infra | toolkit-legacy-scripts |  | read |

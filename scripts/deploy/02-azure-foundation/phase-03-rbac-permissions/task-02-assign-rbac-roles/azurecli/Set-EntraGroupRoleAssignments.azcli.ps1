@@ -101,8 +101,12 @@ $resourceGroup = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Pa
 $rawGroups = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'identity.entra.groups'
 $entries = @(@($rawGroups) | ForEach-Object { if ($_ -is [System.Collections.IDictionary]) { $_ } elseif ($null -ne ($rawGroups)) { Exit-InputProblem 'An entry of identity.entra.groups is not a map (names with their settings).' } })
 
+# No group in the file is not an error: an estate that grants operator access through groups at the tenant root management group has none per cluster.
+if ($entries.Count -eq 0) {
+    Write-Line 'The file lists no identity.entra.groups: nothing to do.'
+    exit 0
+}
 if ($tenantId -notmatch $Guid) { Exit-InputProblem 'azure.tenant_id is missing or is not a GUID. It is the tenant the sign-in must belong to.' }
-if ($entries.Count -eq 0) { Exit-InputProblem 'identity.entra.groups is empty. List the groups with their roles and scope.' }
 
 $defaultScope = ''
 if ($subscriptionId -match $Guid -and $subscriptionId -ne [guid]::Empty.ToString() -and $resourceGroup) {

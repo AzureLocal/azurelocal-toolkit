@@ -340,6 +340,14 @@ Describe 'New-LogicalNetwork.ps1' {
     }
 
     Context '-WhatIf and nothing to do' {
+        It 'plans a network whose group task 07 will create, and carries on (exit 0)' {
+            $r = Invoke-Lnet (New-InfraFile -Networks (New-Lnet @{ nsg_name = 'nsg-workloads' }) -Groups (New-Group) -Sdn $true) -DryRun
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $r.Rows[0].Action | Should -Be 'WouldCreate'
+            $r.Rows[0].Detail | Should -Match 'will be created by task 07'
+            @(Get-Call 'stack-hci-vm network lnet create').Count | Should -Be 0
+        }
+
         It 'reads Azure and the cluster, plans the network with its switch, and creates nothing' {
             $r = Invoke-Lnet (New-InfraFile) -DryRun
             $r.ExitCode | Should -Be 0 -Because $r.Text

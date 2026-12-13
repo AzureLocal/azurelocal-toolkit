@@ -28,8 +28,8 @@
         identity.entra.groups[].scope          where to assign them (optional)
 
     Exit codes: 0 every listed role is assigned (now, already, or planned under -WhatIf); 1 an Azure call failed, a precondition failed (not
-    signed in, wrong tenant, Az.Resources missing), a group or role was not found or an assignment failed; 2 the file lists no group with
-    roles, or a value is not usable.
+    signed in, wrong tenant, Az.Resources missing), a group or role was not found or an assignment failed; 0 also when the file lists no group (nothing to do); 2 a group has no roles,
+    or a value is not usable.
 
 .PARAMETER InfrastructureFile
     The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here (use
@@ -90,8 +90,12 @@ $resourceGroup = [string](Get-AzlInfrastructureValue -Infrastructure $infra -Pat
 $rawGroups = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'identity.entra.groups'
 $entries = @(@($rawGroups) | Where-Object { $_ -is [System.Collections.IDictionary] })
 
+# No group in the file is not an error: an estate that grants operator access through groups at the tenant root management group has none per cluster.
+if ($entries.Count -eq 0) {
+    Write-Line 'The file lists no identity.entra.groups: nothing to do.'
+    exit 0
+}
 if ($tenantId -notmatch $Guid) { Exit-InputProblem 'azure.tenant_id is missing or is not a GUID. It is the tenant the sign-in must belong to.' }
-if ($entries.Count -eq 0) { Exit-InputProblem 'identity.entra.groups is empty. List the groups with their roles and scope.' }
 
 $defaultScope = ''
 if ($subscriptionId -match $Guid -and $subscriptionId -ne [guid]::Empty.ToString() -and $resourceGroup) {

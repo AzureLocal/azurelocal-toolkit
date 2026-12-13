@@ -87,6 +87,28 @@ Describe 'Deploy-ResourceGroups.ps1' {
             $r.Text | Should -Match 'hub network'
         }
 
+        It 'merges the tags of an entry over the file-level tags, and gives a group without tags only the file-level ones' {
+            $groups = @(
+                [ordered]@{ name = 'rg-iic-conn-01'; subscription = 'sub-iic-connectivity'; tags = [ordered]@{ Workload = 'hub'; environment = 'prod' } }
+                [ordered]@{ name = 'rg-iic-mgmt-01'; subscription = 'sub-iic-management' }
+            )
+            $r = Invoke-Groups (New-InfraFile -Groups $groups -Tags ([ordered]@{ environment = 'lab'; owner = 'ops' }))
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            Should -Invoke New-AzResourceGroup -Times 1 -Exactly -ParameterFilter { $Name -eq 'rg-iic-conn-01' -and $Tag['Workload'] -eq 'hub' -and $Tag['environment'] -eq 'prod' -and $Tag['owner'] -eq 'ops' }
+            Should -Invoke New-AzResourceGroup -Times 1 -Exactly -ParameterFilter { $Name -eq 'rg-iic-mgmt-01' -and $Tag['environment'] -eq 'lab' -and -not $Tag.ContainsKey('Workload') }
+        }
+
+        It 'refuses (exit 2) tags that are not a map' {
+            $r = Invoke-Groups (New-InfraFile -Groups @([ordered]@{ name = 'rg-iic-home-01'; tags = 'hub' }))
+            $r.ExitCode | Should -Be 2
+        }
+
+        It 'names the subscription by the name Azure reports, not by the key azure.subscription_id' {
+            Mock Set-AzContext { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = $SubscriptionId; Name = 'sub-iic-home' } } }
+            $r = Invoke-Groups (New-InfraFile -Groups @([ordered]@{ name = 'rg-iic-home-01' }))
+            $r.Rows[0].Subscription | Should -Be 'sub-iic-home'
+        }
+
         It 'uses azure.subscription_id for an entry that names no subscription' {
             $null = Invoke-Groups (New-InfraFile -Groups @([ordered]@{ name = 'rg-iic-home-01' }))
             Should -Invoke Set-AzContext -Times 2 -Exactly -ParameterFilter { $SubscriptionId -eq $global:AzlRgHome }   # once to select it, once to put the session back
@@ -235,7 +257,7 @@ Describe 'Deploy-ResourceGroups.ps1' {
             @(& (Join-Path $repo 'config/variables/scripts/Test-ToolParameterRegistration.ps1') -Tool arm_deployment -Root (Split-Path -Parent $script:Script) -Registry $script:Registry) | Should -BeNullOrEmpty
         }
 
-        It 'reads only registry keys that exist: <_>' -ForEach 'azure.tenant_id', 'azure.subscription_id', 'azure.resource_group', 'azure.location', 'tags', 'landing_zone.subscriptions[].name', 'landing_zone.subscriptions[].id', 'landing_zone.resource_groups[].name', 'landing_zone.resource_groups[].subscription', 'landing_zone.resource_groups[].location', 'landing_zone.resource_groups[].purpose' {
+        It 'reads only registry keys that exist: <_>' -ForEach 'azure.tenant_id', 'azure.subscription_id', 'azure.resource_group', 'azure.location', 'tags', 'landing_zone.subscriptions[].name', 'landing_zone.subscriptions[].id', 'landing_zone.resource_groups[].name', 'landing_zone.resource_groups[].subscription', 'landing_zone.resource_groups[].location', 'landing_zone.resource_groups[].purpose', 'landing_zone.resource_groups[].tags' {
             @($script:Registry | Where-Object Path -EQ $_).Count | Should -Be 1 -Because $_
         }
     }

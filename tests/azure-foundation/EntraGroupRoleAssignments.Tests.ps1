@@ -188,10 +188,10 @@ Describe 'Set-EntraGroupRoleAssignments.ps1' {
     }
 
     Context 'a value the script needs is missing or unusable (exit 2, nothing sent to Azure)' {
-        It 'refuses a file without identity.entra.groups' {
+        It 'exits 0 with nothing to do for a file without identity.entra.groups (groups at the tenant root are not per cluster)' {
             $r = Invoke-RoleRun (New-InfraFile $null)
-            $r.ExitCode | Should -Be 2
-            $r.Text | Should -Match 'identity.entra.groups is empty'
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $r.Text | Should -Match 'nothing to do'
             Should -Invoke Get-AzContext -Times 0 -Exactly
         }
 

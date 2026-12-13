@@ -207,6 +207,15 @@ Describe 'New-VmImage.ps1' {
     }
 
     Context '-WhatIf and nothing to do' {
+        It 'plans an image whose storage path task 05 will create, and carries on (exit 0)' {
+            Mock Get-AzStackHCIVMStoragePath { throw 'The Resource was not found (404 NotFound).' }
+            $r = Invoke-Image (New-InfraFile -Images (New-Image @{ storage_path = 'sp-workloads-01' })) -DryRun
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $r.Rows[0].Action | Should -Be 'WouldCreate'
+            $r.Text | Should -Match 'created by task 05'
+            Should -Invoke New-AzStackHCIVMImage -Times 0 -Exactly
+        }
+
         It 'plans the image and downloads nothing' {
             $r = Invoke-Image (New-InfraFile) -DryRun
             $r.ExitCode | Should -Be 0
