@@ -43,6 +43,47 @@ BeforeAll {
             Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'Invoke-Deployment(AzCliPowerShell|Orchestrated|Standalone)\b' }
     }
 
+    # No placeholder is committed under scripts/deploy any more (the two DHCP reservation tasks have real scripts). The behaviour of the scaffold is still tested, with a
+    # sample placeholder written to a temporary folder: the text of the placeholder the DHCP tasks used to be.
+    function New-SamplePlaceholder {
+        $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('ph-sample-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        $text = @'
+#Requires -Version 7.0
+# PLACEHOLDER: this script does not do the task. It ends with exit code 3 (NOT IMPLEMENTED) and changes nothing.
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [Parameter(Mandatory)][string]$InfrastructureFile,
+    [string]$LogPath = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Get-DeploymentCommonModulePath {
+    $current = Get-Item -LiteralPath $PSScriptRoot
+    while ($null -ne $current) {
+        $candidate = [System.IO.Path]::Combine($current.FullName, 'scripts', 'deploy', 'common', 'DeploymentScaffold.psm1')
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+        $current = $current.Parent
+    }
+    throw "Unable to locate DeploymentScaffold.psm1 from '$PSScriptRoot'."
+}
+
+Import-Module (Get-DeploymentCommonModulePath) -Force
+
+Invoke-DeploymentOrchestrated `
+    -ScriptPath $PSCommandPath `
+    -TaskPath '99-sample/phase-01-sample/task-01-sample' `
+    -ActionName 'Invoke-Sample-Orchestrated' `
+    -LogPath $LogPath `
+    -Parameters $PSBoundParameters
+'@
+        $path = Join-Path $folder 'Invoke-Sample-Orchestrated.ps1'
+        Set-Content -LiteralPath $path -Value $text
+        [pscustomobject]@{ FullName = $path; Name = 'Invoke-Sample-Orchestrated.ps1'; Folder = $folder }
+    }
+
     function Get-FileList([string]$Root) {
         @(Get-ChildItem -LiteralPath $Root -Recurse -Force | ForEach-Object { $_.FullName.Substring($Root.Length) } | Sort-Object)
     }
@@ -123,6 +164,7 @@ Describe 'Running a placeholder' {
 
     It 'says Azure CLI for an Azure CLI placeholder and PowerShell for a PowerShell one' {
         $ps = Get-PlaceholderFile | Where-Object { $_.Directory.Name -eq 'powershell' } | Select-Object -First 1
+        if (-not $ps) { $ps = New-SamplePlaceholder }
         $az = Get-PlaceholderFile | Where-Object { $_.Directory.Name -eq 'azurecli' } | Select-Object -First 1
         (Invoke-PlaceholderCopy -Source $ps.FullName).Output | Should -Match 'has no PowerShell script yet'
         if (-not $az) {
@@ -143,6 +185,7 @@ Describe 'Running a placeholder' {
 
     It 'does not create the log file that -LogPath names' {
         $one = Get-PlaceholderFile | Where-Object { $_.Directory.Name -eq 'powershell' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'Invoke-DeploymentOrchestrated' } | Select-Object -First 1
+        if (-not $one) { $one = New-SamplePlaceholder }
         $log = Join-Path ([System.IO.Path]::GetTempPath()) ('ph-log-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.log')
         $r = Invoke-PlaceholderCopy -Source $one.FullName -Arguments @('-LogPath', $log)
         $r.Code | Should -Be 3
@@ -155,8 +198,8 @@ Describe 'Every placeholder' {
         $script:Placeholders = @(Get-PlaceholderFile)
     }
 
-    It 'exists (the two the guide pages name)' {
-        $script:Placeholders.Count | Should -BeGreaterThan 1 -Because "the two DHCP reservation tasks are the placeholders a guide page names (O10)"
+    It 'is not one of the two DHCP reservation tasks, which have real scripts now (O10)' {
+        $script:Placeholders | Where-Object { $_.Name -like 'Invoke-DhcpReservations*' } | Should -BeNullOrEmpty
     }
 
     It 'parses, needs PowerShell 7, is strict and stops on errors, and says it is a placeholder' {

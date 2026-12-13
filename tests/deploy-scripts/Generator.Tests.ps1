@@ -165,6 +165,35 @@ Describe 'What the generator writes is what is committed' {
             # A placeholder that still passes the retired -ConfigPath is not the form the generator writes; those are regenerated with their task folder.
             Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -notmatch '-ConfigPath' } |
             Select-Object -First 1
+        if (-not $committed -and $Kind -eq 'Orchestrated') {
+            # The last committed Orchestrated placeholders (the two DHCP reservation tasks) are real scripts now, so none is committed. The generator can still
+            # write one: generate it for a task twice and check the form (parses, the one Invoke-DeploymentOrchestrated call) and that both runs give the same text.
+            $catalogue = Import-PowerShellDataFile -LiteralPath $script:RealCatalogue
+            $taskPath = @($catalogue.Tasks)[0].Path
+            $tmp = New-TempFolder
+            try {
+                $texts = @()
+                foreach ($run in 1..2) {
+                    $coverage = Join-Path $tmp "orchestrated$run.md"
+                    New-CoverageDocument -Path $coverage -Tasks @{ 1 = $taskPath } -Scripts @(@{ Task = 1; Name = 'Invoke-Sample-Orchestrated.ps1'; Type = $Type; Folder = $Folder })
+                    $root = Join-Path $tmp "run$run"
+                    New-Item -ItemType Directory -Path $root | Out-Null
+                    $r = Invoke-Generator -Coverage $coverage -Root $root -Catalogue $script:RealCatalogue
+                    $r.Code | Should -Be 0 -Because $r.Output
+                    $file = [System.IO.Path]::Combine($root, 'scripts', 'deploy', $taskPath.Replace('/', [System.IO.Path]::DirectorySeparatorChar), $Folder, 'Invoke-Sample-Orchestrated.ps1')
+                    Test-Path -LiteralPath $file | Should -BeTrue -Because $r.Output
+                    $parseErrors = $null
+                    [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$parseErrors)
+                    @($parseErrors) | Should -BeNullOrEmpty
+                    $texts += Get-Normalized $file
+                }
+                $texts[0] | Should -Match 'Invoke-DeploymentOrchestrated\b'
+                $texts[0] | Should -Match 'PLACEHOLDER'
+                $texts[1] | Should -BeExactly $texts[0]
+            }
+            finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+            return
+        }
         if (-not $committed -and $Kind -eq 'Azure CLI') {
             # Every task that acts on Azure has a real Azure CLI script now, so no Azure CLI placeholder is committed. What the generator writes for one is
             # still the form of the PowerShell orchestrated placeholder with the one call changed: generate both for the same task and name and compare them.

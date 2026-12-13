@@ -55,12 +55,9 @@ BeforeDiscovery {
     )
     $script:RemovedCase = @($script:Removed | ForEach-Object { @{ Name = [IO.Path]::GetFileName($_.Gone); Gone = [IO.Path]::Combine($cluster, $_.Gone.Replace('/', [IO.Path]::DirectorySeparatorChar)); Instead = [IO.Path]::Combine($cluster, $_.Instead.Replace('/', [IO.Path]::DirectorySeparatorChar)) } })
 
-    # O10: the placeholders no guide page names are gone. The two the pages name stay as placeholders (the DHCP reservations are the network team's task;
-    # the toolkit has no script for them). Task folders whose script a schema 5 script replaces keep a thin wrapper where a page names the old file.
-    $script:Placeholder = @(
-        "phase-01-hardware-provisioning/task-01-create-dhcp-reservations-for-idrac-interfaces/powershell/Invoke-DhcpReservationsIdrac-Orchestrated.ps1"
-        "phase-01-hardware-provisioning/task-03-create-dhcp-reservations-for-management-nics/powershell/Invoke-DhcpReservationsMgmt-Orchestrated.ps1"
-    ) | ForEach-Object { @{ Name = [IO.Path]::GetFileName($_); Path = [IO.Path]::Combine($cluster, $_.Replace('/', [IO.Path]::DirectorySeparatorChar)) } }
+    # O10: the placeholders no guide page names are gone. The two the pages named (the DHCP reservations of Part 4 phase 01, tasks 01 and 03) are real scripts now
+    # (they are in the list of scripts that stay below), so no placeholder is left. Task folders whose script a schema 5 script replaces keep a thin wrapper where a page
+    # names the old file.
     # The scripts that stay: relative path (to the repository), what they do when the file cannot be read.
     $script:Kept = @(
         'scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-02-hardware-discovery-via-dell-redfish-api/powershell/Invoke-HardwareDiscovery.ps1'
@@ -80,6 +77,8 @@ BeforeDiscovery {
         'scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/active-directory/task-01-initiate-deployment-via-arm-template/powershell/Invoke-VerifyADPrerequisites-Orchestrated.ps1'
         'scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/local-identity/task-01-initiate-deployment-via-azure-portal/powershell/Invoke-CreateLocalIdentityAccounts-Orchestrated.ps1'
         'scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/local-identity/task-02-verify-deployment-completion/powershell/Invoke-VerifyLocalIdentityConfig-Orchestrated.ps1'
+        'scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-01-create-dhcp-reservations-for-idrac-interfaces/powershell/Invoke-DhcpReservationsIdrac-Orchestrated.ps1'
+        'scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-03-create-dhcp-reservations-for-management-nics/powershell/Invoke-DhcpReservationsMgmt-Orchestrated.ps1'
         'scripts/common/idrac-management/Enable-IdracVnc.ps1'
     ) | ForEach-Object { @{ Name = [IO.Path]::GetFileName($_); Relative = $_ } }
     # These stop with exit code 2 when the file cannot be read.
@@ -121,21 +120,11 @@ Describe 'The scripts that a schema 5 script replaces are removed' {
     }
 }
 
-Describe 'Only the placeholders that a guide page names are left (O10)' {
-    It 'the only placeholders of the cluster deployment folder are the two DHCP reservation tasks' {
+Describe 'No placeholder is left in the cluster deployment folder (O10)' {
+    It 'no script of the cluster deployment folder is a placeholder: the two DHCP reservation tasks have real scripts' {
         $found = @(Get-ChildItem -LiteralPath $script:Cluster -Recurse -File -Filter '*.ps1' |
                 Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match '(?m)^# PLACEHOLDER:|\bInvoke-Deployment(AzCliPowerShell|Orchestrated|Standalone)\b' } | ForEach-Object Name | Sort-Object)
-        $found -join ',' | Should -Be 'Invoke-DhcpReservationsIdrac-Orchestrated.ps1,Invoke-DhcpReservationsMgmt-Orchestrated.ps1'
-    }
-    It '<Name> is a placeholder that takes -InfrastructureFile and ends with exit code 3' -ForEach $script:Placeholder {
-        Test-Path -LiteralPath $Path | Should -BeTrue
-        $text = Get-Content -LiteralPath $Path -Raw
-        $text | Should -Match '# PLACEHOLDER: this script does not do the task'
-        $text | Should -Match '\[Parameter\(Mandatory\)\]\[string\]\$InfrastructureFile'
-        $text | Should -Not -Match 'ConfigPath'
-        $r = Invoke-Child $Path @('-InfrastructureFile', (Join-Path ([IO.Path]::GetTempPath()) 'does-not-exist.yml'))
-        $r.Code | Should -Be 3 -Because $r.Output
-        $r.Output | Should -Match 'NOT IMPLEMENTED'
+        $found -join ',' | Should -Be ''
     }
 }
 Describe 'No script of the area takes -ConfigPath or asks for a value' {
