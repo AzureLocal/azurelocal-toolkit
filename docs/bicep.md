@@ -66,7 +66,7 @@ az deployment sub create --location <region> --name azl-foundation `
 Notes:
 
 - The deployments are incremental (the default) and idempotent: a second run changes nothing that is already as the file says. They never delete anything.
-- A VPN gateway takes 30 to 45 minutes and an Arc gateway 10 to 30 minutes.
+- A VPN gateway takes 30 to 45 minutes and an Arc gateway about 10 minutes (up to 2 hours at times; Learn: Azure Arc gateway for Azure Local).
 - Role assignments need the right to write role assignments (Owner, User Access Administrator or Role Based Access Control Administrator) on the scope.
 - To deploy one module alone, deploy it at its scope, for example `az deployment group create --resource-group <group> --template-file ./src/bicep/modules/key-vault.bicep --parameters ...`; the scope of each module is the `targetScope` on its first lines.
 - A subscription created by an alias in `main.management-groups.bicep` has no id until it exists: write the id into `landing_zone.subscriptions[].id` and deploy again to place it.

@@ -242,3 +242,15 @@ Describe 'New-SwitchConfiguration.ps1 refuses QoS values that would be wrong on 
         $src | Should -Match "leave no bandwidth for the other traffic"
     }
 }
+
+Describe 'The Dell template does not enable DCBX' {
+    # Azure Local does not configure DCBX; PFC and ETS are static on the switch. If DCBX were enabled, willing mode would have to be False.
+    # Source: https://github.com/Azure/AzureLocal-Supportability (TSG Networking, Reference-TOR-QOS-Policy-Configuration).
+    It 'has no dcbx enable command' {
+        $cmds = @(Get-Content -LiteralPath $script:Template | Where-Object { -not $_.StartsWith('!') })
+        @($cmds | Where-Object { $_ -match '^\s*dcbx\s' }) | Should -BeNullOrEmpty
+    }
+    It 'still enables LLDP' {
+        @(Get-Content -LiteralPath $script:Template | Where-Object { $_ -match '^lldp enable\s*$' }).Count | Should -Be 1
+    }
+}

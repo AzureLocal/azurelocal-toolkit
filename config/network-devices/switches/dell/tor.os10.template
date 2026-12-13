@@ -48,9 +48,10 @@ ip ssh server cipher aes256-ctr aes192-ctr aes128-ctr
 ip ssh server mac hmac-sha2-256
 ip ssh server enable
 
-! --- LLDP and DCBX (vendor-fixed: Dell's Azure Local reference; DCBX carries PFC and ETS to the hosts) ---
+! --- LLDP (vendor-fixed). No DCBX: Azure Local does not configure DCBX, the host sends no DCB TLVs, and PFC and ETS are static on host and switch ---
+! Source: Azure Local Supportability TSG Reference-TOR-QOS-Policy-Configuration, https://github.com/Azure/AzureLocal-Supportability
+! ("If DCBX is enabled on the switch, DCBX willing mode must be False"). OS10 leaves DCBX off until "dcbx enable"; do not add it here.
 lldp enable
-dcbx enable
 
 ! --- Console and session (vendor-fixed hardening: no console logging, 30-minute idle timeout) ---
 logging console disable

@@ -178,3 +178,13 @@ Describe 'Structure' {
         }
     }
 }
+
+Describe 'Arc gateway API version' {
+    # Microsoft.HybridCompute/gateways has a stable API version (2025-01-13, 2025-06-01) with the same properties as the preview ones
+    # (gatewayType, allowedFeatures): https://learn.microsoft.com/azure/templates/microsoft.hybridcompute/2025-06-01/gateways
+    It 'uses a stable (not preview) API version' {
+        $text = Get-Content -LiteralPath ([IO.Path]::Combine($script:BicepRoot, 'modules', 'arc-gateway.bicep')) -Raw
+        $text | Should -Match "Microsoft\.HybridCompute/gateways@\d{4}-\d{2}-\d{2}'"
+        $text | Should -Not -Match 'gateways@[^'']*preview'
+    }
+}
