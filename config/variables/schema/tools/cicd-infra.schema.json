@@ -92,7 +92,7 @@
           "additionalProperties": false,
           "properties": {
             "type": {
-              "description": "The kind of identity that runs the automation: a managed identity (preferred, no secret to keep) or a service principal.",
+              "description": "The kind of identity that runs the automation: a service principal or, for other automation, a managed identity. Azure Local deployment does not support a managed identity: the identity that deploys is a user or a service principal, with a federated credential first, a certificate second, never a client secret.",
               "type": "string",
               "enum": [
                 "managed_identity",
@@ -752,7 +752,7 @@
           "additionalProperties": false,
           "properties": {
             "method": {
-              "description": "oidc: a federated credential per repository and environment, no secret. client_secret: a secret, stored only in Key Vault (devops.authentication.client_secret) and in the platform as a masked variable. Every toolkit pipeline follows it: task 05 sets AZL_AUTH_METHOD (GitHub, GitLab, the Azure DevOps variable group), and the sign-in steps choose OIDC or the secret by it (schema 5.6.28). A managed identity of the runner is not a method of the pipelines.",
+              "description": "oidc: a federated credential per repository and environment, no secret. client_secret: a legacy route, not recommended (a client secret, stored only in Key Vault (devops.authentication.client_secret) and in the platform as a masked variable). Every toolkit pipeline follows it: task 05 sets AZL_AUTH_METHOD (GitHub, GitLab, the Azure DevOps variable group), and the sign-in steps choose OIDC or the secret by it (schema 5.6.28). A managed identity of the runner is not a method of the pipelines.",
               "type": "string",
               "default": "oidc",
               "enum": [
@@ -762,7 +762,7 @@
             },
             "client_secret": {
               "$ref": "#/$defs/kv_ref",
-              "description": "Key Vault reference where task 01 stores the generated client secret (method client_secret)."
+              "description": "Legacy, not recommended: Key Vault reference where task 01 stores the generated client secret (method client_secret). Use method oidc instead."
             },
             "roles": {
               "description": "Roles the service principal gets on each subscription. Default: Contributor and User Access Administrator, as the automation docs say. Narrow them when you can.",

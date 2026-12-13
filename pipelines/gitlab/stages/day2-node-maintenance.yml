@@ -28,7 +28,7 @@
 #   ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID  azure.automation_identity, azure.tenant_id, azure.subscription_id (Get on the Key Vault secrets of the
 #                          local administrator and the LCM user)
 #   AZL_AUTH_METHOD        devops.authentication.method: oidc (the GitLab ID token ARM_OIDC_TOKEN and the federated credential of task 01)
-#                          or client_secret (the masked variable ARM_CLIENT_SECRET, which task 05 reads from Key Vault)
+#                          or client_secret (the masked variable ARM_CLIENT_SECRET, a legacy route, not recommended: use oidc, a federated credential, or a certificate in Key Vault)
 #   AZL_RUNNER_LABEL       devops.pipelines.runner_label (the tag of the general runner)
 #   AZL_ENVIRONMENT_OPERATIONS  devops.pipelines.environments.operations (the protected environment of the manual job)
 #   AZL_INFRASTRUCTURE_FILE         devops.pipelines.infrastructure_file

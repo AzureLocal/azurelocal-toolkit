@@ -121,7 +121,7 @@ azure:
   # The identity that runs automation with no one signed in (pipelines, ZTP, the ARM deployment).
   # used by: deployment, cicd_infra, terraform
   automation_identity:
-    # The kind of identity that runs the automation: a managed identity (preferred, no secret to keep) or a service principal.
+    # The kind of identity that runs the automation: a service principal or, for other automation, a managed identity.
     # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
@@ -2492,10 +2492,10 @@ devops:
   # (since 5.5) How the pipelines sign in to Azure (tasks 01 and 05).
   # used by: cicd_infra
   authentication:
-    # oidc: a federated credential per repository and environment, no secret. client_secret: a secret, stored only in Key Vault (devops.authentic...
+    # oidc: a federated credential per repository and environment, no secret. client_secret: a legacy route, not recommended (a client secret, st...
     # one of: oidc | client_secret; default: "oidc"; used by: cicd_infra
     method: "oidc"
-    # Key Vault reference where task 01 stores the generated client secret (method client_secret).
+    # Legacy, not recommended: Key Vault reference where task 01 stores the generated client secret (method client_secret).
     # used by: cicd_infra, ansible
     client_secret: "keyvault://kv-example-01/client-secret"
     # Roles the service principal gets on each subscription.

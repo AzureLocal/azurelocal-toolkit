@@ -308,9 +308,9 @@ required key missing, an unsupported scenario, no Azure sign-in when one is need
 
 ## 12. Authentication and security
 
-- The tool never signs in; it needs an Az context. Jump server: `Connect-AzAccount` (user, or `-Identity` on an Azure VM).
+- The tool never signs in; it needs an Az context. Jump server: `Connect-AzAccount` (a user, or a service principal with a federated credential or a certificate; Azure Local deployment does not support a managed identity).
   Pipelines: GitHub `azure/login` with OIDC, GitLab an ID token to `Connect-AzAccount -FederatedToken`, Azure DevOps a
-  workload identity federation service connection. No client secret is stored anywhere.
+  workload identity federation service connection. No client secret is stored anywhere, and the deployment identity is separate from the Arc registration identity.
 - The identity needs: read on the resource group, Arc machines, Key Vault secret metadata and `Get` on the secrets named by the
   references, deployment write, and the rights listed under `Permissions` above.
 - Secrets pass through memory as secure ARM parameters. The values are remembered only to scrub them from texts. Reports,

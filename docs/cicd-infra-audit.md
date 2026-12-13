@@ -14,10 +14,10 @@ The "After" column says what this branch adds. Paths are relative to the reposit
 2. Task 06's `Deploy-CicdRunners.ps1` was a scaffold that **failed to run**: the line `-Configuration [ordered]@{` is not valid PowerShell, so the script threw before doing anything. The same line was in the standalone script of tasks 01 to 05 (and in six scripts of other phases).
 3. The orchestrated scripts of all six tasks called `Invoke-DeploymentOrchestrated`, which then logged "standards-compliant scaffold" and, when no credential resolved, opened an interactive `Get-Credential` prompt. They created nothing.
 4. The `azurecli` variants were the same scaffold wrapper. The `bash` variants of tasks 02 to 05 were scaffolds. Only `bash` tasks 01 and 06 held real commands, copied from the page: not idempotent, no `-WhatIf`, task 01 printed the client secret, task 06 took the token as a `--token` argument. (Every Bash script has since been removed; the toolkit holds no Bash.)
-5. The pages describe a client secret (`ARM_CLIENT_SECRET`) and runner token variables (`runner_token`, `azdo_pat`). The pipelines and the new code use a federated credential (OIDC) or managed identity, and the runner reads its token from Key Vault. The page and the code differ here on purpose; the docs page needs an edit.
+5. The pages describe a client secret (`ARM_CLIENT_SECRET`) and runner token variables (`runner_token`, `azdo_pat`). The pipelines and the new code use a federated credential (OIDC) first, a certificate in Key Vault second, never a client secret (a managed identity is not supported by Azure Local deployment), and the runner reads its token from Key Vault. The page and the code differ here on purpose; the docs page needs an edit.
 6. The six Terraform modules and the Ansible roles and playbooks exist as the pages say, but `terraform validate` fails on `environments/azure-local` (the `security` module's `azurerm_security_center_contact` has no `name`), and `terraform fmt -check` fails on two files there. The GitLab and GitHub pipelines run both checks, so they would fail.
 7. The pipelines exist for all three platforms but use a client secret, not the OIDC the GitHub page claims, and none of them knows about a Windows runner or the `ztp` label.
-8. Nothing exists for the ZTP runner: no Windows runner definition, no NSG for TCP 445 from the BMCs, no managed identity roles, no `ztp` label, no approval pipeline.
+8. Nothing exists for the ZTP runner: no Windows runner definition, no NSG for TCP 445 from the BMCs, no service principal roles for the ZTP runner, no `ztp` label, no approval pipeline.
 9. The docs promise `config/variables/variables.yml` keys (`cicd.*`). The master file is `infrastructure.yml` (schema 5), which already has a `devops` section for one runner. This branch extends that section (schema 5.5) rather than adding a second one.
 10. Ansible has no role that configures a runner. Added: `cicd_runner`.
 
@@ -73,7 +73,7 @@ The "After" column says what this branch adds. Paths are relative to the reposit
 | BMC to runner on TCP 445 | none | NSG rule `Allow-Inbound-BMC-SMB`, source `bmc_cidrs` only, nothing else inbound |
 | Runner to BMC 443 and to nodes on WinRM 5985 | none | outbound rules to `reachable_cidrs` and `bmc_cidrs`, ports in `reachable_tcp_ports` |
 | Elevated service, long timeouts | none | service as `NT AUTHORITY\SYSTEM`; the pipelines set the job timeout to 480 minutes |
-| Managed identity for `-UseManagedIdentity` | none | user-assigned identity with the roles in the table of `docs/cicd-infra-deployment.md` |
+| Identity for the ZTP runner | none | a service principal (federated credential first, certificate second; not a managed identity, which Azure Local deployment does not support) with the roles in the table of `docs/cicd-infra-deployment.md` |
 | Label or pool just for ZTP (`ztp`) | none | label `ztp` (GitHub), capability `ztp` and its own pool (Azure DevOps) |
 | PowerShell 7, Az, `powershell-yaml`, Bicep on the runner | none | installed by the Run Command bootstrap |
 | Persistent folder outside the workspace | none | data disk, folder `AZL_ZTP_ROOT`, access for SYSTEM and Administrators only |

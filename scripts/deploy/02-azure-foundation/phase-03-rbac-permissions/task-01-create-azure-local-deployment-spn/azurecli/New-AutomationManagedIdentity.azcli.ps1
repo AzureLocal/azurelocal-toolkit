@@ -6,7 +6,11 @@
     Phase 03 (RBAC and permissions), Task 01 (the identity that runs the automation), Azure CLI variant of New-AutomationManagedIdentity.ps1. When
     azure.automation_identity.type is managed_identity, this script creates the user-assigned managed identity of that name ("az identity create") in
     the subscription and resource group the entry gives (else the subscription and resource group of the instance, azure.subscription_id and
-    azure.resource_group), in the region azure.location. A managed identity has no secret to store or rotate, which is why the file prefers it.
+    azure.resource_group), in the region azure.location. A managed identity has no secret to store or rotate.
+
+    Azure Local deployment does not support a managed identity: the identity that deploys is a user or a service principal
+    (New-AzureLocalDeploymentServicePrincipal.ps1). This script is for other automation, never for the deployment or the Arc registration.
+    A managed identity has no secret to store or rotate, but that does not make it a deployment identity.
 
     It creates only the identity. It assigns no role (Set-EntraGroupRoleAssignments.azcli.ps1 and the role assignment task do that), it does not
     create the resource group (the landing zone resource group task does), and it does not touch a service principal: when the entry says

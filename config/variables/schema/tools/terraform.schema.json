@@ -128,7 +128,7 @@
           "additionalProperties": false,
           "properties": {
             "type": {
-              "description": "The kind of identity that runs the automation: a managed identity (preferred, no secret to keep) or a service principal.",
+              "description": "The kind of identity that runs the automation: a service principal or, for other automation, a managed identity. Azure Local deployment does not support a managed identity: the identity that deploys is a user or a service principal, with a federated credential first, a certificate second, never a client secret.",
               "type": "string",
               "enum": [
                 "managed_identity",
