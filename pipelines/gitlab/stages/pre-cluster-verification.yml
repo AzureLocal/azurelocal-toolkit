@@ -27,7 +27,6 @@
 #   ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID  azure.automation_identity, azure.tenant_id, azure.subscription_id (Reader for the checks;
 #                          Owner or Contributor for PRECLUSTER_FIX)
 #   AZL_AUTH_METHOD        devops.authentication.method: oidc (the GitLab ID token ARM_OIDC_TOKEN and the federated credential of task 01)
-#                          or client_secret (the masked variable ARM_CLIENT_SECRET, which task 05 reads from Key Vault)
 #   AZL_RUNNER_LABEL       devops.pipelines.runner_label (the tag of the general runner)
 #   AZL_ENVIRONMENT_ARM_DEPLOYMENT  devops.pipelines.environments.arm_deployment (the protected environment of the manual job)
 #   AZL_INFRASTRUCTURE_FILE         devops.pipelines.infrastructure_file
@@ -92,7 +91,6 @@ variables:
         $connect = @{ Tenant = $env:ARM_TENANT_ID; Subscription = $env:ARM_SUBSCRIPTION_ID; ServicePrincipal = $true }
         # The sign-in method of devops.authentication.method.
         if ($env:AZL_AUTH_METHOD -eq "oidc") { Connect-AzAccount -ApplicationId $env:ARM_CLIENT_ID -FederatedToken $env:ARM_OIDC_TOKEN @connect | Out-Null }
-        else { Connect-AzAccount -Credential ([pscredential]::new($env:ARM_CLIENT_ID, (ConvertTo-SecureString -String $env:ARM_CLIENT_SECRET -AsPlainText -Force))) @connect | Out-Null }
       '
   after_script:
     - pwsh -NoProfile -Command '$s = "$env:REPORT_DIRECTORY/summary.md"; if (Test-Path -LiteralPath $s) { Get-Content -LiteralPath $s }'

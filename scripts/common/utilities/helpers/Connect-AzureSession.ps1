@@ -15,9 +15,9 @@
          (a host that carries more than one managed identity then signs in as the one the file names). The identity must be
          attached to this machine (an Azure VM or an Arc-enabled server).
        - type service_principal: azure.automation_identity.client_id and either certificate_thumbprint (a certificate in the
-         CurrentUser or LocalMachine My store; tried first) or client_secret (a secret reference read through the toolkit resolver,
-         in memory, never printed). A keyvault:// client_secret is read with a sign-in that already exists for the tenant
-         (Get-AzContext -ListAvailable); with none, use an env://, file:// or command:// reference or a certificate.
+         CurrentUser or LocalMachine My store; tried first) or a federated token (the file
+         named by the environment variable AZURE_FEDERATED_TOKEN_FILE, as a workload identity sets it). There is no client secret: a file
+         that has azure.automation_identity.client_secret is refused.
 
     Exit codes: 0 signed in; 1 the sign-in failed; 2 the file cannot be read or a value of it is missing.
 
@@ -152,29 +152,19 @@ if ($AsAutomationIdentity) {
         'service_principal' {
             if (-not $clientId) { Write-Error 'azure.automation_identity.client_id is required for a service principal.' -ErrorAction Continue; exit 2 }
             $thumbprint = [string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.automation_identity.certificate_thumbprint')
-            $secretRef = [string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.automation_identity.client_secret')
+            $tokenFile = [string][Environment]::GetEnvironmentVariable('AZURE_FEDERATED_TOKEN_FILE')
             $connectParams['ServicePrincipal'] = $true
             if ($thumbprint) {
                 $connectParams['ApplicationId'] = $clientId
                 $connectParams['CertificateThumbprint'] = $thumbprint
                 Write-Log "Signing in as the service principal $name (client ID $clientId) with its certificate"
             }
-            elseif ($secretRef) {
-                Import-Module ([IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent (Get-Module -Name AzlInfrastructure).Path), '..', 'secrets', 'AzlSecret.psm1'))) -Force  # next to the infrastructure module
-                if ($secretRef -like 'keyvault://*') {
-                    # The vault is read with a sign-in that already exists for the tenant; this script never prompts.
-                    $current = Get-AzContext -ErrorAction SilentlyContinue
-                    if (-not $current -or [string]$current.Tenant.Id -ne $TenantId) {
-                        $reader = @(Get-AzContext -ListAvailable -ErrorAction SilentlyContinue | Where-Object { [string]$_.Tenant.Id -eq $TenantId -and $_.Account.Type -ne 'ServicePrincipal' } | Select-Object -First 1)
-                        if (-not $reader) { Write-Error "$secretRef needs a sign-in for tenant $TenantId to read the vault, and there is none. Sign in once (Connect-AzAccount -Tenant $TenantId), or use a certificate or an env://, file:// or command:// reference." -ErrorAction Continue; exit 1 }
-                        Select-AzContext -InputObject $reader[0] -Scope Process | Out-Null
-                    }
-                }
-                $secret = Get-AzlSecretValue -Reference $secretRef -Infrastructure $infra
-                $connectParams['Credential'] = [pscredential]::new($clientId, $secret)
-                Write-Log "Signing in as the service principal $name (client ID $clientId) with the secret $secretRef"
+            elseif ($tokenFile -and (Test-Path -LiteralPath $tokenFile -PathType Leaf)) {
+                $connectParams['ApplicationId'] = $clientId
+                $connectParams['FederatedToken'] = (Get-Content -LiteralPath $tokenFile -Raw).Trim()
+                Write-Log "Signing in as the service principal $name (client ID $clientId) with a federated token"
             }
-            else { Write-Error 'A service principal needs azure.automation_identity.certificate_thumbprint or client_secret.' -ErrorAction Continue; exit 2 }
+            else { Write-Error 'A service principal needs azure.automation_identity.certificate_thumbprint (a certificate) or a federated token (AZURE_FEDERATED_TOKEN_FILE). There is no client secret.' -ErrorAction Continue; exit 2 }
         }
         default { Write-Error "azure.automation_identity.type is '$kind'; set managed_identity or service_principal." -ErrorAction Continue; exit 2 }
     }

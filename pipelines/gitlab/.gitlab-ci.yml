@@ -9,7 +9,7 @@
 #   - Self-hosted GitLab Runner with network access to on-premises nodes, with the tag AZL_RUNNER_LABEL (devops.pipelines.runner_label).
 #   - ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID (azure.automation_identity, azure.tenant_id, azure.subscription_id) and
 #     AZL_AUTH_METHOD (devops.authentication.method): oidc signs in with the GitLab ID token ARM_OIDC_TOKEN below (the federated credential
-#     made by task 01), client_secret with the masked variable ARM_CLIENT_SECRET (task 05 reads it from Key Vault).
+#     made by task 01). There is no client secret.
 #   - AZL_ENVIRONMENT_TERRAFORM_DEPLOYMENT (devops.pipelines.environments.terraform_deployment), AZL_INFRASTRUCTURE_FILE
 #     (devops.pipelines.infrastructure_file).
 #   - Terraform state: TF_BACKEND_RG, TF_BACKEND_SA, TF_BACKEND_CONTAINER and TF_BACKEND_KEY (devops.state.resource_group, storage_account,

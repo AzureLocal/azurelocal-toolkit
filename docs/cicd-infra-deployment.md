@@ -90,7 +90,7 @@ $task = './scripts/deploy/01-cicd-infra/phase-01-cicd-setup'
 
 | Task | Script | What it does |
 | --- | --- | --- |
-| 01 | `task-01-bootstrap/powershell/New-CicdBootstrap.ps1` | App registration, service principal, federated credentials (or a client secret stored only in Key Vault), roles, `Microsoft.Compute` and `EncryptionAtHost`. Prints the client ID: put it in `azure.automation_identity.client_id`. |
+| 01 | `task-01-bootstrap/powershell/New-CicdBootstrap.ps1` | App registration, service principal, federated credentials (no client secret; a file that asks for one is refused with exit code 2), roles, `Microsoft.Compute` and `EncryptionAtHost`. Prints the client ID: put it in `azure.automation_identity.client_id`. |
 | 02 | `task-02-create-project/powershell/...` | The private repository or project from the template. |
 | 03 | `task-03-configure-project/powershell/...` | Branch protection, approvals, squash only, secret scanning. |
 | 04 | `task-04-create-environments/powershell/...` | Environments with approvers and a `main`-only branch rule, including `ztp-reinstall`. |
@@ -144,8 +144,8 @@ Role `cicd_runner` does the same work with the same variables (`cicd_runner_plat
 
 | Platform | File | Approval | Sign-in |
 | --- | --- | --- | --- |
-| GitHub Actions | [`pipelines/github-actions/cicd-infra.yml`](../pipelines/github-actions/cicd-infra.yml), copy to `.github/workflows/` | The environment named by `devops.pipelines.environments.cicd_infra` (repository variable `AZL_ENVIRONMENT_CICD_INFRA`), with required reviewers | `AZL_AUTH_METHOD` (`devops.authentication.method`): OIDC, or the client secret `ARM_CLIENT_SECRET` (`azure/login`) |
-| GitLab CI/CD | [`pipelines/gitlab/stages/deploy-cicd-infra.yml`](../pipelines/gitlab/stages/deploy-cicd-infra.yml), included by one line in `.gitlab-ci.yml`; runs with `CICD_INFRA=true` | Manual job on the protected environment named by `devops.pipelines.environments.cicd_infra` (project variable `AZL_ENVIRONMENT_CICD_INFRA`) | `AZL_AUTH_METHOD`: the GitLab ID token `ARM_OIDC_TOKEN` (OIDC), or the masked `ARM_CLIENT_SECRET` |
+| GitHub Actions | [`pipelines/github-actions/cicd-infra.yml`](../pipelines/github-actions/cicd-infra.yml), copy to `.github/workflows/` | The environment named by `devops.pipelines.environments.cicd_infra` (repository variable `AZL_ENVIRONMENT_CICD_INFRA`), with required reviewers | `AZL_AUTH_METHOD` (`devops.authentication.method`): OIDC (`azure/login`; no client secret) |
+| GitLab CI/CD | [`pipelines/gitlab/stages/deploy-cicd-infra.yml`](../pipelines/gitlab/stages/deploy-cicd-infra.yml), included by one line in `.gitlab-ci.yml`; runs with `CICD_INFRA=true` | Manual job on the protected environment named by `devops.pipelines.environments.cicd_infra` (project variable `AZL_ENVIRONMENT_CICD_INFRA`) | `AZL_AUTH_METHOD`: the GitLab ID token `ARM_OIDC_TOKEN` (OIDC; no client secret) |
 | Azure DevOps | [`pipelines/azure-devops/cicd-infra.yml`](../pipelines/azure-devops/cicd-infra.yml) | Approvals check on the environment named by the variable `AZL_ENVIRONMENT_CICD_INFRA` of `pipelines/azure-devops/variables/approval-environments.yml` (`devops.pipelines.environments.cicd_infra`; empty in the toolkit: write the name once, in a pull request; it is not a run parameter, so whoever queues a run cannot choose it, and while it is empty an Apply fails and changes nothing) | The service connection of the parameter `serviceConnection` (`devops.pipelines.service_connection`; task 05 creates it with workload identity federation); the script follows `AZL_AUTH_METHOD` of the variable group of the parameter `variableGroup` |
 
 All three do the same: validate (format, `terraform validate`, the module tests, the infrastructure file), plan (saved, shown to the approver), a manual approval, and apply of **the plan file that was reviewed** (no new plan). They call task 06, so a pipeline and a workstation run the same code. The first run uses hosted runners, because the self-hosted ones do not exist yet; afterwards choose the self-hosted pool.
@@ -174,7 +174,7 @@ Job routing:
 | Page | Here | Reason |
 | --- | --- | --- |
 | `runner_type`, `runner_token`, `azdo_pat`, `vm_count` | `platform`, `registration_secret` (names), `runner_count` | The token must not be a variable or sit in state. |
-| Client secret `ARM_CLIENT_SECRET` | OIDC or workload identity federation; a secret only if `devops.authentication.method` is `client_secret`, then only in Key Vault | No stored secret. |
+| Client secret `ARM_CLIENT_SECRET` | OIDC or workload identity federation only; a file with `devops.authentication.method` `client_secret` is refused | No stored secret. |
 | `cicd.*` keys in `variables.yml` | `devops` in `infrastructure.yml` (schema 5.5) | One environment file. |
 | Module path `terraform/modules/cicd-runner` | `src/terraform/modules/cicd-runner` | The folder of the repository. |
 

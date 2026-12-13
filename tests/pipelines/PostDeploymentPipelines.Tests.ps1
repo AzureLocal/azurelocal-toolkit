@@ -182,12 +182,11 @@ Describe 'GitHub: validate, plan, then apply behind the approval environment' {
     It 'no run step takes an input in its text (the inputs reach the script through env, so a value cannot become code)' {
         foreach ($job in $script:GhJobs.Values) { foreach ($step in @($job['steps'])) { if ($step.Contains('run')) { [string]$step['run'] | Should -Not -Match '\$\{\{' } } }
     }
-    It 'signs in by AZL_AUTH_METHOD (OIDC or client secret) in plan and apply, never in validate' {
+    It 'signs in by AZL_AUTH_METHOD (OIDC, no client secret) in plan and apply, never in validate' {
         foreach ($job in 'plan', 'apply') {
             $logins = @(@($script:GhJobs[$job]['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' })
-            $logins.Count | Should -Be 2
+            $logins.Count | Should -Be 1
             [string]$logins[0]['if'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'oidc' }}"
-            [string]$logins[1]['if'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'client_secret' }}"
         }
         @(@($script:GhJobs['validate']['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' }).Count | Should -Be 0
     }

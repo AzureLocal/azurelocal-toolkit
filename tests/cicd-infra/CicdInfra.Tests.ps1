@@ -188,28 +188,29 @@ Describe 'Task 01: bootstrap' {
             ($r | Where-Object Status -eq 'Exists').Count | Should -BeGreaterThan 5
         }
     }
-    Context 'client secret method' {
-        It 'sends the secret to Key Vault from a file, never on a command line, and does not print it' {
-            # The existence check goes through the toolkit's secret resolver: the secret is not there yet.
-            Mock -ModuleName AzlCicdInfra Test-AzlSecretReference { $false }
-            Start-Recording {
-                param($file, $a)
-                $line = $a -join ' '
-                switch -Regex ($line) {
-                    '^ad app list' { New-Out '["11111111-1111-1111-1111-111111111111"]' }
-                    '^ad sp show' { New-Out '22222222-2222-2222-2222-222222222222' }
-                    'credential reset' { New-Out 'SuperSecretValue-12345' }
-                    '^role assignment list' { New-Out '["Contributor","User Access Administrator"]' }
-                    '^feature show' { New-Out 'Registered' }
-                    default { New-Out '' }
-                }
+    Context 'client secret refused' {
+        It 'reads a file that asks for a client secret as an error before anything is created or read' {
+            $file = Join-Path $TestDrive 'secret-method.yml'
+            $doc = ConvertFrom-Yaml (Get-Content -LiteralPath $script:Example -Raw) -Ordered
+            $doc.devops.authentication.method = 'client_secret'
+            $doc.devops.authentication['client_secret'] = 'keyvault://kv-iic-mgmt-01/automation-spn-secret'
+            ConvertTo-Yaml $doc | Set-Content -LiteralPath $file -Encoding utf8
+            Start-Recording { param($f, $a) New-Out '' }
+            { Get-AzlCicdSetting -InfrastructureFile $file } | Should -Throw '*client_secret*not supported*'
+            $global:AzlCalls.Count | Should -Be 0
+        }
+        It 'refuses the key devops.authentication.client_secret with the method oidc, and any other method' {
+            foreach ($change in @({ param($d) $d.devops.authentication['client_secret'] = 'env://X' }, { param($d) $d.devops.authentication.method = 'certificate' })) {
+                $file = Join-Path $TestDrive ('refused-{0}.yml' -f [guid]::NewGuid().ToString('N'))
+                $doc = ConvertFrom-Yaml (Get-Content -LiteralPath $script:Example -Raw) -Ordered
+                & $change $doc
+                ConvertTo-Yaml $doc | Set-Content -LiteralPath $file -Encoding utf8
+                { Get-AzlCicdSetting -InfrastructureFile $file } | Should -Throw '*not supported*'
             }
-            $s = Get-Settings -Change { param($d) $d.devops.authentication.method = 'client_secret'; $d.devops.authentication.client_secret = 'keyvault://kv-iic-mgmt-01/automation-spn-secret' }
-            $r = Invoke-AzlCicdBootstrap -Settings $s -Confirm:$false
-            (Get-Calls 'keyvault secret set').Count | Should -Be 1
-            ($global:AzlCalls | Where-Object { $_.Line -match 'SuperSecretValue' -and $_.Line -notmatch 'credential reset' }).Count | Should -Be 0
-            (Get-Calls 'keyvault secret set').Line | Should -Match '--file'
-            ($r | Out-String) | Should -Not -Match 'SuperSecretValue'
+        }
+        It 'has no client secret in the settings' {
+            (Get-Settings).Authentication.PSObject.Properties.Name | Should -Not -Contain 'ClientSecretReference'
+            ((Get-Settings).Authentication.Method) | Should -Be 'oidc'
         }
     }
 }
@@ -355,16 +356,6 @@ Describe 'Task 05: variables' {
         (Get-Calls 'secret set ARM_(CLIENT_ID|TENANT_ID|SUBSCRIPTION_ID)').Count | Should -Be 0
         (Get-Calls 'ARM_CLIENT_SECRET').Count | Should -Be 0
         (Get-Calls 'variable set ARM_USE_OIDC').Count | Should -Be ($s.Environments.Count + 1)
-    }
-    It 'GitHub with a client secret: the value goes through stdin and not on a command line' {
-        # The client secret is read through the toolkit's secret resolver, not by a command of this module.
-        Mock -ModuleName AzlCicdInfra Get-AzlSecretPlainText { 'TopSecretClientSecret' }
-        Start-Recording { param($f, $a) New-Out '' }
-        $s = Get-Settings -Change { param($d) $d.devops.authentication.method = 'client_secret'; $d.devops.authentication.client_secret = 'keyvault://kv-iic-mgmt-01/automation-spn-secret' }
-        Set-AzlCicdVariable -Settings $s -ClientId '33333333-3333-3333-3333-333333333333' -Confirm:$false | Out-Null
-        $set = Get-Calls 'secret set ARM_CLIENT_SECRET'
-        $set.Count | Should -Be ($s.Environments.Count + 1)
-        $set | ForEach-Object { $_.Line | Should -Not -Match 'TopSecretClientSecret'; $_.Input | Should -Be 'TopSecretClientSecret' }
     }
     It '-WhatIf sets nothing' {
         Start-Recording { param($f, $a) New-Out '' }
@@ -647,17 +638,14 @@ Describe 'Task 05: the runner label and approval environments of the pipelines (
             $d.devops.pipelines.infrastructure_file = 'environments/iic/infrastructure.yml'
             $d.devops.pipelines.handoff_path = 'environments/iic/ztp-state'
             $d.devops.pipelines.tool_versions = [ordered]@{ terraform = '1.17.0'; python = '3.13'; ansible_core = '2.22.0'; ansible_lint = '26.11.0'; az_powershell = '16.4.0'; powershell_yaml = '0.4.13'; az_keyvault = '6.7.0' }
-            $d.devops.authentication.method = 'client_secret'
-            $d.devops.authentication.client_secret = 'keyvault://kv-iic-mgmt-01/automation-spn-secret'
             $d['deployment'] = [ordered]@{ validate_timeout_minutes = 120; deploy_timeout_minutes = 480 }
         }
-        Mock -ModuleName AzlCicdInfra Get-AzlSecretPlainText { 'TopSecretClientSecret' }
         Set-AzlCicdVariable -Settings $s -ClientId $script:Client -Confirm:$false | Out-Null
         $expect = [ordered]@{
             AZL_INFRASTRUCTURE_FILE = 'environments/iic/infrastructure.yml'; AZL_HANDOFF_PATH = 'environments/iic/ztp-state'
             AZL_TERRAFORM_VERSION = '1.17.0'; AZL_PYTHON_VERSION = '3.13'; AZL_ANSIBLE_CORE_VERSION = '2.22.0'; AZL_ANSIBLE_LINT_VERSION = '26.11.0'
             AZL_AZ_POWERSHELL_VERSION = '16.4.0'; AZL_POWERSHELL_YAML_VERSION = '0.4.13'; AZL_AZ_KEYVAULT_VERSION = '6.7.0'
-            AZL_AUTH_METHOD = 'client_secret'; AZL_VALIDATE_JOB_TIMEOUT_MINUTES = '180'; AZL_DEPLOY_JOB_TIMEOUT_MINUTES = '540'
+            AZL_AUTH_METHOD = 'oidc'; AZL_VALIDATE_JOB_TIMEOUT_MINUTES = '180'; AZL_DEPLOY_JOB_TIMEOUT_MINUTES = '540'
         }
         foreach ($k in $expect.Keys) { (Get-Calls "variable set $k .*--body $([regex]::Escape($expect[$k]))$").Count | Should -Be 1 -Because $k }
     }

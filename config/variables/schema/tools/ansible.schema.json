@@ -560,17 +560,6 @@
           "description": "Organization, group or project collection.",
           "type": "string"
         },
-        "authentication": {
-          "description": "Schema 5.5. How the pipelines sign in to Azure (tasks 01 and 05). The app registration is azure.automation_identity.name.",
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "client_secret": {
-              "$ref": "#/$defs/kv_ref",
-              "description": "Key Vault reference where task 01 stores the generated client secret (method client_secret)."
-            }
-          }
-        },
         "runners": {
           "description": "Schema 5.5. The self-hosted runners that task 06 deploys with Terraform. One Linux general pool and at most one Windows ztp runner; use the module directly for more. Replaces devops.runner when present.",
           "type": "array",

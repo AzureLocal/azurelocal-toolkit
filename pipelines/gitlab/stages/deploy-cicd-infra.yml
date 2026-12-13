@@ -5,8 +5,8 @@
 # the pipeline is started with CICD_INFRA=true (Run pipeline, or a schedule
 # variable), so they never run with the Azure Local deployment pipeline.
 #
-# Sign-in: AZL_AUTH_METHOD (devops.authentication.method). oidc: the GitLab ID token ARM_OIDC_TOKEN (the federated credential made by task 01);
-# client_secret: the masked variable ARM_CLIENT_SECRET. Task 05 sets ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, ARM_CLIENT_ID and AZL_AUTH_METHOD.
+# Sign-in: AZL_AUTH_METHOD (devops.authentication.method). oidc: the GitLab ID token ARM_OIDC_TOKEN (the federated credential made by task 01).
+# There is no client secret. Task 05 sets ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, ARM_CLIENT_ID and AZL_AUTH_METHOD.
 # Project CI/CD variables (task 05 sets each from infrastructure.yml; tags: and environment:name expand CI/CD variables,
 # https://docs.gitlab.com/ci/variables/where_variables_can_be_used/):
 #   AZL_RUNNER_LABEL           the runner tag (devops.pipelines.runner_label). For the very first run, before the runners exist, give
@@ -66,7 +66,7 @@ cicd-infra:plan:
       pwsh -NoProfile -Command '
         . ./pipelines/gitlab/Use-AzlGitLabTool.ps1 -Tool Terraform, Modules -TerraformVersion $env:AZL_TERRAFORM_VERSION -PowerShellYamlVersion $env:AZL_POWERSHELL_YAML_VERSION
         # The sign-in method of devops.authentication.method.
-        if ($env:AZL_AUTH_METHOD -eq "oidc") { $env:ARM_USE_OIDC = "true"; $env:ARM_CLIENT_SECRET = $null } else { $env:ARM_USE_OIDC = "false"; $env:ARM_OIDC_TOKEN = $null }
+        if ($env:AZL_AUTH_METHOD -eq "oidc") { $env:ARM_USE_OIDC = "true" }
         $null = New-Item -ItemType Directory -Path $env:CICD_WORK -Force
         & $env:CICD_TASK06 -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -WorkingDirectory $env:CICD_WORK
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -92,7 +92,7 @@ cicd-infra:apply:
       pwsh -NoProfile -Command '
         . ./pipelines/gitlab/Use-AzlGitLabTool.ps1 -Tool Terraform, Modules -TerraformVersion $env:AZL_TERRAFORM_VERSION -PowerShellYamlVersion $env:AZL_POWERSHELL_YAML_VERSION
         # The sign-in method of devops.authentication.method.
-        if ($env:AZL_AUTH_METHOD -eq "oidc") { $env:ARM_USE_OIDC = "true"; $env:ARM_CLIENT_SECRET = $null } else { $env:ARM_USE_OIDC = "false"; $env:ARM_OIDC_TOKEN = $null }
+        if ($env:AZL_AUTH_METHOD -eq "oidc") { $env:ARM_USE_OIDC = "true" }
         & $env:CICD_TASK06 -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -PlanFile "$env:CICD_WORK/cicd-infra.tfplan" -Apply
         exit $LASTEXITCODE
       '

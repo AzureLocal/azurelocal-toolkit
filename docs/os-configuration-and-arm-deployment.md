@@ -426,7 +426,7 @@ All run `Invoke-AzureLocalOsConfiguration.ps1 -InfrastructureFile ... -HandoffPa
 **Sign-in and secrets.** The `AzurePowerShell@5` task signs in through the service connection (workload identity federation preferred; it needs the roles in the table below). The nodes' local administrator password is read from the Key Vault by the script. The pipeline file holds no value of any ID or secret; anything secret comes from the variable group of the parameter `variable_group` (which can be linked to a Key Vault). Task 05 writes the module versions the pipeline installs to the same group (`AZL_AZ_POWERSHELL_VERSION` for the `AzurePowerShell@5` task, `AZL_POWERSHELL_YAML_VERSION`, `AZL_AZ_KEYVAULT_VERSION`). `tests/pipelines/AzureDevOpsOsConfiguration.Tests.ps1` checks the gates, the parameter names against the entry point, PowerShell 7 only and the absence of secrets.
 <!-- ado-pipeline:end -->
 
-**Permissions of the pipeline identity** (the app registration of `azure.automation_identity`, signed in by `devops.authentication.method`: OIDC or the client secret). The cross-tool matrix is in [access-and-connectivity](access-and-connectivity.md).
+**Permissions of the pipeline identity** (the app registration of `azure.automation_identity`, signed in by `devops.authentication.method`: OIDC, no client secret). The cross-tool matrix is in [access-and-connectivity](access-and-connectivity.md).
 
 | Needed for | Role or permission | Scope |
 | --- | --- | --- |
@@ -435,7 +435,7 @@ All run `Invoke-AzureLocalOsConfiguration.ps1 -InfrastructureFile ... -HandoffPa
 | Arc registration of ISO nodes | Azure Connected Machine Onboarding, and the rights the Arc initialization needs in `azure.resource_group` | The resource group |
 | SBE package, `node_pull` | none for the pipeline identity: the nodes read `hardware.sbe.node_pull_url` themselves, so the location needs no Azure role (there is no storage account in this design) | |
 
-No secret is stored in a pipeline file. IDs are variable names (`ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, which task 05 sets; the client secret, with `devops.authentication.method` client_secret, is the masked `ARM_CLIENT_SECRET`).
+No secret is stored in a pipeline file. IDs are variable names (`ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, which task 05 sets; there is no client secret).
 
 ## Remote management security profiles
 

@@ -32,7 +32,7 @@ No secret is in a variable file, and no role generates a password. The LCM user 
 | Variable | The file holds the reference at |
 | --- | --- |
 | `domain_admin_password` | `identity.active_directory.domain_join_account.password`, or `identity.active_directory.lcm_user.password` |
-| `spn_client_secret` | `devops.authentication.client_secret` |
+| `spn_client_secret` | none (the toolkit file holds no client secret; pass it with `-e @vault.yml` at run time) |
 | `lcm_password`, `dc_dsrm_password` | only when the reference is not `keyvault://` |
 | `ansible_password` (Windows runners), `ansible_ssh_private_key_file` (Linux runners, `--private-key`) | |
 | `cicd_runner_registration_token` | (only with `cicd_runner_token_source: variable`) |

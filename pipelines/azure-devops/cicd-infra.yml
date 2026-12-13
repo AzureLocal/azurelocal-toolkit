@@ -6,7 +6,7 @@
 #
 # Sign-in: the service connection of AZL_SERVICE_CONNECTION (devops.pipelines.service_connection; made by task 05 with workload
 # identity federation when devops.authentication.method is oidc). The scripts follow AZL_AUTH_METHOD (devops.authentication.method) from the
-# variable group: oidc takes the federated token of the service connection, client_secret its secret. The identity needs Storage Blob Data
+# variable group: oidc takes the federated token of the service connection (no client secret). The identity needs Storage Blob Data
 # Contributor on the state account, and the roles in docs/cicd-infra-deployment.md.
 # Environment:    the name in variables/approval-environments.yml (AZL_ENVIRONMENT_CICD_INFRA: devops.pipelines.environments.cicd_infra; task 05 lists the
 #                 value to write there, once, in a pull request), with an Approvals check (the manual approval). It is bound when the pipeline is
@@ -126,13 +126,13 @@ stages:
               azureSubscription: ${{ variables.AZL_SERVICE_CONNECTION }}
               scriptType: pscore
               scriptLocation: inlineScript
-              addSpnToEnvironment: true # exposes $env:servicePrincipalId, $env:tenantId and $env:idToken (federation) or $env:servicePrincipalKey (secret)
+              addSpnToEnvironment: true # exposes $env:servicePrincipalId, $env:tenantId and $env:idToken (federation)
               inlineScript: |
                 Install-Module powershell-yaml -RequiredVersion $env:AZL_POWERSHELL_YAML_VERSION -Force -Scope CurrentUser -Repository PSGallery
                 $env:ARM_CLIENT_ID = $env:servicePrincipalId
                 $env:ARM_TENANT_ID = $env:tenantId
                 # The sign-in method of devops.authentication.method (AZL_AUTH_METHOD from the variable group).
-                if ($env:AZL_AUTH_METHOD -eq 'client_secret') { $env:ARM_CLIENT_SECRET = $env:servicePrincipalKey } else { $env:ARM_USE_OIDC = 'true'; $env:ARM_OIDC_TOKEN = $env:idToken }
+                if ($env:AZL_AUTH_METHOD -ne 'oidc') { throw 'devops.authentication.method must be oidc: the toolkit uses no client secret.' } else { $env:ARM_USE_OIDC = 'true'; $env:ARM_OIDC_TOKEN = $env:idToken }
                 & './$(TASK06)' -InfrastructureFile $env:CICD_INFRASTRUCTURE_FILE -WorkingDirectory '$(WORK)'
                 terraform -chdir='$(TF_ROOT)' show -no-color '$(WORK)/cicd-infra.tfplan' | Tee-Object '$(WORK)/plan.txt'
             env:
@@ -210,7 +210,7 @@ stages:
                           $env:ARM_CLIENT_ID = $env:servicePrincipalId
                           $env:ARM_TENANT_ID = $env:tenantId
                           # The sign-in method of devops.authentication.method (AZL_AUTH_METHOD from the variable group).
-                          if ($env:AZL_AUTH_METHOD -eq 'client_secret') { $env:ARM_CLIENT_SECRET = $env:servicePrincipalKey } else { $env:ARM_USE_OIDC = 'true'; $env:ARM_OIDC_TOKEN = $env:idToken }
+                          if ($env:AZL_AUTH_METHOD -ne 'oidc') { throw 'devops.authentication.method must be oidc: the toolkit uses no client secret.' } else { $env:ARM_USE_OIDC = 'true'; $env:ARM_OIDC_TOKEN = $env:idToken }
                           & './$(TASK06)' -InfrastructureFile $env:CICD_INFRASTRUCTURE_FILE -PlanFile '$(Pipeline.Workspace)/cicd-infra-plan/cicd-infra.tfplan' -Apply
                       env:
                         CICD_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}

@@ -638,7 +638,7 @@ devops:
 
   # Tasks 01 and 05. The app registration is azure.automation_identity.name.
   authentication:
-    method: oidc # oidc | client_secret; every pipeline follows it (AZL_AUTH_METHOD)
+    method: oidc # oidc only (no client secret); every pipeline follows it (AZL_AUTH_METHOD)
     roles: ["Contributor", "User Access Administrator"]
     grant_graph_role_management: false
     register_encryption_at_host: true

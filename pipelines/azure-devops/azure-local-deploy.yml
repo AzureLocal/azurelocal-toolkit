@@ -278,8 +278,8 @@ stages:
                           # Az PowerShell for playbook 02, by the sign-in method of devops.authentication.method (AZL_AUTH_METHOD from the variable group).
                           Enable-AzContextAutosave -Scope CurrentUser | Out-Null
                           $connect = @{ ServicePrincipal = $true; Tenant = $env:tenantId; Subscription = $env:ARM_SUBSCRIPTION_ID }
-                          if ($env:AZL_AUTH_METHOD -eq 'client_secret') { Connect-AzAccount -Credential ([pscredential]::new($env:servicePrincipalId, (ConvertTo-SecureString -String $env:servicePrincipalKey -AsPlainText -Force))) @connect | Out-Null }
-                          else { Connect-AzAccount -ApplicationId $env:servicePrincipalId -FederatedToken $env:idToken @connect | Out-Null }
+                          if ($env:AZL_AUTH_METHOD -ne 'oidc') { throw 'devops.authentication.method must be oidc: the toolkit uses no client secret.' }
+                          Connect-AzAccount -ApplicationId $env:servicePrincipalId -FederatedToken $env:idToken @connect | Out-Null
                           $env:ANSIBLE_AZURE_AUTH_SOURCE = 'cli'
                           pip install "ansible-core==$env:AZL_ANSIBLE_CORE_VERSION"
                           ./config/variables/scripts/New-IacVariableFiles.ps1 -InfrastructureFile $env:IAC_INFRASTRUCTURE_FILE -OutputDirectory '$(Agent.TempDirectory)/iac' -Target Ansible

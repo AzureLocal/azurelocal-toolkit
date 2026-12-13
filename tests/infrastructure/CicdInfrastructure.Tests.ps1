@@ -38,7 +38,7 @@ Describe 'Schema 5.5: devops' {
         $f = Get-CicdFinding { param($d) $d.devops.runners[0].registration_secret = 'ghp_notAReference' }
         @($f | Where-Object Severity -eq 'error') | Should -Not -BeNullOrEmpty
     }
-    It 'refuses a plain value for api_token and for the client secret' {
+    It 'refuses a plain value for api_token and any client secret' {
         (Get-CicdFinding { param($d) $d.devops.api_token = 'ghp_value' } | Where-Object Severity -eq 'error') | Should -Not -BeNullOrEmpty
         (Get-CicdFinding { param($d) $d.devops.authentication.client_secret = 'value' } | Where-Object Severity -eq 'error') | Should -Not -BeNullOrEmpty
     }
@@ -99,8 +99,10 @@ Describe 'AZL-070: runners, network and environments' {
         $dup = Get-CicdFinding { param($d) $d.devops.environments[1].name = 'azr-prod-us' }
         $dup | Where-Object { $_.Id -eq 'AZL-070' -and $_.Severity -eq 'error' -and $_.Message -match 'used 2 times' } | Should -Not -BeNullOrEmpty
     }
-    It 'needs the client secret reference for the client_secret method' {
+    It 'refuses the client_secret method and the client_secret key: the toolkit uses no client secret (AZL-070)' {
         $f = Get-CicdFinding { param($d) $d.devops.authentication.method = 'client_secret' }
-        $f | Where-Object { $_.Id -eq 'AZL-070' -and $_.Path -eq 'devops.authentication.client_secret' } | Should -Not -BeNullOrEmpty
+        @($f | Where-Object { $_.Severity -eq 'error' }) | Should -Not -BeNullOrEmpty
+        $f = Get-CicdFinding { param($d) $d.devops.authentication['client_secret'] = 'keyvault://kv-iic-mgmt-01/automation-spn-secret' }
+        @($f | Where-Object { $_.Id -eq 'AZL-070' -and $_.Path -eq 'devops.authentication.client_secret' -and $_.Severity -eq 'error' }) | Should -Not -BeNullOrEmpty
     }
 }

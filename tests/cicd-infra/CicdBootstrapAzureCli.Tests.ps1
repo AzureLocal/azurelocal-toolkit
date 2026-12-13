@@ -141,40 +141,17 @@ Describe 'New-CicdBootstrap.azcli.ps1' {
         @($r.Rows | Where-Object Status -EQ 'Exists').Count | Should -BeGreaterThan 5
     }
 
-    It 'sends a client secret to Key Vault from a file, never on a command line, and does not print it' {
-        Mock Test-AzlSecretReference { $false }
+    It 'refuses a file that asks for a client secret with exit code 2, before any az call and before anything is created or read' {
+        $global:AzlK6Responder = { param($Line) return '' }
         $file = New-InfraFile { param($d) $d.devops.authentication.method = 'client_secret'; $d.devops.authentication.client_secret = 'keyvault://kv-iic-mgmt-01/automation-spn-secret' }
-        $global:AzlK6Responder = {
-            param($Line)
-            if ($Line -like 'ad app list*') { return "[`"$($global:AzlK6App)`"]" }
-            if ($Line -like 'ad sp show*') { return $global:AzlK6Sp }
-            if ($Line -like 'role assignment list*') { return '["Contributor","User Access Administrator"]' }
-            if ($Line -like 'feature show*') { return 'Registered' }
-            & $global:AzlK6Empty $Line
-        }
         $r = Invoke-Tool $file
-        $r.ExitCode | Should -Be 0 -Because $r.Text
-        @(Get-Call 'keyvault secret set').Count | Should -Be 1
-        @(Get-Call 'keyvault secret set')[0] | Should -Match '--vault-name kv-iic-mgmt-01 --name automation-spn-secret --file '
-        @($global:AzlK6Calls | Where-Object { $_ -match [regex]::Escape($global:AzlK6Secret) }).Count | Should -Be 0
-        ($r.Text + ($r.Rows | Out-String)) | Should -Not -Match ([regex]::Escape($global:AzlK6Secret))
-        (Get-Call 'federated-credential').Count | Should -Be 0
-    }
-
-    It 'does not issue a second client secret when the Key Vault secret exists' {
-        Mock Test-AzlSecretReference { $true }
-        $file = New-InfraFile { param($d) $d.devops.authentication.method = 'client_secret'; $d.devops.authentication.client_secret = 'keyvault://kv-iic-mgmt-01/automation-spn-secret' }
-        $global:AzlK6Responder = {
-            param($Line)
-            if ($Line -like 'ad app list*') { return "[`"$($global:AzlK6App)`"]" }
-            if ($Line -like 'ad sp show*') { return $global:AzlK6Sp }
-            if ($Line -like 'role assignment list*') { return '["Contributor","User Access Administrator"]' }
-            if ($Line -like 'feature show*') { return 'Registered' }
-            & $global:AzlK6Empty $Line
-        }
-        $r = Invoke-Tool $file
-        $r.ExitCode | Should -Be 0 -Because $r.Text
-        (Get-Call 'credential reset|secret set').Count | Should -Be 0
+        $r.ExitCode | Should -Be 2
+        $r.Text | Should -Match 'client_secret'
+        $r.Text | Should -Match 'oidc'
+        $global:AzlK6Calls.Count | Should -Be 0
+        $file = New-InfraFile { param($d) $d.devops.authentication['client_secret'] = 'env://X' }
+        (Invoke-Tool $file).ExitCode | Should -Be 2
+        $global:AzlK6Calls.Count | Should -Be 0
     }
 
     It 'takes the federated credential of Azure DevOps from the organization of the platform' {
@@ -209,7 +186,7 @@ Describe 'New-CicdBootstrap.azcli.ps1' {
         $r.Text | Should -Match 'Insufficient privileges'
     }
 
-    It 'ends with exit code 2 and calls nothing when the file is not there, has no devops section or has a client secret method without a reference' {
+    It 'ends with exit code 2 and calls nothing when the file is not there, has no devops section or has a client secret method' {
         (Invoke-Tool (Join-Path $TestDrive 'no-such-file.yml')).ExitCode | Should -Be 2
         (Invoke-Tool (New-InfraFile { param($d) $d.Remove('devops') })).ExitCode | Should -Be 2
         (Invoke-Tool (New-InfraFile { param($d) $d.devops.authentication.method = 'client_secret'; $d.devops.authentication.Remove('client_secret') })).ExitCode | Should -Be 2

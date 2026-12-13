@@ -7,7 +7,7 @@
 #     without the version of devops.pipelines.tool_versions;
 #   - an infrastructure file path literal or a handoff path literal;
 #   - a runner OS label literal, or a hosted image on a job that does more than validate or plan;
-#   - ARM_USE_OIDC or ARM_CLIENT_SECRET chosen without the sign-in method variable AZL_AUTH_METHOD, or a managed identity sign-in;
+#   - ARM_USE_OIDC chosen without the sign-in method variable AZL_AUTH_METHOD, or a managed identity sign-in;
 #   - a deploy branch literal;
 #   - a parameter, input or variable default that is a choice of a deployment.
 # The reviewed allow-list below holds the values the platform fixes: action and task versions, built-in variables, the toolkit's own repository
@@ -198,7 +198,8 @@ Describe 'Runners: the OS label and the runner label come from the variables, an
 }
 
 Describe 'Sign-in: every pipeline follows devops.authentication.method (AZL_AUTH_METHOD)' {
-    It '<File>: ARM_USE_OIDC and ARM_CLIENT_SECRET are set only by AZL_AUTH_METHOD' -ForEach $script:Files {
+    It '<File>: ARM_USE_OIDC is set only by AZL_AUTH_METHOD, and no pipeline names ARM_CLIENT_SECRET' -ForEach $script:Files {
+        (Get-Text $File) | Should -Not -Match 'ARM_CLIENT_SECRET|clientSecret|servicePrincipalKey' -Because 'the toolkit uses no client secret'
         foreach ($l in (Get-CodeLine $File)) {
             if ($l.Text -match '(?<![\w.])(\$env:)?ARM_(USE_OIDC|CLIENT_SECRET)\s*(:|=(?!=))') { $l.Text | Should -Match 'AZL_AUTH_METHOD' -Because "$File line $($l.Number): $($l.Text.Trim())" }
         }
@@ -209,16 +210,14 @@ Describe 'Sign-in: every pipeline follows devops.authentication.method (AZL_AUTH
         $code | Should -Not -Match '(?i)Connect-AzAccount -Identity|az login --identity|ARM_USE_MSI|managed-identity'
         $code | Should -Not -Match 'AZURE_CLIENT_ID|AZURE_TENANT_ID|AZURE_SUBSCRIPTION_ID' -Because 'the sign-in values are ARM_*, the names task 05 sets'
     }
-    It 'GitHub: each azure/login step runs for one method only' -ForEach $script:GitHubFiles {
+    It 'GitHub: the one azure/login step runs for OIDC only' -ForEach $script:GitHubFiles {
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
             $logins = @(@($doc['jobs'][$job]['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' })
             if ($logins.Count -eq 0) { continue }
-            $logins.Count | Should -Be 2 -Because "$File $job signs in by OIDC or by the client secret"
+            $logins.Count | Should -Be 1 -Because "$File $job signs in by OIDC only"
             [string]$logins[0]['if'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'oidc' }}"
-            [string]$logins[1]['if'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'client_secret' }}"
             $logins[0]['with'].Contains('creds') | Should -BeFalse
-            [string]$logins[1]['with']['creds'] | Should -Match 'secrets\.ARM_CLIENT_SECRET'
         }
     }
 }

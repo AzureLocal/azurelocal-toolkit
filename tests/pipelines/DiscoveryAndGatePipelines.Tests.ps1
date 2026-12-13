@@ -212,25 +212,10 @@ Describe 'The pre-cluster verification pipelines' {
             [string]$s[0]['lockBehavior'] | Should -Be 'sequential' -Because "stage $stage"
         }
     }
-    It '<Platform> <Name> signs in with a client secret through toJSON, so a secret with a quote or a backslash cannot break the JSON of creds' -ForEach @($script:Pipelines | Where-Object { $_.Platform -eq 'GitHub' }) {
+    It 'no GitHub pipeline signs in with a client secret: no creds line, no ARM_CLIENT_SECRET' -ForEach $script:GitHubPipelineFiles {
         $text = Get-Text $File
-        $creds = @($text -split "`r?`n" | Where-Object { $_ -match '^\s+creds:' })
-        $creds.Count | Should -BeGreaterThan 0
-        foreach ($line in $creds) {
-            $line | Should -Match 'toJSON\(secrets\.ARM_CLIENT_SECRET\)'
-            $line | Should -Not -Match '"\{1\}"' -Because 'a secret placed between quotes by format() is not escaped'
-            $line | Should -Not -Match '"\{[0-3]\}"'
-        }
-    }
-    It 'every GitHub pipeline builds creds the safe way, and the JSON it makes is valid for a secret that holds a quote or a backslash' -ForEach $script:GitHubPipelineFiles {
-        $lines = @((Get-Text $File) -split "`r?`n" | Where-Object { $_ -match '^\s+creds:' })
-        foreach ($line in $lines) { $line | Should -Match 'toJSON\(secrets\.ARM_CLIENT_SECRET\)' -Because $File }
-        # what the expression makes: format() puts toJSON(value) (a JSON string, with its quotes and escapes) into the template
-        $template = [regex]::Match($lines[0], "format\('(?<t>.*?)',").Groups['t'].Value -replace '\{\{', '{' -replace '\}\}', '}'
-        $secret = 'p"a\ss'
-        $json = $template.Replace('{0}', ($script:Repo | ConvertTo-Json)).Replace('{1}', ($secret | ConvertTo-Json)).Replace('{2}', '"s"').Replace('{3}', '"t"')
-        $parsed = $json | ConvertFrom-Json
-        $parsed.clientSecret | Should -Be $secret
+        @($text -split "`r?`n" | Where-Object { $_ -match '^\s+creds:' }).Count | Should -Be 0 -Because $File
+        $text | Should -Not -Match 'ARM_CLIENT_SECRET|clientSecret'
     }
     It '<Platform> publishes a copy of the folder the script wrote, where the ARM run reads it, and does not pass -ReportDirectory' -ForEach @($script:Pipelines | Where-Object { $_.Name -eq 'pre-cluster-verification' }) {
         $text = Get-Text $File

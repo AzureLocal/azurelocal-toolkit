@@ -2063,8 +2063,8 @@ function Get-CicdFinding {
         }
     }
     $auth = $devops['authentication']
-    if ($auth -is [System.Collections.IDictionary] -and $auth['method'] -eq 'client_secret' -and -not $auth['client_secret']) {
-        New-Finding 'AZL-070' error 'devops.authentication.client_secret' 'method client_secret needs client_secret, the Key Vault reference where task 01 stores the secret.'
+    if ($auth -is [System.Collections.IDictionary] -and ($auth['method'] -eq 'client_secret' -or $auth.Contains('client_secret'))) {
+        New-Finding 'AZL-070' error 'devops.authentication.client_secret' 'The toolkit uses no client secret: set devops.authentication.method to oidc and remove devops.authentication.client_secret.'
     }
 }
 

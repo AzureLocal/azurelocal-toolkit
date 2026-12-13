@@ -24,7 +24,6 @@
 #   ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID  source azure: azure.automation_identity, azure.tenant_id, azure.subscription_id (Azure Stack HCI
 #                          Administrator or Reader on the cluster resource)
 #   AZL_AUTH_METHOD        devops.authentication.method: oidc (the GitLab ID token ARM_OIDC_TOKEN and the federated credential of task 01)
-#                          or client_secret (the masked variable ARM_CLIENT_SECRET, which task 05 reads from Key Vault)
 #   AZL_RUNNER_LABEL       devops.pipelines.runner_label (the tag of the general runner)
 #   AZL_INFRASTRUCTURE_FILE         devops.pipelines.infrastructure_file
 #   AZL_POWERSHELL_YAML_VERSION     devops.pipelines.tool_versions.powershell_yaml
@@ -80,7 +79,6 @@ day2-check-updates-azure:
         . ./pipelines/gitlab/Use-AzlGitLabTool.ps1 -Tool Modules -PowerShellYamlVersion $env:AZL_POWERSHELL_YAML_VERSION
         # The sign-in method of devops.authentication.method.
         if ($env:AZL_AUTH_METHOD -eq "oidc") { az login --service-principal --username $env:ARM_CLIENT_ID --tenant $env:ARM_TENANT_ID --federated-token $env:ARM_OIDC_TOKEN --output none }
-        else { az login --service-principal --username $env:ARM_CLIENT_ID --tenant $env:ARM_TENANT_ID --password $env:ARM_CLIENT_SECRET --output none }
         exit $LASTEXITCODE
       '
   script:
