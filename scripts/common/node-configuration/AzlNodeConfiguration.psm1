@@ -661,7 +661,7 @@ function Compare-AzlNodeState {
             $share = Get-AzlProp $Spec 'SbeShare' $null
             if ($share) {
                 if ([bool](Get-AzlProp $share 'Available' $false)) {
-                    $sbeItems.Add((New-AzlPlanItem $n 'Sbe' ([string]$share.ZipName) 'available on the share' 'not side-loaded (switch off)' Info "package available on the share, not side-loaded (switch off): $($share.PackageName) (family $($share.Family), version $($share.Version)) at $($share.Path). hardware.sbe.delivery is skip, the default; set winrm_copy or node_pull to side-load it during the build. The same files are what the first cluster update imports (Add-SolutionUpdate)."))
+                    $sbeItems.Add((New-AzlPlanItem $n 'Sbe' ([string]$share.ZipName) 'available on the share' 'not side-loaded (switch off)' Info "package available on the share, not side-loaded (switch off): $($share.PackageName) (family $($share.Family), version $($share.Version)) at $($share.Path). side-loading is off (hardware.sbe.delivery is skip or none); set winrm_copy (the default when a package path is set) or node_pull to side-load it during the build. The same files are what the first cluster update imports (Add-SolutionUpdate)."))
                 }
                 else {
                     $sbeItems.Add((New-AzlPlanItem $n 'Sbe' 'package' 'source configured, package not usable from this host' 'package available on the share' Info "SBE source $($share.Path) is configured but the package is not available from this host: $($share.Reason). Nothing is side-loaded (switch off). The pre-cluster verification (SB-002 to SB-004) is the check that blocks on it."))

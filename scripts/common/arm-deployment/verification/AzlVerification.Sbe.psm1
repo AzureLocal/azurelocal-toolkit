@@ -7,8 +7,8 @@
 .DESCRIPTION
     Owner requirement (9 Nov): the SBE package must be downloaded and available on a share the automation can pull it from. It is needed for the
     first cluster update anyway (a vendor whose SBE has no download connector for the cluster reports AdditionalContentRequired; Dell's download is
-    login gated), and optionally at build time. The toolkit still never side-loads it at build time unless the file says so (hardware.sbe.delivery,
-    default skip); these checks are about the package being there and being the right one.
+    login gated), and optionally at build time. The build-time side-load follows the package path (hardware.sbe.delivery, default winrm_copy when a
+    package path is set; node_pull or skip are explicit); these checks are about the package being there and being the right one.
 
       SB-001  the package is required and its source is configured (hardware.sbe.source_path), or the file says not_applicable with a reason
       SB-002  the source is reachable from this host with the credential of the file / Key Vault (read only)

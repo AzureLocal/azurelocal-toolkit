@@ -202,7 +202,7 @@ hardware:
     # Schema 5.4.2 (default winrm_copy since 5.7.0). How the package reaches each node's C:\SBE during OS configuration (Azure Arc Run
     # Command can't carry a file, and there is no storage account route). Left out, it is winrm_copy when bundle_path (or source_path)
     # is set and requirement is not not_applicable; with no package nothing is copied. One of:
-    #   skip        the toolkit does not deliver it; the Sbe step says 'not delivered'; no other step is affected.
+    #   skip        (or none) opts out: the toolkit does not deliver it; the Sbe step says 'not delivered'; no other step is affected.
     #   winrm_copy  (default) the toolkit copies it over WinRM (TCP 5985) from the host it runs on: that host must reach the nodes'
     #               management subnet (the operator host if it can, or a runner). Needs the nodes' local administrator as -Credential.
     #   node_pull   each node downloads it from node_pull_url, which you serve (read-only, no credential in the address) from a
