@@ -228,9 +228,11 @@ function Test-AzlVerifyRoleHeld {
     return ('Owner' -in $Held -and $Role -notin $script:DataPlaneRoles)
 }
 
-function ConvertTo-AzlVerifyRoleCommand {
-    param([string[]]$Role, [string]$Scope)
-    return ((@($Role) | ForEach-Object { "New-AzRoleAssignment -SignInName '<signed-in user>' -RoleDefinitionName '$_' -Scope '$Scope'" }) -join '; ')
+function Get-AzlVerifyTask02Remedy {
+    # The remedy for a missing role (DC-147): Task 02 of Phase 03 assigns it. The identity that runs the script needs a role that can write role assignments.
+    param([Parameter(Mandatory)][string]$RoleSet, [string[]]$Role, [string]$Scope)
+    $roles = if (@($Role).Count) { " Missing at $Scope`: $(@($Role) -join ', ')." } else { '' }
+    return "Run Phase 03 Task 02 (assign RBAC roles): ./Set-DeploymentRoleAssignments.ps1 -InfrastructureFile <infrastructure.yml> -RoleSet $RoleSet -WhatIf, then without -WhatIf. Run it as an identity that holds Role Based Access Control Administrator or User Access Administrator at the scope (the roles listed do not grant role assignment rights); it takes the principal from the file (azure.automation_identity.object_id, azure.arc_registration_identity.object_id) or -PrincipalObjectId and -PrincipalType.$roles"
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -387,7 +389,7 @@ function Test-AzlVerifySubscriptionRole {
     $ok = ('Owner' -in $held) -or ('Contributor' -in $held -and 'User Access Administrator' -in $held)
     if ($ok) { return New-AzlVerifyResult Passed "The identity holds $(Join-AzlVerifyList $held) on the subscription." -Evidence "roles: $(Join-AzlVerifyList $held)" }
     $missing = @('Contributor', 'User Access Administrator' | Where-Object { $_ -notin $held })
-    New-AzlVerifyResult Failed "Learn: be a contributor and a user access administrator on the subscription (the deployment Arc-enables the machines and assigns roles). The identity holds: $(if ($held) { Join-AzlVerifyList $held } else { 'no role at this scope' }). Missing: $(Join-AzlVerifyList $missing)." (ConvertTo-AzlVerifyRoleCommand $missing $scope) -Evidence "roles: $(Join-AzlVerifyList $held)"
+    New-AzlVerifyResult Failed "Learn: be a contributor and a user access administrator on the subscription (the deployment Arc-enables the machines and assigns roles). The identity holds: $(if ($held) { Join-AzlVerifyList $held } else { 'no role at this scope' }). Missing: $(Join-AzlVerifyList $missing)." (Get-AzlVerifyTask02Remedy -RoleSet 'DeploymentSubscription' -Role $missing -Scope $scope) -Evidence "roles: $(Join-AzlVerifyList $held)"
 }
 
 function Test-AzlVerifyDeployerRole {
@@ -399,7 +401,7 @@ function Test-AzlVerifyDeployerRole {
     $held = @(Get-AzlVerifyCallerRole $Context $scope)
     $missing = @($script:DeploymentRoles | Where-Object { -not (Test-AzlVerifyRoleHeld -Held $held -Role $_) })
     if (-not $missing) { return New-AzlVerifyResult Passed "The identity holds all $($script:DeploymentRoles.Count) roles Learn lists for the deploying user (directly or through Owner): $(Join-AzlVerifyList $script:DeploymentRoles)." -Evidence "roles: $(Join-AzlVerifyList $held)" }
-    New-AzlVerifyResult Failed "Missing on resource group $($t.ResourceGroup) (or above): $(Join-AzlVerifyList $missing). Learn: assign these to the user who deploys the instance (Azure Stack HCI Administrator and Reader; Key Vault Data Access Administrator, Key Vault Secrets Officer and Key Vault Contributor; Storage Account Contributor). The identity holds: $(if ($held) { Join-AzlVerifyList $held } else { 'nothing here' })." ((@($missing) | ForEach-Object { "New-AzRoleAssignment -SignInName '<signed-in user>' -RoleDefinitionName '$_' -ResourceGroupName '$($t.ResourceGroup)'" }) -join '; ') -Evidence "missing: $(Join-AzlVerifyList $missing)"
+    New-AzlVerifyResult Failed "Missing on resource group $($t.ResourceGroup) (or above): $(Join-AzlVerifyList $missing). Learn: assign these to the user who deploys the instance (Azure Stack HCI Administrator and Reader; Key Vault Data Access Administrator, Key Vault Secrets Officer and Key Vault Contributor; Storage Account Contributor). The identity holds: $(if ($held) { Join-AzlVerifyList $held } else { 'nothing here' })." (Get-AzlVerifyTask02Remedy -RoleSet 'Deployment' -Role $missing -Scope $scope) -Evidence "missing: $(Join-AzlVerifyList $missing)"
 }
 
 function Test-AzlVerifyArcRegistrationRole {
@@ -411,7 +413,7 @@ function Test-AzlVerifyArcRegistrationRole {
     $held = @(Get-AzlVerifyCallerRole $Context $scope)
     $missing = @($script:ArcRegistrationRoles | Where-Object { -not (Test-AzlVerifyRoleHeld -Held $held -Role $_) })
     if (-not $missing) { return New-AzlVerifyResult Passed "The identity may register the machines: $(if ('Owner' -in $held) { 'Owner of the scope' } else { Join-AzlVerifyList $script:ArcRegistrationRoles })." -Evidence "roles: $(Join-AzlVerifyList $held)" }
-    New-AzlVerifyResult Failed "Learn: to register machines as Arc resources be the resource group owner or hold $(Join-AzlVerifyList $script:ArcRegistrationRoles) on the resource group. Missing: $(Join-AzlVerifyList $missing)." ((@($missing) | ForEach-Object { "New-AzRoleAssignment -SignInName '<signed-in user>' -RoleDefinitionName '$_' -ResourceGroupName '$($t.ResourceGroup)'" }) -join '; ') -Evidence "missing: $(Join-AzlVerifyList $missing)"
+    New-AzlVerifyResult Failed "Learn: to register machines as Arc resources be the resource group owner or hold $(Join-AzlVerifyList $script:ArcRegistrationRoles) on the resource group. Missing: $(Join-AzlVerifyList $missing)." (Get-AzlVerifyTask02Remedy -RoleSet 'ArcRegistration' -Role $missing -Scope $scope) -Evidence "missing: $(Join-AzlVerifyList $missing)"
 }
 
 function Test-AzlVerifyHciResourceProvider {

@@ -229,7 +229,7 @@ Describe 'AZ-005 the subscription roles' {
         $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Contributor'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) } }
         $r = (Invoke-AzCheck 'AZ-005' $ctx)[0]
         $r.Status | Should -Be 'Failed'; $r.Message | Should -Match 'User Access Administrator'
-        $r.Remedy | Should -Match "New-AzRoleAssignment .* 'User Access Administrator'"
+        $r.Remedy | Should -Match 'Task 02.*User Access Administrator'
     }
     It 'does not count a role held on a different subscription' {
         $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Owner'; Scope = '/subscriptions/99999999-0000-0000-0000-000000000000' }) } }
@@ -275,6 +275,17 @@ Describe 'AZ-007 the roles Learn lists for the deploying user' {
         $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Contributor'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) } }
         $r = (Invoke-AzCheck 'AZ-007' $ctx)[0]
         $r.Status | Should -Be 'Failed'; $r.Message | Should -Match 'Azure Stack HCI Administrator'
+    }
+    It 'points the remedy at Phase 03 Task 02 and says who can run it (DC-147)' {
+        $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Contributor'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) } }
+        foreach ($check in 'AZ-005', 'AZ-007', 'AZ-008') {
+            $c = if ($check -eq 'AZ-005') { New-AzContext -Override @{ GetCallerRoles = { , @() } } } else { $ctx }
+            $r = (Invoke-AzCheck $check $c)[0]
+            $r.Status | Should -Be 'Failed' -Because $check
+            $r.Remedy | Should -Match 'Task 02' -Because $check
+            $r.Remedy | Should -Match 'Set-DeploymentRoleAssignments.ps1' -Because $check
+            $r.Remedy | Should -Match 'Role Based Access Control Administrator or User Access Administrator' -Because $check
+        }
     }
     It 'is Skipped without the adapter member' { (Invoke-AzCheck 'AZ-007' (New-AzContext -Override @{ GetCallerRoles = $null }))[0].Status | Should -Be 'Skipped' }
 }
