@@ -444,33 +444,39 @@ function Invoke-Action($a) {
         'driver' {
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             $zipPath = Join-Path $sbeDir ([string]$a.zip)
-            $dir = Join-Path 'C:\ProgramData\AzureLocal\drivers' ([string]$a.folder)
-            if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+            # Nothing is left behind: unpack to a temporary folder, install with pnputil (the driver store keeps its own copy) and delete the folder
+            # even when the install fails. A copy an earlier version left under C:\ProgramData\AzureLocal\drivers is removed too.
+            $legacy = Join-Path 'C:\ProgramData\AzureLocal\drivers' ([string]$a.folder)
+            if (Test-Path $legacy) { Remove-Item $legacy -Recurse -Force }
+            $dir = Join-Path ([IO.Path]::GetTempPath()) ('azl-driver-' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            $entryDir = ([string]$a.entry -replace '\\', '/')
-            $entryDir = $entryDir.Substring(0, $entryDir.LastIndexOf('/'))
-            $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
             try {
-                foreach ($e in $zip.Entries) {
-                    $full = $e.FullName -replace '\\', '/'
-                    if (-not $e.Name -or -not $full.StartsWith($entryDir + '/')) { continue }
-                    $out = [IO.Path]::GetFullPath((Join-Path $dir ($full.Substring($entryDir.Length + 1) -replace '/', '\')))
-                    if (-not $out.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase)) { throw ('Entry ' + $full + ' unpacks outside ' + $dir) }
-                    New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
-                    [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $out, $true)
+                $entryDir = ([string]$a.entry -replace '\\', '/')
+                $entryDir = $entryDir.Substring(0, $entryDir.LastIndexOf('/'))
+                $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+                try {
+                    foreach ($e in $zip.Entries) {
+                        $full = $e.FullName -replace '\\', '/'
+                        if (-not $e.Name -or -not $full.StartsWith($entryDir + '/')) { continue }
+                        $out = [IO.Path]::GetFullPath((Join-Path $dir ($full.Substring($entryDir.Length + 1) -replace '/', '\')))
+                        if (-not $out.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase)) { throw ('Entry ' + $full + ' unpacks outside ' + $dir) }
+                        New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
+                        [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $out, $true)
+                    }
                 }
+                finally { $zip.Dispose() }
+                foreach ($cat in @(Get-ChildItem -LiteralPath $dir -Filter '*.cat' -Recurse)) {
+                    $sig = Get-AuthenticodeSignature -LiteralPath $cat.FullName
+                    if ([string]$sig.Status -ne 'Valid') { throw ($cat.Name + ' has signature ' + $sig.Status) }
+                }
+                $infPath = Join-Path $dir ([string]$a.inf)
+                $out = & pnputil.exe /add-driver $infPath /install 2>&1
+                $code = $LASTEXITCODE
+                if ($code -notin 0, 259, 3010) { throw ('pnputil ' + $a.inf + ' exit ' + $code + ': ' + ($out -join ' ')) }
+                if ($code -eq 3010) { $Az.restartRequired = $true }
+                return ('driver ' + $a.inf + ' ' + $a.ver + ' installed (pnputil ' + $code + ')')
             }
-            finally { $zip.Dispose() }
-            foreach ($cat in @(Get-ChildItem -LiteralPath $dir -Filter '*.cat' -Recurse)) {
-                $sig = Get-AuthenticodeSignature -LiteralPath $cat.FullName
-                if ([string]$sig.Status -ne 'Valid') { throw ($cat.Name + ' has signature ' + $sig.Status) }
-            }
-            $infPath = Join-Path $dir ([string]$a.inf)
-            $out = & pnputil.exe /add-driver $infPath /install 2>&1
-            $code = $LASTEXITCODE
-            if ($code -notin 0, 259, 3010) { throw ('pnputil ' + $a.inf + ' exit ' + $code + ': ' + ($out -join ' ')) }
-            if ($code -eq 3010) { $Az.restartRequired = $true }
-            return ('driver ' + $a.inf + ' ' + $a.ver + ' installed (pnputil ' + $code + ')')
+            finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
         }
         'nic-clean' {
             $nic = Get-NicByMac ([string]$a.mac)
