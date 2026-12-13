@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 if (-not $Path) {
-    # The toolkit keeps no Bicep folder of its own; by default every .bicep file under src is checked.
+    # The Bicep templates are in src/bicep; by default every .bicep file under src is checked.
     $Path = Join-Path $repoRoot 'src'
 }
 
@@ -36,8 +36,11 @@ $failures = New-Object System.Collections.Generic.List[object]
 foreach ($file in $bicepFiles) {
     Write-Host "Checking Bicep file: $($file.FullName)" -ForegroundColor Cyan
 
-    $buildOutput = & az bicep build --file $file.FullName 2>&1
+    # --stdout: compile for the check only; without it Bicep writes a .json file next to the template. The ARM JSON on stdout is dropped,
+    # the diagnostics (stderr) are kept.
+    $buildRaw = & az bicep build --file $file.FullName --stdout 2>&1
     $buildExitCode = $LASTEXITCODE
+    $buildOutput = @($buildRaw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() })
     if ($buildOutput.Count -gt 0) {
         $buildOutput | Write-Host
     }

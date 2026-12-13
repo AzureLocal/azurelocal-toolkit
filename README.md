@@ -96,7 +96,7 @@ Terraform handles Azure resource provisioning. PowerShell and Ansible handle on-
 | `pipelines/` | Reusable CI/CD samples for GitLab, GitHub Actions, and Azure DevOps |
 | `repo-management/` | Plans, checklists, reports, helper scripts, and working artifacts for this repo |
 | `scripts/` | PowerShell automation organized by deployment stage plus common helpers and validation tooling |
-| `src/` | Source assets for `ansible/` and `terraform/` (the ARM parameter map and examples are in `config/azure/arm-templates/`) |
+| `src/` | Source assets for `ansible/`, `bicep/` and `terraform/` (the ARM parameter map and examples are in `config/azure/arm-templates/`) |
 | `tests/` | Test scaffolding and future automated validation suites |
 | `tools/` | Standalone utilities such as planning and sizing helpers |
 
@@ -152,6 +152,7 @@ Where supported, automation should consume variables from the shared variable mo
 |------|----------|-------|
 | Ansible | `src/ansible/` | Roles, inventory, collections, and playbooks for on-prem and guest configuration |
 | Terraform | `src/terraform/` | Backend bootstrap, reusable modules, and the Azure Local environment root module |
+| Bicep | `src/bicep/` | Management groups, resource groups, budgets, RBAC, hub network, Arc gateway, Log Analytics and Key Vault modules, one main for each scenario (see `docs/bicep.md`) |
 | Pipeline samples | `pipelines/` | CI/CD examples for multiple platforms |
 | PowerShell deployment scripts | `scripts/deploy/` | Stage-based implementation scripts and orchestration |
 | Validation, handover and day 2 scripts | `scripts/deploy/07-validation-handover/`, `scripts/deploy/08-day2-operations/` | Health checks, handover, updates, node maintenance |
@@ -164,6 +165,8 @@ If you are new to this repository, start with these files:
 |------|----------------|
 | `CONTRIBUTING.md` | Contribution workflow, testing expectations, and coding conventions |
 | `src/terraform/README.md` | Terraform structure and usage |
+| `src/bicep/README.md` | Bicep layout and the parameter-to-key mapping |
+| `docs/bicep.md` | Build, deploy, and which task each Bicep template covers |
 | `src/ansible/README.md` | Ansible structure and execution model |
 | `pipelines/README.md` | CI/CD sample architecture and prerequisites |
 | `repo-management/README.md` | Planning and governance layout for this repo |
