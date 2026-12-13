@@ -179,11 +179,10 @@ if ($biosOverride) {
     }
 }
 
-# The iDRAC baseline is one attribute and it is not a choice of a deployment: IPMI over LAN must be on (Dell iDRAC attribute
-# registry, attribute IPMILan.1.Enable). config/variables/docs/MIGRATION.md, To 5.6.21, Not keys, records why there is no key.
-$IdracIpmiLanAttribute = 'IPMILan.1.Enable'
-$IdracIpmiLanValue = 'Enabled'
-$desiredIdrac = @{ $IdracIpmiLanAttribute = $IdracIpmiLanValue }
+# There is no fixed iDRAC baseline (DC-083). IPMI over LAN was once required here; it is off by default on Dell iDRAC,
+# Dell's iDRAC security guidance says to leave it off unless a tool needs it, no Azure Local deployment step reads it, and
+# switching it on widens the management attack surface. The table stays so a later key can fill it.
+$desiredIdrac = @{}
 
 $report = @()
 $totalPass = 0

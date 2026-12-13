@@ -1,0 +1,104 @@
+name: Lint and test
+
+# CI of the toolkit itself (issue 13): PSScriptAnalyzer on the PowerShell, YAML syntax of the pipeline files and the Pester suites.
+# Nothing here signs in to Azure, reads a secret or writes to a cluster: the tests replace every Az, az and node call with a mock.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: PSScriptAnalyzer and YAML
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the analysis modules
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer, powershell-yaml -Scope CurrentUser -Force
+
+      # PSAvoidUsingConvertToSecureStringWithPlainText is excluded: the two scripts that use it (the cloud witness key and the SBE share
+      # password) receive a secret that is already in memory from Azure or the secret provider and the next call needs a SecureString.
+      - name: PSScriptAnalyzer (Error findings fail the run)
+        shell: pwsh
+        run: |
+          $findings = @(foreach ($path in './scripts', './src', './tools') { Invoke-ScriptAnalyzer -Path $path -Recurse -Severity Error -ExcludeRule PSAvoidUsingConvertToSecureStringWithPlainText })
+          $findings | Format-Table RuleName, ScriptName, Line, Message -AutoSize | Out-String -Width 220
+          if ($findings.Count -gt 0) { throw "$($findings.Count) PSScriptAnalyzer error finding(s)." }
+
+      - name: YAML syntax of the pipeline files and the workflows
+        shell: pwsh
+        run: |
+          Import-Module powershell-yaml
+          $bad = @()
+          foreach ($file in Get-ChildItem -Path ./pipelines, ./.github/workflows -Recurse -Include *.yml, *.yaml) {
+            try { $null = ConvertFrom-Yaml -Yaml (Get-Content -LiteralPath $file.FullName -Raw) }
+            catch { $bad += "$($file.FullName): $($_.Exception.Message)" }
+          }
+          if ($bad) { $bad | ForEach-Object { Write-Error $_ -ErrorAction Continue }; exit 1 }
+
+  discover:
+    name: List the test folders
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      folders: ${{ steps.list.outputs.folders }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        shell: pwsh
+        run: |
+          $folders = @(Get-ChildItem -Path ./tests -Directory | Where-Object { $_.Name -ne 'fixtures' -and (Get-ChildItem -Path $_.FullName -Recurse -Filter *.Tests.ps1 -File) } | ForEach-Object Name | Sort-Object)
+          "folders=$($folders | ConvertTo-Json -Compress -AsArray)" >> $env:GITHUB_OUTPUT
+
+  test:
+    name: Pester ${{ matrix.folder }}
+    needs: discover
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ${{ fromJson(needs.discover.outputs.folders) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Pester and powershell-yaml
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module powershell-yaml -Scope CurrentUser -Force
+
+      - name: Run the Pester tests of the folder
+        shell: pwsh
+        run: |
+          Import-Module Pester -MinimumVersion 5.5.0
+          $config = New-PesterConfiguration
+          $config.Run.Path = "./tests/${{ matrix.folder }}"
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Minimal'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputPath = "testResults-${{ matrix.folder }}.xml"
+          Invoke-Pester -Configuration $config
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.folder }}
+          path: testResults-${{ matrix.folder }}.xml
+          if-no-files-found: ignore

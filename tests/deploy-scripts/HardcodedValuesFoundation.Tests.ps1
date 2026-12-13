@@ -82,12 +82,12 @@ Describe 'Constants Microsoft fixes are named, with their source' {
         (Get-RepoText $path) | Should -Match 'Azure Key Vault service tiers'
         (Get-CodeText $path) | Should -Not -Match "(?<![A-Za-z])Sku = 'Standard'"
     }
-    It 'the iDRAC baseline attribute is a named constant in both scripts' -ForEach @(
+    It 'the iDRAC baseline is empty in both scripts (DC-083: IPMI over LAN is not forced on)' -ForEach @(
         @{ Path = 'scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-04-bios-and-idrac-settings-validation/powershell/Test-BiosIdracSettings.ps1' }
         @{ Path = 'scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-05-bios-and-idrac-settings-remediation/powershell/Set-BiosIdracSettings.ps1' }
     ) {
-        (Get-RepoText $Path) | Should -Match '(?m)^\$IdracIpmiLanAttribute = ''IPMILan\.1#Enable''\r?$'
-        (Get-RepoText $Path) | Should -Match 'Dell iDRAC attribute\s+# registry'
+        (Get-CodeText $Path) | Should -Not -Match 'IPMILan'
+        (Get-RepoText $Path) | Should -Match '(?m)^\$desiredIdrac = @\{\}\r?$'
     }
 }
 

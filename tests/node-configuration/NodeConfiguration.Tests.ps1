@@ -1012,6 +1012,21 @@ Describe 'Node payloads' {
         $text | Should -Match 'Get-FileHash -LiteralPath \$tmp'
         $text | Should -Not -MatchExactly 'sas:|SAS|[Bb]lob'
     }
+    It 'the Apply script unpacks a driver to a temporary folder and deletes it even when the install fails, with nothing left under the drivers folder or C:\SBE (L-356)' {
+        $text = Get-AzlNodePayload -Name Apply
+        $start = $text.IndexOf("'driver' {")
+        $end = $text.IndexOf("'nic-clean' {")
+        $start | Should -BeGreaterThan 0
+        $end | Should -BeGreaterThan $start
+        $driver = $text.Substring($start, $end - $start)
+        $driver | Should -Match "GetTempPath\(\)"
+        $driver | Should -Match 'finally \{ Remove-Item -LiteralPath \$dir -Recurse -Force'
+        $driver | Should -Match 'pnputil\.exe /add-driver \$infPath'
+        $driver | Should -Not -Match '\$dir = Join-Path ''C:\\ProgramData\\AzureLocal\\drivers'''
+        $driver | Should -Not -Match 'C:\\SBE'
+        # the removal of a copy an earlier version left behind
+        $driver | Should -Match 'Remove-Item \$legacy -Recurse -Force'
+    }
     It 'the Apply script never touches a Fibre Channel or iSCSI disk when it clears storage' {
         $text = Get-AzlNodePayload -Name Apply
         $text | Should -Match "'Fibre Channel', 'iSCSI', 'USB'"
