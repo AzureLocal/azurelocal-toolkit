@@ -55,6 +55,7 @@ src/ansible/
 │   ├── hosts.yml.example        # generated: nodes[] and landing_zone.virtual_machines[] (also grouped by role)
 │   └── cicd-runners.yml.example # generated: devops.runners[]
 ├── roles/
+│   ├── azurelocal_bios_idrac_validation/ # read-only BIOS and BMC settings check (starts Test-BiosIdracSettings.ps1)
 │   ├── ad-preparation/          # the OU and the LCM user (New-HciAdObjectsPreCreation), security groups, computer objects
 │   ├── arc-registration/        # Azure Arc registration of the nodes
 │   ├── monitoring-agents/       # Azure Monitor Agent extension, Azure Local Insights step
@@ -62,7 +63,7 @@ src/ansible/
 │   ├── wac-server/              # Windows Admin Center: deferred, no playbook runs it
 │   ├── syslog-receiver/         # syslog forwarding: parked, no playbook runs it
 │   └── cicd_runner/             # self-hosted CI/CD runner on an existing host
-└── playbooks/                   # 00-cicd-runner, 01-ad-preparation, 02-os-configuration, 03-arc-registration, 04-monitoring-setup, 05-management-vms, site
+└── playbooks/                   # 00-cicd-runner, 01-ad-preparation, 02-os-configuration, 03-arc-registration, 04-monitoring-setup, 05-management-vms, 06-bios-idrac-validation, site
 ```
 
 ## Roles
@@ -70,20 +71,23 @@ src/ansible/
 - **domain-controller** (playbook 05): installs AD DS and promotes the VM as a new forest or a replica (`landing_zone.virtual_machines[].dc_promotion`), with the functional levels of `identity.active_directory` and the DSRM password from Key Vault. DNS forwarders: `identity.active_directory.dns_forwarders`; when empty, Azure DNS for a VM in Azure only.
 - **ad-preparation** (playbook 01): runs Microsoft's `New-HciAdObjectsPreCreation` for the one dedicated OU (`identity.active_directory.ou_path`) and the LCM user, creates the security groups of `identity.active_directory.security_groups` in that OU with their members, the computer objects when `precreate_computer_objects` is true, and the conditional forwarders of the Azure Arc zones on a domain controller in Azure.
 - **OS configuration** (playbook 02): runs the role `azurelocal_os_configuration` (its [README](roles/azurelocal_os_configuration/README.md): the variables, the credential, AWX), the front end of `Invoke-AzureLocalOsConfiguration.ps1`, on the controller. The wrapper reads `infrastructure.yml` itself. There is no second implementation in `src/ansible`.
+- **azurelocal_bios_idrac_validation** (playbook 06): the read-only check of the BIOS and BMC settings of the nodes (Part 4, Phase 1, task 04). It starts `Test-BiosIdracSettings.ps1` on the controller; remediation stays PowerShell. See its [README](roles/azurelocal_bios_idrac_validation/README.md).
 - **arc-registration**: checks the endpoints of the cloud (`scenario.cloud`) and runs `Invoke-AzStackHciArcInitialization` on each node.
 - **monitoring-agents**: installs the Azure Monitor Agent extension on each node and notes the Azure Local Insights step. It creates no data collection rule: the rule Insights uses is the one the portal creates (`operations.monitoring.data_collection_rule`).
 - **wac-server**, **syslog-receiver**: out of scope (class d); kept, not run.
 - **cicd_runner**: configures an existing Linux or Windows host as a runner. See `playbooks/00-cicd-runner.yml` and the generated `inventory/cicd-runners.yml`.
 
+For the guide task each role covers, the coverage by task, how to run each playbook and the known gaps, see [docs/ansible.md](../../docs/ansible.md).
+
 ## Collections
 
-| Collection | Version | Purpose |
+| Collection | Version (pinned) | Purpose |
 | --- | --- | --- |
-| `azure.azcollection` | >= 2.4.0 | Azure resource management, Key Vault secrets |
-| `microsoft.ad` | >= 1.5.0 | Active Directory (groups, computers, domain controllers) |
-| `ansible.windows` | >= 2.3.0 | Core Windows modules |
-| `community.windows` | >= 2.2.0 | Extended Windows modules |
-| `community.general` | >= 9.0.0 | General utilities |
+| `azure.azcollection` | 4.3.0 | Azure resource management, Key Vault secrets |
+| `microsoft.ad` | 1.12.1 | Active Directory (groups, computers, domain controllers) |
+| `ansible.windows` | 3.9.2 | Core Windows modules |
+| `community.windows` | 3.3.0 | Extended Windows modules |
+| `community.general` | 14.1.0 | General utilities |
 
 ## Prerequisites
 
