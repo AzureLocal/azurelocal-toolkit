@@ -29,7 +29,7 @@ $env:TF_VAR_vm_admin_password = '<resolve landing_zone.virtual_machines[].admin_
 $env:TF_VAR_vpn_shared_key    = '<resolve landing_zone.connectivity.vpn_gateway.site_to_site[0].shared_key>'
 ```
 
-Run `terraform plan` yourself and read it before `apply`. This repository's tests never run Terraform.
+Run `terraform plan` yourself and read it before `apply`. The repository's tests (`tests/terraform`) run only `terraform fmt -check`, `init -backend=false` and `validate`: never `plan` or `apply`, and no sign-in. The full guide is [`docs/terraform.md`](../../docs/terraform.md); every module has its own README.
 
 ## Where each variable comes from
 
@@ -42,6 +42,10 @@ src/terraform/
 ├── backend/                    # State storage bootstrap (devops.state)
 ├── modules/
 │   ├── landing-zone/           # Management groups, resource groups
+│   ├── resource-providers/     # Resource provider registration
+│   ├── cost-budgets/           # Cost Management budgets
+│   ├── entra-identity/         # Deployment service principal (federated credential), Entra security groups
+│   ├── arc-gateway/            # Azure Arc gateway (azapi)
 │   ├── networking/             # VNet, subnets, NSGs, VPN gateway, Bastion, NAT gateway
 │   ├── identity/               # Key Vaults, role assignments, managed identities
 │   ├── monitoring/             # Log Analytics workspace and action group
@@ -73,12 +77,17 @@ The Microsoft Defender for Cloud security contact and Azure Policy assignments. 
 ### compute
 Management VM shells. Guest configuration is done by Ansible or PowerShell. The admin password goes to the platform Key Vault.
 
+### resource-providers, cost-budgets, entra-identity, arc-gateway
+Added for the guide tasks that had a PowerShell script and no Terraform. Each has a README with inputs, outputs and an example. No root passes them values yet: their variables are not in the registry. See [`docs/terraform.md`](../../docs/terraform.md).
+
 ### cicd-runner
 Self-hosted runners for GitHub Actions, GitLab CI/CD or Azure Pipelines. See [`modules/cicd-runner`](modules/cicd-runner) and [`environments/cicd-infra`](environments/cicd-infra).
 
-## Providers
+## Providers and sign-in
 
-Each module declares `azurerm ~> 4.0` (the identity module also `azuread ~> 3.0`) in its own `required_providers` block. The provider versions are not variables: Terraform does not allow that.
+Every provider block sets `use_oidc = true` (OpenID Connect in a pipeline, the Azure CLI session on a workstation) and every `backend "azurerm"` block sets `use_azuread_auth = true` and `use_oidc = true`. There is no client secret, access key or SAS token anywhere; a test fails if one appears.
+
+Each module declares `azurerm ~> 4.0` (the identity and entra-identity modules `azuread ~> 3.0`, arc-gateway `azapi ~> 2.0`) in its own `required_providers` block. The provider versions are not variables: Terraform does not allow that.
 
 ## Moving an existing landing zone state
 
@@ -122,4 +131,6 @@ The backend blocks are empty (`backend "azurerm" {}`). The settings come from `b
 ```powershell
 terraform fmt -check -recursive src/terraform
 cd src/terraform/environments/azure-local; terraform init -backend=false; terraform validate
+# every module and root, offline:
+Invoke-Pester tests/terraform
 ```
