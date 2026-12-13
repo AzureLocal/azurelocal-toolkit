@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Creates the optional domain join account of infrastructure.yml in Active Directory.
+    Creates the optional domain join account and the optional break-glass account of infrastructure.yml in Active Directory.
 
 .DESCRIPTION
     Phase 01 (Active Directory), Task 04. The LCM deployment user is created by task 01 (Set-ADConfiguration.ps1), as Microsoft's preparation
@@ -13,11 +13,18 @@
     identity.active_directory.domain_join_account.password, in memory only; it is never generated, shown or stored here. The domain's own
     password policy applies: the script sets no "never expires" flag.
 
-    The script creates the account only. It does not give it rights on the OU: delegate "create and delete computer objects" on the OU to it
+    The break-glass account (identity.active_directory.break_glass_account) is created the same way, from its own keys: username (the
+    logon name, sAMAccountName: at most 20 characters, so a name that carries the cluster id will not fit; use a short form), display_name
+    (the long form, for example adm-AzureLocal-BreakGlass-<clusterId>) and password (a secret reference, read in memory, never generated
+    or shown here). It is created enabled, with the password set never to expire and the user unable to change it (Microsoft Learn: Active
+    Directory prerequisites for Azure Local; the account is for emergency access, so nobody rotates it by accident). Without a break_glass_account
+    nothing is created for it.
+
+    The script creates the accounts only. It does not give them rights on the OU: delegate "create and delete computer objects" on the OU to it
     (Microsoft Learn: Custom Active Directory configuration for your Azure Local instance, Required permissions).
 
-    Idempotent. An account of that name is reported as AlreadyExists and left alone. A file without a domain_join_account does nothing and
-    exits 0. -WhatIf changes nothing. The script never deletes an account.
+    Idempotent. An account of that name is reported as AlreadyExists and left alone. A file with neither a domain_join_account nor a
+    break_glass_account does nothing and exits 0 (correct for ZTP: the deployment joins the machines with the LCM user). -WhatIf changes nothing. The script never deletes an account.
 
     With scenario.identity local_identity the instance has no Active Directory: the script does nothing and exits 0.
 
@@ -28,6 +35,7 @@
         scenario.identity
         identity.active_directory.domain_fqdn, .ou_path
         identity.active_directory.domain_join_account.username, .password
+        identity.active_directory.break_glass_account.username, .display_name, .password
 
     Exit codes: 0 the account exists (created now, already there, or planned under -WhatIf) or the file names none; 1 the domain or the OU
     could not be reached, the module is missing, the secret could not be read or the account could not be created; 2 a value in the file is
@@ -82,32 +90,50 @@ if (([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'scenario.
     exit 0
 }
 $directory = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'identity.active_directory'
-$join = Get-Field $directory 'domain_join_account'
-$joinUser = ([string](Get-Field $join 'username' '')).Trim()
-if (-not $joinUser) {
-    Write-Line 'The file has no identity.active_directory.domain_join_account: the LCM user joins the machines, and task 01 creates it. Nothing to do.'
-    exit 0
-}
-$reference = ([string](Get-Field $join 'password' '')).Trim()
 $domain = ([string](Get-Field $directory 'domain_fqdn' '')).Trim()
 $ouPath = ([string](Get-Field $directory 'ou_path' '')).Trim()
 $netbios = ([string](Get-Field $directory 'netbios_name' '')).Trim()
-if (-not $domain) { Exit-InputProblem 'identity.active_directory.domain_fqdn is missing. It is the domain the account is created in.' }
-if (-not $ouPath) { Exit-InputProblem 'identity.active_directory.ou_path is missing. It is the OU the account is created in.' }
-if (-not $reference) { Exit-InputProblem 'identity.active_directory.domain_join_account.password is missing. It is the secret reference of the account''s password.' }
 
 # The account name: a name, NETBIOS\name or name@domain (the forms the registry allows). Only the name part is created.
-$sam = $joinUser
-if ($joinUser -match '^(?<d>[^\\@]+)\\(?<n>[^\\@]+)$') {
-    if ($netbios -and $Matches['d'] -ine $netbios) { Exit-InputProblem "identity.active_directory.domain_join_account.username '$joinUser' names the domain '$($Matches['d'])', not '$netbios'." }
-    $sam = $Matches['n']
+function Resolve-AccountName([string]$KeyPath, [string]$User) {
+    $sam = $User
+    if ($User -match '^(?<d>[^\\@]+)\\(?<n>[^\\@]+)$') {
+        if ($netbios -and $Matches['d'] -ine $netbios) { Exit-InputProblem "$KeyPath.username '$User' names the domain '$($Matches['d'])', not '$netbios'." }
+        $sam = $Matches['n']
+    }
+    elseif ($User -match '^(?<n>[^\\@]+)@(?<d>[^\\@]+)$') {
+        if ($Matches['d'] -ine $domain) { Exit-InputProblem "$KeyPath.username '$User' names the domain '$($Matches['d'])', not '$domain'." }
+        $sam = $Matches['n']
+    }
+    # sAMAccountName: at most 20 characters, none of the characters Microsoft lists (Microsoft Learn: Naming conventions in Active Directory).
+    if ($sam.Length -gt 20 -or $sam -match '["/\\\[\]:;|=,+*?<>@\s]') { Exit-InputProblem "The account name '$sam' ($KeyPath.username) is not valid: at most 20 characters, no space and none of the characters  / \ [ ] : ; | = , + * ? < > @. Give a short logon name; the long form belongs in display_name." }
+    $sam
 }
-elseif ($joinUser -match '^(?<n>[^\\@]+)@(?<d>[^\\@]+)$') {
-    if ($Matches['d'] -ine $domain) { Exit-InputProblem "identity.active_directory.domain_join_account.username '$joinUser' names the domain '$($Matches['d'])', not '$domain'." }
-    $sam = $Matches['n']
+
+$specs = [System.Collections.Generic.List[object]]::new()
+$join = Get-Field $directory 'domain_join_account'
+$joinUser = ([string](Get-Field $join 'username' '')).Trim()
+if ($joinUser) {
+    $key = 'identity.active_directory.domain_join_account'
+    $reference = ([string](Get-Field $join 'password' '')).Trim()
+    if (-not $reference) { Exit-InputProblem "$key.password is missing. It is the secret reference of the account's password." }
+    $specs.Add([pscustomobject]@{ Label = 'domain join account'; Key = $key; Sam = (Resolve-AccountName $key $joinUser); Reference = $reference; DisplayName = ''; Hardened = $false })
 }
-# sAMAccountName: at most 20 characters, none of the characters Microsoft lists (Microsoft Learn: Naming conventions in Active Directory).
-if ($sam.Length -gt 20 -or $sam -match '["/\\\[\]:;|=,+*?<>@\s]') { Exit-InputProblem "The account name '$sam' is not valid: at most 20 characters, no space and none of the characters  / \ [ ] : ; | = , + * ? < > @." }
+$glass = Get-Field $directory 'break_glass_account'
+$glassUser = ([string](Get-Field $glass 'username' '')).Trim()
+if ($glassUser) {
+    $key = 'identity.active_directory.break_glass_account'
+    $reference = ([string](Get-Field $glass 'password' '')).Trim()
+    if (-not $reference) { Exit-InputProblem "$key.password is missing. It is the secret reference of the account's password." }
+    $specs.Add([pscustomobject]@{ Label = 'break-glass account'; Key = $key; Sam = (Resolve-AccountName $key $glassUser); Reference = $reference; DisplayName = ([string](Get-Field $glass 'display_name' '')).Trim(); Hardened = $true })
+}
+if ($specs.Count -eq 0) {
+    Write-Line 'The file has no identity.active_directory.domain_join_account and no break_glass_account: the LCM user joins the machines, and task 01 creates it. Nothing to do.'
+    exit 0
+}
+if (@($specs.Sam | Group-Object { $_.ToLowerInvariant() } | Where-Object Count -GT 1).Count -gt 0) { Exit-InputProblem 'The domain join account and the break-glass account have the same logon name.' }
+if (-not $domain) { Exit-InputProblem 'identity.active_directory.domain_fqdn is missing. It is the domain the accounts are created in.' }
+if (-not $ouPath) { Exit-InputProblem 'identity.active_directory.ou_path is missing. It is the OU the accounts are created in.' }
 
 # ---- preconditions (read only)
 foreach ($cmd in 'Get-ADUser', 'New-ADUser', 'Get-ADOrganizationalUnit') {
@@ -123,24 +149,33 @@ function Add-Row([string]$Account, [string]$Action, [string]$Detail = '') {
     Write-Line ("{0}{1}{2}" -f $tag, $Account, $(if ($Detail) { " ($Detail)" } else { '' }))
 }
 
-try {
-    $ouFound = [bool](Get-ADOrganizationalUnit -Filter "DistinguishedName -eq '$($ouPath.Replace("'", "''"))'" @adCommon)
-    if (Get-ADUser -Filter "SamAccountName -eq '$($sam.Replace("'", "''"))'" @adCommon) { Add-Row $sam 'AlreadyExists' }
-    elseif (-not $ouFound -and -not $WhatIfPreference) { Add-Row $sam 'Failed' "The OU '$ouPath' does not exist. Run task 01 (Set-ADConfiguration.ps1) first." }
-    elseif ($PSCmdlet.ShouldProcess("OU $ouPath", "Create the account '$sam'")) {
-        $secure = $null
-        try { $secure = Get-AzlSecretValue -Reference $reference -Infrastructure $infra }
-        catch {
-            $code = if ($_.Exception.Data.Contains('AzlExit')) { [int]$_.Exception.Data['AzlExit'] } else { 1 }
-            if ($code -eq 2) { Exit-InputProblem "identity.active_directory.domain_join_account.password: $($_.Exception.Message)" }
-            Exit-Failed "The password of the account could not be read: $($_.Exception.Message)"
+$ouFound = $false
+try { $ouFound = [bool](Get-ADOrganizationalUnit -Filter "DistinguishedName -eq '$($ouPath.Replace("'", "''"))'" @adCommon) }
+catch { Exit-Failed "The domain $domain could not be read: $($_.Exception.Message)" }
+foreach ($spec in $specs) {
+    $sam = $spec.Sam
+    try {
+        if (Get-ADUser -Filter "SamAccountName -eq '$($sam.Replace("'", "''"))'" @adCommon) { Add-Row $sam 'AlreadyExists' "$($spec.Label)"; continue }
+        if (-not $ouFound -and -not $WhatIfPreference) { Add-Row $sam 'Failed' "The OU '$ouPath' does not exist. Run task 01 (Set-ADConfiguration.ps1) first."; continue }
+        $what = "Create the $($spec.Label) '$sam'$(if ($spec.Hardened) { ' (enabled, password never expires, user cannot change it)' })"
+        if ($PSCmdlet.ShouldProcess("OU $ouPath", $what)) {
+            $secure = $null
+            try { $secure = Get-AzlSecretValue -Reference $spec.Reference -Infrastructure $infra }
+            catch {
+                $code = if ($_.Exception.Data.Contains('AzlExit')) { [int]$_.Exception.Data['AzlExit'] } else { 1 }
+                if ($code -eq 2) { Exit-InputProblem "$($spec.Key).password: $($_.Exception.Message)" }
+                Exit-Failed "The password of the $($spec.Label) could not be read: $($_.Exception.Message)"
+            }
+            $new = @{ Name = $sam; SamAccountName = $sam; UserPrincipalName = "$sam@$domain"; Path = $ouPath; AccountPassword = $secure; Enabled = $true }
+            if ($spec.DisplayName) { $new.DisplayName = $spec.DisplayName }
+            if ($spec.Hardened) { $new.PasswordNeverExpires = $true; $new.CannotChangePassword = $true }
+            New-ADUser @new @adCommon
+            Add-Row $sam 'Created' $spec.Label
         }
-        New-ADUser -Name $sam -SamAccountName $sam -UserPrincipalName "$sam@$domain" -Path $ouPath -AccountPassword $secure -Enabled $true @adCommon
-        Add-Row $sam 'Created'
+        else { Add-Row $sam 'WouldCreate' $spec.Label }
     }
-    else { Add-Row $sam 'WouldCreate' }
+    catch { Add-Row $sam 'Failed' $_.Exception.Message }
 }
-catch { Add-Row $sam 'Failed' $_.Exception.Message }
 
 $failed = @($rows | Where-Object Action -EQ 'Failed').Count
 $rows

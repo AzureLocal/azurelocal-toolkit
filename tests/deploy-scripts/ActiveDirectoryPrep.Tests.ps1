@@ -29,12 +29,18 @@ BeforeAll {
     function Get-ADComputer { [CmdletBinding()] param([string]$Filter, [string]$Server, [pscredential]$Credential) }
     function New-ADComputer { [CmdletBinding()] param([string]$Name, [string]$Path, [bool]$Enabled, [string]$Server, [pscredential]$Credential) }
     function New-ADGroup { [CmdletBinding()] param([string]$Name, [string]$GroupScope, [string]$GroupCategory, [string]$Path, [string]$Description, [string]$Server, [pscredential]$Credential) }
-    function New-ADUser { [CmdletBinding()] param([string]$Name, [string]$SamAccountName, [string]$UserPrincipalName, [string]$Path, [securestring]$AccountPassword, [bool]$Enabled, [string]$Server, [pscredential]$Credential) }
+    function New-ADUser { [CmdletBinding()] param([string]$Name, [string]$SamAccountName, [string]$UserPrincipalName, [string]$Path, [securestring]$AccountPassword, [bool]$Enabled, [string]$DisplayName, [bool]$PasswordNeverExpires, [bool]$CannotChangePassword, [string]$Server, [pscredential]$Credential) }
+    function Set-ADObject { [CmdletBinding()] param([object]$Identity, [hashtable]$Replace, [string]$Server, [pscredential]$Credential) }
+    function New-PSSession { [CmdletBinding()] param([string]$ComputerName, [pscredential]$Credential) }
+    function Remove-PSSession { [CmdletBinding()] param([object]$Session) }
+    function Invoke-Command { [CmdletBinding()] param([object]$Session, [scriptblock]$ScriptBlock, [object[]]$ArgumentList) }
     function New-HciAdObjectsPreCreation { [CmdletBinding()] param([pscredential]$AzureStackLCMUserCredential, [string]$AsHciOUName) }
 
     $global:AzlAdOu = 'OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud'
+    $global:AzlAdRemoteModuleMissing = $false
     $env:AZL_TEST_LCM_PW = [guid]::NewGuid().ToString('N') + 'Aa1!'
     $env:AZL_TEST_JOIN_PW = [guid]::NewGuid().ToString('N') + 'Aa1!'
+    $env:AZL_TEST_GLASS_PW = [guid]::NewGuid().ToString('N') + 'Aa1!'
 
     function New-InfraFile {
         param([hashtable]$Directory = @{}, [string]$Identity = 'active_directory', [object]$Nodes = $null, [string]$Cluster = 'iic-azl-01')
@@ -76,8 +82,8 @@ BeforeAll {
 
 Describe 'the Active Directory tasks (mocked directory)' {
     AfterAll {
-        Remove-Variable -Name AzlAdOu, AzlAdOuExists, AzlAdParentOus, AzlAdUsers, AzlAdGroupsExisting, AzlAdComputersExisting, AzlAdCalls, AzlAdFilters -Scope Global -ErrorAction SilentlyContinue
-        Remove-Item Env:AZL_TEST_LCM_PW, Env:AZL_TEST_JOIN_PW -ErrorAction SilentlyContinue
+        Remove-Variable -Name AzlAdOu, AzlAdOuExists, AzlAdParentOus, AzlAdUsers, AzlAdGroupsExisting, AzlAdComputersExisting, AzlAdCalls, AzlAdFilters, AzlAdRemoteModuleMissing -Scope Global -ErrorAction SilentlyContinue
+        Remove-Item Env:AZL_TEST_LCM_PW, Env:AZL_TEST_JOIN_PW, Env:AZL_TEST_GLASS_PW -ErrorAction SilentlyContinue
     }
 
     BeforeEach {
@@ -93,7 +99,16 @@ Describe 'the Active Directory tasks (mocked directory)' {
         Mock Get-ADComputer { $n = if ($Filter -match "'(?<n>[^']+)'") { $Matches['n'] } else { '' }; if ($global:AzlAdComputersExisting -contains $n) { [pscustomobject]@{ Name = $n } } }
         Mock New-ADComputer { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'computer'; Name = $Name; Path = $Path; Enabled = $Enabled; Server = $Server }) }
         Mock New-ADGroup { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'group'; Name = $Name; Path = $Path; Scope = $GroupScope; Category = $GroupCategory; Description = $Description; Server = $Server }) }
-        Mock New-ADUser { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'user'; Name = $Name; Sam = $SamAccountName; Upn = $UserPrincipalName; Path = $Path; Enabled = $Enabled; HasPassword = ($null -ne $AccountPassword); Server = $Server }) }
+        Mock New-ADUser { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'user'; Name = $Name; Sam = $SamAccountName; Upn = $UserPrincipalName; Path = $Path; Enabled = $Enabled; HasPassword = ($null -ne $AccountPassword); DisplayName = $DisplayName; NeverExpires = $PasswordNeverExpires; CannotChange = $CannotChangePassword; Server = $Server }) }
+        Mock Set-ADObject { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'gpo'; Identity = $Identity; Options = $Replace['gPOptions']; Server = $Server }) }
+        Mock New-PSSession { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'session'; Computer = $ComputerName; User = $Credential.UserName }); [pscustomobject]@{ Name = 'fake-session' } }
+        Mock Remove-PSSession { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'session-closed' }) }
+        Mock Invoke-Command {
+            if ($null -ne $ArgumentList) {
+                $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'remote-prep'; User = $ArgumentList[0]; PasswordIsTheSecret = ([pscredential]::new('x', $ArgumentList[1]).GetNetworkCredential().Password -eq $env:AZL_TEST_LCM_PW); Ou = $ArgumentList[2] })
+            }
+            else { [bool](-not $global:AzlAdRemoteModuleMissing) }
+        }
         Mock New-HciAdObjectsPreCreation {
             $plain = $AzureStackLCMUserCredential.GetNetworkCredential().Password
             $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'prep'; User = $AzureStackLCMUserCredential.UserName; Ou = $AsHciOUName; PasswordIsTheSecret = ($plain -eq $env:AZL_TEST_LCM_PW) })
@@ -254,6 +269,70 @@ Describe 'the Active Directory tasks (mocked directory)' {
             @($r.Rows | Where-Object Action -EQ 'WouldCreate').Count | Should -Be 3
         }
 
+        It 'blocks inheritance on every parent OU it creates, and on no other OU' {
+            $global:AzlAdOu = 'OU=iic-azl-01,OU=Clusters,OU=Servers,DC=improbability,DC=cloud'
+            try {
+                $global:AzlAdParentOus = @('OU=Servers,DC=improbability,DC=cloud')
+                $r = Invoke-Tool $script:Prep (New-InfraFile -Directory @{ create_parent_ous = $true })
+                $r.ExitCode | Should -Be 0 -Because $r.Text
+                $gpo = @($global:AzlAdCalls | Where-Object Cmd -EQ 'gpo')
+                $gpo.Count | Should -Be 1
+                $gpo[0].Identity | Should -Be 'OU=Clusters,OU=Servers,DC=improbability,DC=cloud'
+                $gpo[0].Options | Should -Be 1
+                @($global:AzlAdCalls.Cmd)[0..1] | Should -Be @('ou', 'gpo')
+            }
+            finally { $global:AzlAdOu = 'OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud' }
+        }
+
+        It 'sets no inheritance block under -WhatIf' {
+            $global:AzlAdParentOus = @()
+            $null = Invoke-Tool $script:Prep (New-InfraFile -Directory @{ create_parent_ous = $true }) -DryRun
+            @($global:AzlAdCalls | Where-Object Cmd -EQ 'gpo').Count | Should -Be 0
+        }
+
+        It 'with -Credential runs Microsoft''s cmdlet in a session opened as that account on the domain, not as the caller' {
+            $cred = [pscredential]::new('domain-admin', (ConvertTo-SecureString ([guid]::NewGuid().ToString('N')) -AsPlainText -Force))
+            $r = Invoke-Tool $script:Prep (New-InfraFile) -Extra @{ Credential = $cred }
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            @($global:AzlAdCalls | Where-Object Cmd -EQ 'prep').Count | Should -Be 0
+            $session = @($global:AzlAdCalls | Where-Object Cmd -EQ 'session')
+            $session.Count | Should -Be 1
+            $session[0].Computer | Should -Be 'improbability.cloud'
+            $session[0].User | Should -Be 'domain-admin'
+            $remote = @($global:AzlAdCalls | Where-Object Cmd -EQ 'remote-prep')
+            $remote.Count | Should -Be 1
+            $remote[0].User | Should -Be 'lcm-iic-azl-01'
+            $remote[0].Ou | Should -Be $global:AzlAdOu
+            $remote[0].PasswordIsTheSecret | Should -BeTrue
+            @($global:AzlAdCalls | Where-Object Cmd -EQ 'session-closed').Count | Should -Be 1
+            $r.Text | Should -Not -Match ([regex]::Escape($env:AZL_TEST_LCM_PW))
+        }
+
+        It 'with -Credential and -PreparationHost opens the session on that host' {
+            $cred = [pscredential]::new('domain-admin', (ConvertTo-SecureString ([guid]::NewGuid().ToString('N')) -AsPlainText -Force))
+            $null = Invoke-Tool $script:Prep (New-InfraFile) -Extra @{ Credential = $cred; PreparationHost = 'dc01.improbability.cloud' }
+            (@($global:AzlAdCalls | Where-Object Cmd -EQ 'session'))[0].Computer | Should -Be 'dc01.improbability.cloud'
+        }
+
+        It 'with -Credential stops with the install command when the module is missing on the host, and creates nothing' {
+            $global:AzlAdRemoteModuleMissing = $true
+            try {
+                $cred = [pscredential]::new('domain-admin', (ConvertTo-SecureString ([guid]::NewGuid().ToString('N')) -AsPlainText -Force))
+                $r = Invoke-Tool $script:Prep (New-InfraFile) -Extra @{ Credential = $cred }
+                $r.ExitCode | Should -Be 1
+                $r.Text | Should -Match 'Install-Module AsHciADArtifactsPreCreationTool'
+                @($global:AzlAdCalls | Where-Object Cmd -EQ 'remote-prep').Count | Should -Be 0
+                @($global:AzlAdCalls | Where-Object Cmd -EQ 'session-closed').Count | Should -Be 1
+            }
+            finally { $global:AzlAdRemoteModuleMissing = $false }
+        }
+
+        It 'with -Credential and -WhatIf opens no session' {
+            $cred = [pscredential]::new('domain-admin', (ConvertTo-SecureString ([guid]::NewGuid().ToString('N')) -AsPlainText -Force))
+            $null = Invoke-Tool $script:Prep (New-InfraFile) -Extra @{ Credential = $cred } -DryRun
+            @($global:AzlAdCalls | Where-Object Cmd -EQ 'session').Count | Should -Be 0
+        }
+
         It 'stops with exit code 1 and does not run Microsoft''s cmdlet when a parent OU cannot be created' {
             $global:AzlAdParentOus = @()
             Mock New-ADOrganizationalUnit { throw 'Access is denied' }
@@ -386,7 +465,9 @@ Describe 'the Active Directory tasks (mocked directory)' {
             $user[0].Path | Should -Be $global:AzlAdOu
             $user[0].Enabled | Should -BeTrue
             $user[0].HasPassword | Should -BeTrue
-            (Get-Content -LiteralPath $script:Accounts -Raw) | Should -Not -Match 'PasswordNeverExpires|GeneratePassword|svc-\$'
+            $user[0].NeverExpires | Should -BeFalse
+            $user[0].CannotChange | Should -BeFalse
+            (Get-Content -LiteralPath $script:Accounts -Raw) | Should -Not -Match 'GeneratePassword|svc-\$'
         }
 
         It 'takes the name part of NETBIOS\name and name@domain, and refuses another domain' {
@@ -407,6 +488,53 @@ Describe 'the Active Directory tasks (mocked directory)' {
             Reset-Directory; $global:AzlAdOuExists = $true
             @((Invoke-Tool $script:Accounts (New-InfraFile -Directory $directory) -DryRun).Rows | Where-Object Action -EQ 'WouldCreate').Count | Should -Be 1
             (Invoke-Tool $script:Accounts (New-InfraFile)).ExitCode | Should -Be 0
+            $global:AzlAdCalls.Count | Should -Be 0
+        }
+
+        It 'creates the break-glass account with its short logon name, the long display name, never expires and cannot change the password' {
+            $directory = @{ break_glass_account = @{ username = 'adm-azl-bg-01'; display_name = 'adm-AzureLocal-BreakGlass-iic-azl-01'; password = 'env://AZL_TEST_GLASS_PW' } }
+            $r = Invoke-Tool $script:Accounts (New-InfraFile -Directory $directory)
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $user = @($global:AzlAdCalls | Where-Object Cmd -EQ 'user')
+            $user.Count | Should -Be 1
+            $user[0].Sam | Should -Be 'adm-azl-bg-01'
+            $user[0].DisplayName | Should -Be 'adm-AzureLocal-BreakGlass-iic-azl-01'
+            $user[0].Enabled | Should -BeTrue
+            $user[0].NeverExpires | Should -BeTrue
+            $user[0].CannotChange | Should -BeTrue
+            $user[0].HasPassword | Should -BeTrue
+            $r.Text | Should -Not -Match ([regex]::Escape($env:AZL_TEST_GLASS_PW))
+        }
+
+        It 'refuses a break-glass logon name of more than 20 characters and says to give a short form (exit 2, nothing created)' {
+            $long = 'adm-AzureLocal-BreakGlass-iic-azl-01'
+            $r = Invoke-Tool $script:Accounts (New-InfraFile -Directory @{ break_glass_account = @{ username = $long; password = 'env://AZL_TEST_GLASS_PW' } })
+            $r.ExitCode | Should -Be 2
+            $r.Text | Should -Match '20 characters'
+            $r.Text | Should -Match 'short logon name'
+            $global:AzlAdCalls.Count | Should -Be 0
+        }
+
+        It 'creates both accounts when the file names both, and refuses the same logon name for both' {
+            $both = @{
+                domain_join_account = @{ username = 'svc-azl-join'; password = 'env://AZL_TEST_JOIN_PW' }
+                break_glass_account = @{ username = 'adm-azl-bg-01'; password = 'env://AZL_TEST_GLASS_PW' }
+            }
+            $r = Invoke-Tool $script:Accounts (New-InfraFile -Directory $both)
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            @($global:AzlAdCalls | Where-Object Cmd -EQ 'user').Sam | Should -Be @('svc-azl-join', 'adm-azl-bg-01')
+            Reset-Directory; $global:AzlAdOuExists = $true
+            $same = @{ domain_join_account = @{ username = 'svc-x'; password = 'env://AZL_TEST_JOIN_PW' }; break_glass_account = @{ username = 'SVC-X'; password = 'env://AZL_TEST_GLASS_PW' } }
+            (Invoke-Tool $script:Accounts (New-InfraFile -Directory $same)).ExitCode | Should -Be 2
+            $global:AzlAdCalls.Count | Should -Be 0
+        }
+
+        It 'leaves a break-glass account that exists, and plans it under -WhatIf' {
+            $directory = @{ break_glass_account = @{ username = 'adm-azl-bg-01'; password = 'env://AZL_TEST_GLASS_PW' } }
+            $global:AzlAdUsers = @('adm-azl-bg-01')
+            @((Invoke-Tool $script:Accounts (New-InfraFile -Directory $directory)).Rows | Where-Object Action -EQ 'AlreadyExists').Count | Should -Be 1
+            Reset-Directory; $global:AzlAdOuExists = $true
+            @((Invoke-Tool $script:Accounts (New-InfraFile -Directory $directory) -DryRun).Rows | Where-Object Action -EQ 'WouldCreate').Count | Should -Be 1
             $global:AzlAdCalls.Count | Should -Be 0
         }
 
@@ -438,7 +566,7 @@ Describe 'the Active Directory tasks (mocked directory)' {
             [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$null)
             $code = ($tokens | Where-Object { $_.Kind -ne 'Comment' } | ForEach-Object { $_.Text }) -join ' '
             $code | Should -Not -Match 'OU=(Computers|ServiceAccounts|Groups|AzureLocal|Servers)'
-            $code | Should -Not -Match 'GRP-|svc-|PasswordNeverExpires|GeneratePassword'
+            $code | Should -Not -Match 'GRP-|svc-|GeneratePassword|adm-AzureLocal'
         }
     }
 }

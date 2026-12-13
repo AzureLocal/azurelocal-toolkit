@@ -16,10 +16,11 @@
     missing). Learn recommends one OU per instance under a single parent OU when many instances are deployed. So before the cmdlet runs, the
     script checks every parent OU of identity.active_directory.ou_path, from the domain down. When one is missing:
         identity.active_directory.create_parent_ous true     the missing parent OUs are created, top-down, with New-ADOrganizationalUnit
-                                                              (protected from accidental deletion, the cmdlet's default); nothing else is set
-                                                              on them (no group policy change)
+                                                              (protected from accidental deletion, the cmdlet's default) and Block Inheritance
+                                                              is set on them
         false or not set (default)                            the script stops with exit 1, names the first missing parent and changes nothing
-    A parent OU that exists is never changed.
+    A parent OU that exists is never changed. A parent OU the script creates gets Block Inheritance (gPOptions 1), as Learn recommends for the
+    parent and the instance OU; Microsoft's cmdlet blocks it on the instance OU itself. Nothing else is set on a created parent.
 
     When identity.active_directory.precreate_computer_objects is true, the script also creates a computer object for each machine (nodes[].name)
     and the cluster (cluster.name) in the OU, as Microsoft Learn allows instead of letting the deployment create them (Custom Active Directory
@@ -32,9 +33,16 @@
 
     With scenario.identity local_identity the instance has no Active Directory: the script does nothing and exits 0.
 
-    The script asks nothing and signs in nowhere. It uses the account that runs it, or -Credential, and needs the ActiveDirectory module
-    (Remote Server Administration Tools or a domain controller), the AsHciADArtifactsPreCreationTool module, and the right to create an OU
-    and a user in the domain.
+    The script asks nothing and signs in nowhere. It needs the ActiveDirectory module (Remote Server Administration Tools or a domain
+    controller) and the right to create an OU and a user in the domain.
+
+    Who runs New-HciAdObjectsPreCreation: Microsoft's cmdlet takes no credential for the directory, it runs as the account of the session. So
+    without -Credential the script calls it as the account that runs the script (which needs the AsHciADArtifactsPreCreationTool module
+    here). With -Credential the script opens a PowerShell session on -PreparationHost (default: the domain, which a domain controller
+    answers) as that account and runs the cmdlet there, so a management host that is not signed in as a domain administrator (for example
+    under Run Command as SYSTEM) can still create the OU and the LCM user. The AsHciADArtifactsPreCreationTool module must then be
+    installed on that host; the script checks it first and stops with the install command when it is not. The LCM password goes to the
+    session as a secure string and is never written or shown.
 
     Values come only from infrastructure.yml (read through Import-AzlInfrastructure):
         scenario.identity
@@ -51,7 +59,11 @@
     The master infrastructure.yml (schema 5). Only the keys above are read; the whole file is not validated here.
 
 .PARAMETER Credential
-    Optional. The account that creates the objects. Without it the account that runs the script is used.
+    Optional. The account that creates the objects. Without it the account that runs the script is used. With it, the preparation runs in a
+    session opened as this account (see the description).
+
+.PARAMETER PreparationHost
+    Optional. The computer (a domain controller) on which the session for -Credential is opened. Default: identity.active_directory.domain_fqdn.
 
 .PARAMETER LogPath
     Optional. Also append the progress lines to this file. Keep it out of the repository.
@@ -77,6 +89,7 @@
 param(
     [Parameter(Mandatory)][string]$InfrastructureFile,
     [pscredential]$Credential,
+    [string]$PreparationHost,
     [string]$LogPath
 )
 Set-StrictMode -Version Latest
@@ -163,9 +176,10 @@ if ($precreateObjects) {
 }
 
 # ---- preconditions (read only)
-$needed = @('Get-ADOrganizationalUnit', 'Get-ADUser', 'New-HciAdObjectsPreCreation')
+$needed = @('Get-ADOrganizationalUnit', 'Get-ADUser')
+if ($Credential) { $needed += 'New-PSSession', 'Invoke-Command' } else { $needed += 'New-HciAdObjectsPreCreation' }
 if ($precreateObjects) { $needed += 'Get-ADComputer', 'New-ADComputer' }
-if ($createParents -and $parentOus.Count -gt 0) { $needed += 'New-ADOrganizationalUnit' }
+if ($createParents -and $parentOus.Count -gt 0) { $needed += 'New-ADOrganizationalUnit', 'Set-ADObject' }
 foreach ($cmd in $needed) {
     if (-not (Get-Command -Name $cmd -ErrorAction SilentlyContinue)) {
         $hint = if ($cmd -eq 'New-HciAdObjectsPreCreation') { 'Install the module: Install-Module AsHciADArtifactsPreCreationTool -Repository PSGallery.' } else { 'Install the ActiveDirectory module (Remote Server Administration Tools) or run the script on a domain controller.' }
@@ -217,7 +231,9 @@ else {
             if ($PSCmdlet.ShouldProcess("domain $domain", "Create the parent OU '$($parent.Dn)'")) {
                 try {
                     New-ADOrganizationalUnit -Name $parent.Name -Path $parent.ParentDn @adCommon
-                    Add-Row "parent OU $($parent.Dn)" 'Created'
+                    # Block Inheritance: gPOptions bit 1 on the OU (what Group Policy Management sets), as Learn recommends for the parent OU.
+                    Set-ADObject -Identity $parent.Dn -Replace @{ gPOptions = 1 } @adCommon
+                    Add-Row "parent OU $($parent.Dn)" 'Created' 'inheritance blocked'
                 }
                 catch { Add-Row "parent OU $($parent.Dn)" 'Failed' $_.Exception.Message; break }
             }
@@ -233,13 +249,29 @@ else {
                     if ($code -eq 2) { Exit-InputProblem "identity.active_directory.lcm_user.password: $($_.Exception.Message)" }
                     Exit-Failed "The password of the LCM user could not be read: $($_.Exception.Message)"
                 }
+                $session = $null
                 try {
-                    $lcmCredential = [pscredential]::new($lcmName, $secure)
-                    New-HciAdObjectsPreCreation -AzureStackLCMUserCredential $lcmCredential -AsHciOUName $ouPath
+                    if ($Credential) {
+                        # Microsoft's cmdlet runs as the account of the session: open it as -Credential, on a host that has the module.
+                        $target = if ($PreparationHost) { $PreparationHost } else { $domain }
+                        $session = New-PSSession -ComputerName $target -Credential $Credential -ErrorAction Stop
+                        $hasModule = [bool](Invoke-Command -Session $session -ScriptBlock { [bool](Get-Module -ListAvailable -Name 'AsHciADArtifactsPreCreationTool') } -ErrorAction Stop)
+                        if (-not $hasModule) { throw "The module AsHciADArtifactsPreCreationTool is not installed on $target. Install it there: Install-Module AsHciADArtifactsPreCreationTool -Repository PSGallery. Or give -PreparationHost a domain controller that has it." }
+                        Invoke-Command -Session $session -ErrorAction Stop -ArgumentList $lcmName, $secure, $ouPath -ScriptBlock {
+                            param($User, $Password, $Ou)
+                            Import-Module AsHciADArtifactsPreCreationTool -ErrorAction Stop
+                            New-HciAdObjectsPreCreation -AzureStackLCMUserCredential ([pscredential]::new($User, $Password)) -AsHciOUName $Ou
+                        } | Out-Null
+                    }
+                    else {
+                        $lcmCredential = [pscredential]::new($lcmName, $secure)
+                        New-HciAdObjectsPreCreation -AzureStackLCMUserCredential $lcmCredential -AsHciOUName $ouPath
+                    }
                     Add-Row "OU $ouPath" 'Created'
                     Add-Row "LCM user $lcmName" 'Created'
                 }
                 catch { Add-Row "OU $ouPath / LCM user $lcmName" 'Failed' $_.Exception.Message }
+                finally { if ($session) { Remove-PSSession -Session $session -ErrorAction SilentlyContinue } }
             }
             else {
                 Add-Row "OU $ouPath" 'WouldCreate'
