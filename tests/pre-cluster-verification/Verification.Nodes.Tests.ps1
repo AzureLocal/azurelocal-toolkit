@@ -156,7 +156,7 @@ Describe 'ND-010 features, ND-011 firmware, ND-012 cluster membership' {
         $r = Invoke-VerRun 'ND-010' $f.World $f.Infra | Where-Object Node -EQ 'n01'
         $r.Status | Should -Be 'Failed'; $r.Remedy | Should -Match 'Install-WindowsFeature -Name Data-Center-Bridging'
     }
-    It 'ND-010 Warning for a missing advised feature' { $f = New-VerFresh; ($f.World.Snapshot['n01'].features | Where-Object n -EQ 'RSAT-AD-PowerShell').installed = $false; (Invoke-VerRun 'ND-010' $f.World $f.Infra | Where-Object Node -EQ 'n01').Status | Should -Be 'Warning' }
+    It 'ND-010 never asks for a feature the toolkit only prefers (DC-151): a missing RSAT or deduplication feature is not reported' { $f = New-VerFresh; $f.World.Snapshot['n01'].features = @($f.World.Snapshot['n01'].features | Where-Object { $_.n -notin 'RSAT-AD-PowerShell', 'FS-Data-Deduplication' }); (Invoke-VerRun 'ND-010' $f.World $f.Infra | Where-Object Node -EQ 'n01').Status | Should -Be 'Passed' }
     It 'ND-011 Failed with Secure Boot off' { $f = New-VerFresh; $f.World.Snapshot['n01'].fw.secureBoot = $false; (Invoke-VerRun 'ND-011' $f.World $f.Infra | Where-Object Node -EQ 'n01').Status | Should -Be 'Failed' }
     It 'ND-011 Failed with TPM 1.2' { $f = New-VerFresh; $f.World.Snapshot['n01'].fw.tpmSpec = '1.2, 2, 1.16'; (Invoke-VerRun 'ND-011' $f.World $f.Infra | Where-Object Node -EQ 'n01').Status | Should -Be 'Failed' }
     It 'ND-011 Warning when the BIOS versions differ' { $f = New-VerFresh; $f.World.Snapshot['n02'].fw.biosVersion = '2.0.9'; @(Invoke-VerRun 'ND-011' $f.World $f.Infra | Where-Object { $_.Status -eq 'Warning' -and $_.Node -eq '*' }).Count | Should -Be 1 }
@@ -294,6 +294,5 @@ Describe 'ND-010 does not ask for Network ATC (the deployment installs it)' {
         $r.Status | Should -Be 'Passed'
         $r.Message | Should -Match 'the deployment installs it'
         (& (Get-Module -All AzlVerification.NodeCommon | Select-Object -First 1) { $script:RequiredFeature }) | Should -Not -Contain 'NetworkATC'
-        (& (Get-Module -All AzlVerification.NodeCommon | Select-Object -First 1) { $script:AdvisedFeature }) | Should -Not -Contain 'NetworkATC'
     }
 }

@@ -165,7 +165,15 @@ Describe 'The verdict' {
         $r.Message | Should -Match 'FK-nodes'
         $r.NextAction | Should -Match 'fix the nodes thing'
         $events = Read-PclEvent $r.EventPath
-        ($events | Where-Object { $_.checkId -eq 'FK-nodes' }).blocking | Should -BeTrue
+        ($events | Where-Object { $_.type -eq 'Check' -and $_.checkId -eq 'FK-nodes' }).blocking | Should -BeTrue
+        # DC-148: the whole list is announced right after RunStarted, before the first result
+        $events[0].type | Should -Be 'RunStarted'
+        $planned = @($events | Where-Object { $_.type -eq 'CheckPlanned' })
+        $planned.Count | Should -BeGreaterThan 0
+        @($planned | Where-Object { $_.status -ne 'Planned' }) | Should -BeNullOrEmpty
+        $firstResult = [array]::IndexOf(@($events | ForEach-Object { $_.type }), 'Check')
+        @($events[0..($firstResult - 1)] | Where-Object { $_.type -eq 'CheckPlanned' }).Count | Should -Be $planned.Count
+        @($events | Where-Object { $_.type -eq 'Check' } | ForEach-Object { $_.checkId } | Select-Object -Unique | Where-Object { $_ -notin @($planned | ForEach-Object { $_.checkId }) }) | Should -BeNullOrEmpty
         $events[-1].verdict | Should -Be 'Fail'
     }
     It 'is not blocked by a Warning' {
@@ -187,7 +195,7 @@ Describe 'The verdict' {
         $w = New-PclWorld; $w.Status['azure'] = 'Failed'; $w.Message['azure'] = 'x' * 6000
         $r = Invoke-PclRun -World $w
         (Get-PclCheck $r 'FK-azure').Message | Should -Match ('x{6000}')
-        (Read-PclEvent $r.EventPath | Where-Object { $_.checkId -eq 'FK-azure' }).message.Length | Should -BeGreaterThan 6000
+        (Read-PclEvent $r.EventPath | Where-Object { $_.type -eq 'Check' -and $_.checkId -eq 'FK-azure' }).message.Length | Should -BeGreaterThan 6000
     }
 }
 

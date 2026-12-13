@@ -166,6 +166,12 @@ Invoke-Section 'nics' {
             }
             $dhcpState = ''
             if ($ipif) { $dhcpState = [string]$ipif.Dhcp }
+            # IPv4 autoconfiguration (link-local 169.254 addresses) is separate from DHCP: 1 = on (the Windows default), 0 = off.
+            $autoconf = 1
+            try {
+                $av = (Get-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $a.InterfaceGuid) -Name IPAutoconfigurationEnabled -ErrorAction Stop).IPAutoconfigurationEnabled
+                if ($null -ne $av) { $autoconf = [int]$av }
+            } catch { $autoconf = 1 }
             # Whether the adapter is real hardware, and where it sits on the PCI bus: the NicNames step refuses a virtual device, and reports a PCI location that differs from the file.
             $hwif = $true
             if ($a.PSObject.Properties['HardwareInterface']) { $hwif = [bool]$a.HardwareInterface }
@@ -181,7 +187,7 @@ Invoke-Section 'nics' {
                 }
             } catch { $loc = $null }
             [pscustomobject]@{ n = $a.Name; mac = (Get-MacKey $a.MacAddress); st = [string]$a.Status; pci = $pci; drv = [string]$a.DriverVersionString
-                desc = [string]$a.InterfaceDescription; dhcp = $dhcpState; ips = $ips; gw = $gw; dns = $dns; vlan = $vlan; mtu = $mtu; routes = $routes; hwif = $hwif; loc = $loc }
+                desc = [string]$a.InterfaceDescription; dhcp = $dhcpState; autoconf = $autoconf; ips = $ips; gw = $gw; dns = $dns; vlan = $vlan; mtu = $mtu; routes = $routes; hwif = $hwif; loc = $loc }
         })
 }
 
@@ -189,11 +195,13 @@ Invoke-Section 'nics' {
 Invoke-Section 'remote' {
     $svc = Get-Service WinRM
     $listeners = @(Get-ChildItem WSMan:\localhost\Listener -ErrorAction SilentlyContinue).Count
+    # A listener for every address (Address=*): one for the management address only is not reached when a node connects to its own name and tries another address (a link-local one).
+    $allListener = @(Get-ChildItem WSMan:\localhost\Listener -ErrorAction SilentlyContinue | Where-Object { @($_.Keys) -contains 'Address=*' -and @($_.Keys) -contains 'Transport=HTTP' }).Count
     $deny = (Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server').fDenyTSConnections
     $rdpRules = @(Get-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Enabled -eq 'True' }).Count
     $icmp4 = @(Get-NetFirewallRule -Name 'FPS-ICMP4-ERQ-In' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Enabled -eq 'True' }).Count
     $icmp6 = @(Get-NetFirewallRule -Name 'FPS-ICMP6-ERQ-In' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Enabled -eq 'True' }).Count
-    $Az.remote = [pscustomobject]@{ winrm = [string]$svc.Status; winrmStart = [string]$svc.StartType; listeners = $listeners; rdpDeny = [int]$deny; rdpRules = $rdpRules; icmp4 = $icmp4; icmp6 = $icmp6 }
+    $Az.remote = [pscustomobject]@{ winrm = [string]$svc.Status; winrmStart = [string]$svc.StartType; listeners = $listeners; allListener = $allListener; rdpDeny = [int]$deny; rdpRules = $rdpRules; icmp4 = $icmp4; icmp6 = $icmp6 }
 }
 
 # ---- time
@@ -407,7 +415,10 @@ function Invoke-Action($a) {
             Set-Service -Name WinRM -StartupType Automatic
             if ((Get-Service WinRM).Status -ne 'Running') { Start-Service WinRM }
             if (@(Get-ChildItem WSMan:\localhost\Listener -ErrorAction SilentlyContinue).Count -eq 0) { Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null }
-            return 'WinRM running, automatic, listening'
+            if (@(Get-ChildItem WSMan:\localhost\Listener -ErrorAction SilentlyContinue | Where-Object { @($_.Keys) -contains 'Address=*' -and @($_.Keys) -contains 'Transport=HTTP' }).Count -eq 0) {
+                New-WSManInstance -ResourceURI winrm/config/Listener -SelectorSet @{ Address = '*'; Transport = 'HTTP' } -ValueSet @{} | Out-Null
+            }
+            return 'WinRM running, automatic, listening on every address'
         }
         'rdp' {
             Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
@@ -477,8 +488,10 @@ function Invoke-Action($a) {
             if (-not $nic) { throw ('No port with MAC ' + $a.mac) }
             Set-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -Dhcp Disabled
             Get-NetRoute -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
-            Get-NetIPAddress -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '169.254.*' } | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
-            return ($nic.Name + ': DHCP off, no address, no default route')
+            # IPv4 autoconfiguration off too: DHCP off alone leaves Windows assigning a link-local (169.254) address to the port, and a node that tries it when it connects to its own name fails.
+            Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $nic.InterfaceGuid) -Name IPAutoconfigurationEnabled -Value 0 -Type DWord
+            Get-NetIPAddress -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
+            return ($nic.Name + ': DHCP off, link-local autoconfiguration off, no address, no default route')
         }
         'nic-static' {
             $nic = Get-NicByMac ([string]$a.mac)

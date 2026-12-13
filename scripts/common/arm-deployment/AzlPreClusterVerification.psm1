@@ -507,21 +507,22 @@ function Write-AzlPclEvent {
         Appends one line to precluster-verification-events.jsonl (UTF-8 without BOM, one JSON object per line). Never throws.
     .DESCRIPTION
         Fields on every line: schema, runId, seq, ts, type, checkId, category, title, status, node, message, remedy, source, blocking.
+        CheckPlanned (one per selected check, right after RunStarted, status Planned, node *) lists what the run will check, so a viewer shows the whole list from the first events.
         RunCompleted adds verdict, counts, fileHash and expiresUtc. Text is never truncated; secrets are scrubbed.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)][ValidateSet('RunStarted', 'Check', 'RunCompleted')][string]$Type, $Check, $Result, [System.Collections.IDictionary]$Extra)
+    param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)][ValidateSet('RunStarted', 'CheckPlanned', 'Check', 'RunCompleted')][string]$Type, $Check, $Result, [System.Collections.IDictionary]$Extra)
     if (-not $Run.EventPath) { return $false }
     try {
         $Run.Seq++
         $entry = [ordered]@{
             schema = 1; runId = $Run.RunId; seq = $Run.Seq; ts = (& $Run.Adapter.Now).ToUniversalTime().ToString('o', [cultureinfo]::InvariantCulture); type = $Type
             checkId = $(if ($Check) { $Check.Id } else { '' }); category = $(if ($Check) { $Check.Category } else { '' }); title = $(if ($Check) { $Check.Title } else { '' })
-            status = $(if ($Result) { $Result.Status } else { '' }); node = $(if ($Result) { $Result.Node } else { '*' })
+            status = $(if ($Result) { $Result.Status } elseif ($Type -eq 'CheckPlanned') { 'Planned' } else { '' }); node = $(if ($Result) { $Result.Node } else { '*' })
             message = $(if ($Result) { Hide-AzlPclSecret $Result.Message } elseif ($Extra -and $Extra.Contains('message')) { Hide-AzlPclSecret ([string]$Extra['message']) } else { '' })
             remedy = $(if ($Result) { Hide-AzlPclSecret $Result.Remedy } else { '' }); source = $(if ($Check) { $Check.Source } else { '' })
-            blocking = $(if ($Result) { [bool]$Result.Blocking } else { $false })
+            blocking = $(if ($Result) { [bool]$Result.Blocking } elseif ($Type -eq 'CheckPlanned' -and $Check) { [bool]$Check.Blocking } else { $false })
         }
         if ($Type -eq 'RunCompleted') { foreach ($k in 'verdict', 'counts', 'fileHash', 'expiresUtc') { $entry[$k] = $Extra[$k] } }
         $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject $entry -Compress -Depth 5) + "`n")
@@ -917,7 +918,8 @@ function Invoke-AzlPclCheckSet {
             $blocking = (($r.Status -eq 'Failed') -and $def.Blocking) -or (($r.Status -eq 'Skipped') -and $def.Blocking -and -not $isAccepted)
             $message = $r.Message
             if ($r.Status -eq 'Skipped') {
-                $message += $(if ($isAccepted) { " [Skipped; ACCEPTED by the operator with -AcceptSkipped $($def.Id)]" } else { " [Skipped checks block the verdict: fix the cause, or accept this check with -AcceptSkipped $($def.Id)]" })
+                # Say whether this skip stops the gate: a blocking check that is skipped does, a non-blocking one (RD-006, RD-007) does not (DC-152).
+                $message += $(if ($isAccepted) { " [Skipped; ACCEPTED by the operator with -AcceptSkipped $($def.Id)]" } elseif ($def.Blocking) { " [Skipped checks block the verdict: fix the cause, or accept this check with -AcceptSkipped $($def.Id)]" } else { " [Skipped; $($def.Id) is not a blocking check, so this does not block the verdict]" })
             }
             $final = [pscustomobject]@{
                 Id = $def.Id; Category = $def.Category; Title = $def.Title; Source = $def.Source; Status = [string]$r.Status; Node = [string]$r.Node
@@ -1074,6 +1076,8 @@ function Invoke-AzlPreClusterVerification {
         $runState = [pscustomobject]@{ RunId = $runId; EventPath = $eventPath; Seq = 0; Adapter = $Adapter }
         $started = (& $Adapter.Now).ToUniversalTime()
         $null = Write-AzlPclEvent -Run $runState -Type RunStarted -Extra @{ message = "Pre-cluster verification of $cluster started: $($selected.Count) checks, $($ctx.Nodes.Count) node(s), categories $(if ($categories) { $categories -join ', ' } else { 'all' }), -Fix $([bool]$Fix)." }
+        # The whole list of checks the run will do, before the first one runs: a viewer (Sonar) shows every row as Planned and updates each when its Check event arrives (DC-148).
+        foreach ($plannedDef in $selected) { $null = Write-AzlPclEvent -Run $runState -Type CheckPlanned -Check $plannedDef }
         $runCompleted = $false
         try {
         # The Environment Checker: only with -InstallEnvironmentChecker is it put on the nodes, and (Learn: remove it before the deployment) taken off again at the end.

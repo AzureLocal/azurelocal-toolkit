@@ -605,8 +605,10 @@ function Compare-AzlNodeState {
         if ($profileSpec -and $profileState) { foreach ($i in @(Compare-AzlRemotingState -Spec $profileSpec -State $profileState)) { & $add $i } }
         elseif (-not $r) { & $add (New-AzlPlanItem $n 'RemoteManagement' 'state' 'unreadable' 'readable' Info (Get-AzlProp $State 'err.remote' '')) }
         else {
-            $ok = $r.winrm -eq 'Running' -and $r.winrmStart -eq 'Automatic' -and $r.listeners -gt 0
-            & $add (New-AzlPlanItem $n 'RemoteManagement' 'WinRM' "$($r.winrm)/$($r.winrmStart), $($r.listeners) listener(s)" 'Running/Automatic with a listener' $(if ($ok) { 'Ok' } else { 'Change' }) '' $(if (-not $ok) { @{ id = 'RemoteManagement/WinRM'; kind = 'winrm' } }))
+            # allListener: listeners for every address (Address=*). A state read by an older toolkit does not say, and is not changed for it.
+            $allListener = Get-AzlProp $r 'allListener' $null
+            $ok = $r.winrm -eq 'Running' -and $r.winrmStart -eq 'Automatic' -and $r.listeners -gt 0 -and ($null -eq $allListener -or [int]$allListener -gt 0)
+            & $add (New-AzlPlanItem $n 'RemoteManagement' 'WinRM' "$($r.winrm)/$($r.winrmStart), $($r.listeners) listener(s)$(if ($null -ne $allListener) { ", $allListener for every address" })" 'Running/Automatic with a listener for every address' $(if ($ok) { 'Ok' } else { 'Change' }) '' $(if (-not $ok) { @{ id = 'RemoteManagement/WinRM'; kind = 'winrm' } }))
             $ok = $r.rdpDeny -eq 0 -and $r.rdpRules -gt 0
             & $add (New-AzlPlanItem $n 'RemoteManagement' 'RDP' "deny=$($r.rdpDeny), $($r.rdpRules) rule(s)" 'allowed, firewall group on' $(if ($ok) { 'Ok' } else { 'Change' }) '' $(if (-not $ok) { @{ id = 'RemoteManagement/RDP'; kind = 'rdp' } }))
             $ok = $r.icmp4 -gt 0 -and $r.icmp6 -gt 0
@@ -798,9 +800,12 @@ function Compare-AzlNodeState {
             }
             switch ($port.IpAssignment) {
                 'none' {
-                    $dirty = $nic.dhcp -eq 'Enabled' -or $routable.Count -gt 0 -or $hasGw
-                    $current = "dhcp $($nic.dhcp), $(if ($routable.Count) { $routable -join ',' } else { 'no address' }), $(if ($hasGw) { 'gateway' } else { 'no gateway' })"
-                    & $add (New-AzlPlanItem $n 'Network' $label $current 'dhcp off, no address, no gateway' $(if ($dirty) { 'Change' } else { 'Ok' }) '' $(if ($dirty) { @{ id = "Network/$($nic.mac)"; kind = 'nic-clean'; mac = $nic.mac } }))
+                    # Link-local (169.254) autoconfiguration is on by default even with DHCP off; a state without the field (an older read) is not changed for it.
+                    $autoconf = Get-AzlProp $nic 'autoconf' $null
+                    $linkLocal = @($nic.ips | Where-Object { $_ -like '169.254.*' }).Count -gt 0
+                    $dirty = $nic.dhcp -eq 'Enabled' -or $routable.Count -gt 0 -or $hasGw -or $linkLocal -or ($null -ne $autoconf -and [int]$autoconf -ne 0)
+                    $current = "dhcp $($nic.dhcp), $(if ($null -ne $autoconf) { "link-local autoconfiguration $(if ([int]$autoconf -eq 0) { 'off' } else { 'on' }), " })$(if ($routable.Count) { $routable -join ',' } else { 'no address' }), $(if ($hasGw) { 'gateway' } else { 'no gateway' })"
+                    & $add (New-AzlPlanItem $n 'Network' $label $current 'dhcp off, link-local autoconfiguration off, no address, no gateway' $(if ($dirty) { 'Change' } else { 'Ok' }) '' $(if ($dirty) { @{ id = "Network/$($nic.mac)"; kind = 'nic-clean'; mac = $nic.mac } }))
                 }
                 'static' {
                     $want = "$($port.IpAddress)/$($port.PrefixLength)"

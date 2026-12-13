@@ -406,6 +406,16 @@ function Compare-AzlRemotingState {
     # of this host that is outside it would lock this host out of the node. Nothing of this step is applied then: every change becomes Blocked.
     $source = [string]$Spec.SourceAddress
     $scope = @($p.Firewall.RemoteAddress)
+    # When this host reaches the node through address translation, the node sees another address than this host's own. The node reports the addresses of its established
+    # WinRM connections; when there is exactly one, it is the connection this read came in on, and that address is the one the firewall scope will see (DC-123).
+    $peers = @(Get-RmProp $State 'peers' @() | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' })
+    if ($peers.Count -eq 1 -and $peers[0] -ne $source) {
+        $seen = $peers[0]
+        if ($source -and -not (Test-AzlAddressInScope -Address $source -Scope $scope) -and (Test-AzlAddressInScope -Address $seen -Scope $scope)) {
+            $items.Insert(0, (Get-RmPlanItem $n 'operator access' "this host connects from $source, the node sees $seen" "inside $($scope -join ', ')" Info "This host reaches $n through address translation: the node sees $seen, which is in the firewall scope the class $($p.Class) sets on the node. The address of this host itself ($source) is not the one that counts."))
+        }
+        $source = $seen
+    }
     if ($source -and -not (Test-AzlAddressInScope -Address $source -Scope $scope)) {
         $why = "This host reaches $n from $source, which is not in the firewall scope the class $($p.Class) sets on the node ($($scope -join ', ')). Applying it would lock this host out. Add $source (or its network) to os_configuration.remoting.allowed_source_cidrs, or run from a host inside the scope."
         foreach ($i in @($items | Where-Object { $_.Action -eq 'Change' -and $_.Apply -and $_.Apply.kind -eq 'remoting' })) { $i.Action = 'Blocked'; $i.Apply = $null; $i.Note = ("Not applied: " + $why) }

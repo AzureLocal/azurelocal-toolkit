@@ -84,14 +84,13 @@ Describe 'The run settings that replace the literals of the run' {
         $s.verificationPortTimeoutSeconds | Should -Be 3
         $s.verificationWebTimeoutSeconds | Should -Be 6
         $s.verificationResultFutureToleranceMinutes | Should -Be 5
-        @($s.verificationAdvisedFeatures) | Should -Be @('RSAT-AD-PowerShell', 'RSAT-Clustering-PowerShell')
+        @($s.Keys) | Should -Not -Contain 'verificationAdvisedFeatures'
     }
     It 'take a value from -Settings' {
-        $s = Get-AzlArmRunSetting -Settings @{ providerRegistrationTimeoutMinutes = 30; verificationLdapTimeoutSeconds = 45; deploymentNamePrefix = 'IIC-Prod'; verificationAdvisedFeatures = @('RSAT-AD-PowerShell') }
+        $s = Get-AzlArmRunSetting -Settings @{ providerRegistrationTimeoutMinutes = 30; verificationLdapTimeoutSeconds = 45; deploymentNamePrefix = 'IIC-Prod' }
         $s.providerRegistrationTimeoutMinutes | Should -Be 30
         $s.verificationLdapTimeoutSeconds | Should -Be 45
         $s.deploymentNamePrefix | Should -Be 'iic-prod'
-        @($s.verificationAdvisedFeatures) | Should -Be @('RSAT-AD-PowerShell')
     }
     It 'refuse a limit below 1 and a prefix that Azure would not take' {
         { Get-AzlArmRunSetting -Settings @{ providerRegistrationPollSeconds = 0 } } | Should -Throw '*must be 1 or more*'
@@ -107,8 +106,7 @@ Describe 'The run settings that replace the literals of the run' {
         Get-AzlArmRunSettingValue -Settings ([ordered]@{ verificationWebTimeoutSeconds = 9 }) -Name verificationWebTimeoutSeconds | Should -Be 9
         Get-AzlArmRunSettingValue -Settings ([ordered]@{}) -Name verificationWebTimeoutSeconds | Should -Be 6
         Get-AzlArmRunSettingValue -Settings $null -Name verificationWebTimeoutSeconds | Should -Be 6
-        $list = Get-AzlArmRunSettingValue -Settings $null -Name verificationAdvisedFeatures
-        @($list).Count | Should -Be 2
+        { Get-AzlArmRunSettingValue -Settings $null -Name verificationAdvisedFeatures } | Should -Throw '*Unknown run setting*'
         { Get-AzlArmRunSettingValue -Settings $null -Name noSuchSetting } | Should -Throw "*Unknown run setting*"
     }
 }

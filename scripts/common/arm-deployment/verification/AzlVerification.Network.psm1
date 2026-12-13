@@ -581,7 +581,8 @@ function Get-AzlVerificationCheckDefinition {
                         $vlan = Get-AzlProp $nic 'vlan' $null
                         $rows.Add("file '$($p.Name)' | MAC $(Format-AzlVerMac $p.Mac) | OS '$os' | $($nic.st) | ${g}G | roles $($p.Roles -join '+') | intent $(if ($mine) { $mine.Name } else { '-' })$(if ($null -ne $vlan -and "$vlan" -ne '') { " | VLAN $vlan" })")
                     }
-                    if (-not $reportMap) { $unread.Add('no OS configuration report was given, so the names the deployment will use were not compared with the node') }
+                    # The NICs are read from the node by MAC. The OS configuration report only adds a comparison of the names; without it the check still passes or fails on what the node says.
+                    $noReportNote = if (-not $reportMap) { "`nNo OS configuration report was given, so the names the deployment will use were not compared with the node (the NICs above were read from the node)." } else { '' }
                     # Speed of the ports of one intent is one speed.
                     foreach ($i in $intents) {
                         $sp = @($i.Adapters | Where-Object { $resolved.ContainsKey($_) -or ($byName.ContainsKey($_.ToLowerInvariant()) -and $resolved.ContainsKey($byName[$_.ToLowerInvariant()].Name)) } | ForEach-Object { $key = if ($resolved.ContainsKey($_)) { $_ } else { $byName[$_.ToLowerInvariant()].Name }; [math]::Round([double](Get-AzlProp $resolved[$key] 'speed' 0) / 1e9, 1) })
@@ -634,9 +635,9 @@ function Get-AzlVerificationCheckDefinition {
                     $table = $rows -join "`n"
                     $fixPorts = 'Compare the file with the node: Get-NetAdapter -Physical | ft Name, MacAddress, Status, LinkSpeed. Fix nodes[].network_adapters[].mac_address and the names in networking.intents[].adapters, replug or enable the port, and run the OS configuration so the names agree (it finds ports by MAC).'
                     if ($failed.Count) { New-AzlVerResult Failed "${Name}: $($failed -join '; ').`n$table" $fixPorts -Node $Name -Evidence ($failed -join ' | ') }
-                    elseif ($unread.Count) { New-AzlVerResult Skipped "${Name}: not everything could be compared: $($unread -join '; ').`n$table" 'Give every used port its mac_address in the file, and the OS configuration report (-OsConfigurationReport), then run the verification again.' -Node $Name }
-                    elseif ($warn.Count) { New-AzlVerResult Warning "${Name}: $($warn -join '; ').`n$table" $fixPorts -Node $Name -Evidence ($warn -join ' | ') }
-                    else { New-AzlVerResult Passed "$Name's $(@($resolved.Keys).Count) used port(s) are the file's, by MAC:`n$table" -Node $Name -Evidence "ports=$(@($resolved.Keys).Count)" }
+                    elseif ($unread.Count) { New-AzlVerResult Skipped "${Name}: not everything could be compared: $($unread -join '; ').`n$table" 'Give every used port its mac_address in the file (and, to compare the names the deployment will use, the OS configuration report, -OsConfigurationReport), then run the verification again.' -Node $Name }
+                    elseif ($warn.Count) { New-AzlVerResult Warning "${Name}: $($warn -join '; ').`n$table$noReportNote" $fixPorts -Node $Name -Evidence ($warn -join ' | ') }
+                    else { New-AzlVerResult Passed "$Name's $(@($resolved.Keys).Count) used port(s) are the file's, by MAC:`n$table$noReportNote" -Node $Name -Evidence "ports=$(@($resolved.Keys).Count)" }
                 }
                 # Across the nodes: the same file port is the same OS adapter name everywhere (Network ATC takes the names from the deployment).
                 foreach ($k in $osNames.Keys) {
