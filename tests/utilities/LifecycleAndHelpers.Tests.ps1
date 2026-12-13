@@ -47,7 +47,7 @@ BeforeAll {
 
 Describe 'Connect-AzureSession.ps1 and Connect-AzureCliSession.ps1' {
     BeforeAll {
-        function Connect-AzAccount { param($TenantId, $SubscriptionId, $Scope, [switch]$UseDeviceAuthentication, [switch]$Identity, $AccountId, [switch]$ServicePrincipal, $ApplicationId, $CertificateThumbprint, [pscredential]$Credential) $null }
+        function Connect-AzAccount { param($TenantId, $SubscriptionId, $Scope, [switch]$UseDeviceAuthentication, [switch]$Identity, $AccountId, [switch]$ServicePrincipal, $ApplicationId, $CertificateThumbprint, $FederatedToken, [pscredential]$Credential) $null }
         function Get-AzContext { [pscustomobject]@{ Account = [pscustomobject]@{ Id = 'a@improbability.cloud' }; Subscription = [pscustomobject]@{ Name = 's'; Id = '11111111-1111-1111-1111-111111111111' }; Tenant = [pscustomobject]@{ Id = '22222222-2222-2222-2222-222222222222' }; Environment = [pscustomobject]@{ Name = 'AzureCloud' } } }
         function az {
             $global:AzlHelperAzCalls += , ($args -join ' ')

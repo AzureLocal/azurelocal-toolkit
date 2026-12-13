@@ -456,7 +456,7 @@ Describe 'Check for updates: read only, on a schedule, and the run fails when th
         [string]$doc['jobs']['check-cluster']['if'] | Should -Be "`${{ inputs.source == 'cluster' }}"
         # only the Azure job signs in, with the method of devops.authentication.method
         $logins = @(@($doc['jobs']['check-azure']['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' })
-        $logins.Count | Should -Be 2
+        $logins.Count | Should -Be 1
         @(@($doc['jobs']['check-cluster']['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' }).Count | Should -Be 0
     }
     It 'GitLab: the schedule is a project setting, so the file has no cron and the schedule source takes the Azure view' {
