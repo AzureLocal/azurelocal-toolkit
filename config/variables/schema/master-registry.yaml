@@ -1,9 +1,9 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.88
+# Version: 5.0.89
 # Schema: infrastructure.schema.json (generated from this file)
-# Last Updated: 2026-12-12
+# Last Updated: 2026-12-13
 #
 # This file defines ALL variable names, types, and descriptions used across
 # the AzureLocal Cloud Team Cloud Management Platform (AzureLocalCloud-CMP) and all
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.89 (2026-12-13):
+#     - The Read by column of identity.active_directory.break_glass_account (and its keys) and identity.active_directory.create_parent_ous was wrong (OS configuration and ARM deployment). The scripts that read them are Set-ADConfiguration.ps1 and New-ADAccounts.ps1 (Part 3, Phase 01), so _tool_catalog has a new tool ad_preparation (infrastructure schema 5.6.46; scope value ad_preparation) and those keys name it in used_by. Only these keys name it so far; the other keys the two scripts read still name no tool for them.
 #   v5.0.88 (2026-12-13):
 #     - No client secret anywhere (owner decision; infrastructure schema 5.6.45). devops.authentication.method allows only oidc, and the keys devops.authentication.client_secret and azure.automation_identity.client_secret are removed: a file that asks for a client secret is refused by task 01 (both scripts) and task 05 with exit code 2 before anything is created or read, and by the validator (AZL-070). Task 05 no longer sets ARM_CLIENT_SECRET, the pipelines of GitHub, GitLab and Azure DevOps lose their client secret sign-in, and Connect-AzureSession.ps1 -AsAutomationIdentity signs in with certificate_thumbprint or a federated token (AZURE_FEDERATED_TOKEN_FILE). A certificate in Key Vault is not supported by the scripts yet, so it is not a method.
 #   v5.0.87 (2026-12-12):
@@ -289,15 +291,19 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.88"
+  version: "5.0.89"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.45"
+  infrastructure_schema_version: "5.6.46"
   last_updated: "2026-12-13"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-13"
+      version: "5.0.89"
+      change: "The Read by column of identity.active_directory.break_glass_account (username, display_name, password) and identity.active_directory.create_parent_ous named the wrong tools (OS configuration and ARM deployment). The scripts that read them are Set-ADConfiguration.ps1 and New-ADAccounts.ps1 (Part 3, Phase 01, Active Directory). New tool ad_preparation in _tool_catalog (infrastructure schema 5.6.46, new scope value ad_preparation) and used_by of those keys is [ad_preparation]. No key is added or removed."
+      reason: "Documentation defect: the generated VARIABLES.md read-by column comes from used_by, so the fix is at the source."
     - date: "2026-12-13"
       version: "5.0.88"
       change: "No client secret anywhere (owner decision; infrastructure schema 5.6.45). devops.authentication.method allows only oidc, and the keys devops.authentication.client_secret and azure.automation_identity.client_secret are removed: a file that asks for a client secret is refused by task 01 (both scripts) and task 05 with exit code 2 before anything is created or read, and by the validator (AZL-070). Task 05 no longer sets ARM_CLIENT_SECRET, the pipelines of GitHub, GitLab and Azure DevOps lose their client secret sign-in, and Connect-AzureSession.ps1 -AsAutomationIdentity signs in with certificate_thumbprint or a federated token (AZURE_FEDERATED_TOKEN_FILE). A certificate in Key Vault is not supported by the scripts yet, so it is not a method."
@@ -2483,7 +2489,7 @@ identity:
         type: object
         required: false
         since: "5.6.42"
-        used_by: [os_configuration]
+        used_by: [ad_preparation]
         additionalProperties: false
         properties:
           username:
@@ -2494,14 +2500,14 @@ identity:
             maxLength: 60
             since: "5.6.42"
             example: "adm-azl-bg-01"
-            used_by: [os_configuration]
+            used_by: [ad_preparation]
           display_name:
             description: "Schema 5.6.42. The display name of the account, where the long form of the name goes (it has no 20 character limit). Empty: the logon name."
             type: string
             required: false
             since: "5.6.42"
             example: "adm-AzureLocal-BreakGlass-iic-azl-01"
-            used_by: [os_configuration]
+            used_by: [ad_preparation]
           password:
             description: "Schema 5.6.42. A secret reference (keyvault://, env://, file:// or command://) to the account's password, generated and stored in the platform vault by the operator beforehand. The script reads it in memory and never generates, shows or stores it."
             type: string
@@ -2510,7 +2516,7 @@ identity:
             required: true
             since: "5.6.42"
             pattern: "^(keyvault://[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]/[A-Za-z0-9-]{1,127}|env://[A-Za-z_][A-Za-z0-9_]{0,127}|(file|command)://[A-Za-z0-9][A-Za-z0-9_-]{0,100}([.][A-Za-z0-9]{1,10})?)$"
-            used_by: [os_configuration]
+            used_by: [ad_preparation]
       local_admin_members:
         description: "Domain principals the OS configuration adds to the local Administrators group of every machine after the join and the restart, so a domain account can be used for remoting and log access (a domain account is not a local administrator by default; the deployment adds the LCM user itself later). Names without the domain; users and groups. Default: the security_groups entries whose purpose says they administer the instance, and the LCM user. (since 5.5)"
         type: array
@@ -2575,7 +2581,7 @@ identity:
         default: false
         since: "5.6.28"
         example: false
-        used_by: [deployment]
+        used_by: [ad_preparation]
       forest_functional_level:
         description: "Schema 5.6.28. Forest functional level of a new forest that the toolkit's Ansible domain controller role creates (a landing_zone.virtual_machines[] entry with role domain_controller and dc_promotion new_forest); ignored for a replica. WinThreshold is the Windows Server 2016 level: the highest a Windows Server 2022 domain controller supports and the lowest a new forest may have. Win2025 needs every domain controller on Windows Server 2025 (Microsoft Learn: Active Directory Domain Services functional levels, https://learn.microsoft.com/windows-server/identity/ad-ds/active-directory-functional-levels)."
         type: string
@@ -19810,7 +19816,7 @@ file_metadata:
       since: "5.3"
       required: false
       default: "full"
-      enum: ["full", "ztp", "trailwright", "surveyor", "os_configuration", "deployment", "cicd_infra", "terraform", "ansible", "monitoring", "discovery", "ranger", "beacon", "s2d_cartographer", "loadtools", "draftsman"]
+      enum: ["full", "ztp", "trailwright", "surveyor", "os_configuration", "deployment", "cicd_infra", "terraform", "ansible", "monitoring", "discovery", "ranger", "beacon", "s2d_cartographer", "loadtools", "draftsman", "ad_preparation"]
       example: "ztp"
       used_by: [ztp, trailwright]
     file_version:
@@ -21093,6 +21099,12 @@ _tool_catalog:
       relation: reads
       scripts: ["scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment", "scripts/common/arm-deployment"]
       tools_section: arm_deployment
+    ad_preparation:
+      title: "Active Directory preparation"
+      kind: toolkit
+      relation: reads
+      scripts: ["scripts/deploy/03-onprem-readiness/phase-01-active-directory", "scripts/common/secrets/AzlBreakGlassSecret.psm1"]
+      note: "Part 3, Phase 01: Set-ADConfiguration.ps1 (OU and pre-creation) and New-ADAccounts.ps1 (service and break-glass accounts). Registered so far for the keys that were listed under the wrong tool (break_glass_account, create_parent_ous); the other keys these scripts read are not yet marked."
     cicd_infra:
       title: "CI/CD infrastructure"
       kind: toolkit
@@ -23263,7 +23275,7 @@ tools:
               properties:
                 InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/06-testing-validation/task-04-high-availability-testing/powershell/Test-HighAvailability.ps1","description":"Test-HighAvailability.ps1. The master infrastructure.yml (schema 5). Only the keys listed in the description are read; the whole file is not validated here."}
                 OutputPath: {"name":"OutputPath","type":"string","declared_type":"string","default":".\\logs\\validation-reports","required":"N","read_at":"scripts/deploy/06-testing-validation/task-04-high-availability-testing/powershell/Test-HighAvailability.ps1","description":"Test-HighAvailability.ps1. Path to save validation report. Default: .\\logs\\validation-reports\\"}
-                SkipMigrationTest: {"name":"SkipMigrationTest","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/deploy/06-testing-validation/task-04-high-availability-testing/powershell/Test-HighAvailability.ps1","description":"Test-HighAvailability.ps1. Skip live migration test if no test VMs are available."}
+                SkipMigrationTest: {"name":"SkipMigrationTest","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/deploy/06-testing-validation/task-04-high-availability-testing/powershell/Test-HighAvailability.ps1","description":"Test-HighAvailability.ps1. Skips the look for a VM to test live migration with (no migration is run either way, see the description)."}
                 ComputerName: {"name":"ComputerName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/06-testing-validation/task-04-high-availability-testing/powershell/Test-HighAvailability.ps1","description":"Test-HighAvailability.ps1. Optional. The machine to send the cluster questions to. Default: the first node of nodes[] that answers at its management address."}
                 Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/06-testing-validation/task-04-high-availability-testing/powershell/Test-HighAvailability.ps1","description":"Test-HighAvailability.ps1. Optional. The account for the remoting sessions. Default: the deployment (LCM) user of the file, through the toolkit's secret resolver."}
             scripts_deploy_06_testing_validation_task_05_security_compliance_validation_azurecli_Test_SecurityCompliance_azcli_ps1_generated:

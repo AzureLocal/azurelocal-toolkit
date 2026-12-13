@@ -1,0 +1,68 @@
+# GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
+# Change the registry, then run the generator. A test regenerates this file and fails when it differs.
+# Template for the part of infrastructure.yml that Active Directory preparation ('ad_preparation') reads (a strict subset of the master file). Schema 5.6.46.
+# Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
+
+# About this file.
+_metadata:
+  # The schema version this file follows.
+  # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
+  schema_version: "5.6.46"
+  # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
+  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation; default: "full"; used by: ztp, trailwright
+  scope: "ad_preparation"
+  # Your own version of this file.
+  # used by: trailwright
+  file_version: "1.0.0"
+  # Date of the last change, YYYY-MM-DD.
+  last_updated: "2026-11-06"
+  # The tool that wrote the file, for example azurelocal-trailwright 1.1.0.
+  # used by: trailwright
+  generated_by: ""
+  # Free text about this file for the people who keep it.
+  notes: ""
+
+# Accounts and the identity provider (scenario.identity).
+identity:
+  # The deployment's local administrator on every machine.
+  # required; used by: os_configuration, deployment
+  local_admin:
+    # User name of the deployment local administrator on every machine (ARM localAdminUserName).
+    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer
+    username: "azl-admin"
+    # At least 14 characters with lowercase, uppercase, a digit and a special character.
+    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+    password: "keyvault://kv-iic-mgmt-01/local-admin-password"
+  # The Active Directory the instance joins and its accounts.
+  # when scenario.identity is active_directory
+  active_directory:
+    # ARM domainFqdn.
+    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools
+    domain_fqdn: "improbability.cloud"
+    # Distinguished name of the dedicated OU.
+    # required; used by: os_configuration, deployment, trailwright, ansible
+    ou_path: "OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud"
+    # The LCM deployment user, created in the OU by the AD preparation module.
+    # required; used by: deployment
+    lcm_user:
+      # Name only, no domain.
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      username: "lcm-iic-azl-01"
+      # At least 14 characters with lowercase, uppercase, a digit and a special character.
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      password: "keyvault://kv-iic-mgmt-01/lcm-password"
+    # (since 5.6.42) Optional.
+    # used by: ad_preparation
+    break_glass_account:
+      # (since 5.6.42) The logon name: a name, NETBIOS\name or name@domain.
+      # required; used by: ad_preparation
+      username: "adm-azl-bg-01"
+      # (since 5.6.42) The display name of the account, where the long form of the name goes (it has no 20 character limit).
+      # used by: ad_preparation
+      display_name: "adm-AzureLocal-BreakGlass-iic-azl-01"
+      # (since 5.6.42) A secret reference (keyvault://, env://, file:// or command://) to the account's password, generated and stored in the platform vault by th...
+      # required; used by: ad_preparation
+      password: "keyvault://kv-example-01/password"
+    # (since 5.6.28) Whether Set-ADConfiguration.ps1 creates the parent OUs of ou_path that are missing, from the domain down, before it runs New-HciAdObjectsPr...
+    # default: false; used by: ad_preparation
+    create_parent_ous: false

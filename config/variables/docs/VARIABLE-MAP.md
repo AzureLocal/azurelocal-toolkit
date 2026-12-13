@@ -10,7 +10,7 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.88. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.89. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
@@ -1008,7 +1008,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | `_metadata.schema_version` | string, required | operator | ztp; os_configuration; deployment; monitoring; trailwright | arm-deployment; infrastructure-helpers; os-configuration; sonar; ztp |  | read |
-| `_metadata.scope` | default `full`, one of `full`, `ztp`, `trailwright`, `surveyor`, `os_configuration`, `deployment`, ... (16) | operator; default | ztp; trailwright | infrastructure-helpers |  | read |
+| `_metadata.scope` | default `full`, one of `full`, `ztp`, `trailwright`, `surveyor`, `os_configuration`, `deployment`, ... (17) | operator; default | ztp; trailwright | infrastructure-helpers |  | read |
 | `_metadata.file_version` | string | operator | trailwright |  |  | placeholder |
 | `_metadata.last_updated` | string (date) | operator |  |  |  | placeholder |
 | `_metadata.generated_by` | string | operator | trailwright |  |  | placeholder |
@@ -1334,9 +1334,9 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `identity.active_directory.lcm_user.password` | string (kv_ref), required | operator; Trailwright; Key Vault ref | os_configuration; deployment; trailwright; ansible; s2d_cartographer | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM AzureStackLCMAdminPassword; OS RemoteManagement; ~DomainJoin | read |
 | `identity.active_directory.domain_join_account.username` | string, required | operator | os_configuration; monitoring; ansible | os-configuration; sonar; toolkit-legacy-scripts | OS DomainJoin | read |
 | `identity.active_directory.domain_join_account.password` | string (kv_ref), required | operator; Key Vault ref | os_configuration; monitoring; ansible | os-configuration; sonar; toolkit-legacy-scripts | OS DomainJoin | read |
-| `identity.active_directory.break_glass_account.username` | string, required | operator | os_configuration | toolkit-legacy-scripts | OS ~DomainJoin | read |
-| `identity.active_directory.break_glass_account.display_name` | string | operator | os_configuration | toolkit-legacy-scripts | OS ~DomainJoin | read |
-| `identity.active_directory.break_glass_account.password` | string (kv_ref), required | operator; Key Vault ref | os_configuration | toolkit-legacy-scripts | OS ~DomainJoin | read |
+| `identity.active_directory.break_glass_account.username` | string, required | operator | ad_preparation | toolkit-legacy-scripts | OS ~DomainJoin | read |
+| `identity.active_directory.break_glass_account.display_name` | string | operator | ad_preparation | toolkit-legacy-scripts | OS ~DomainJoin | read |
+| `identity.active_directory.break_glass_account.password` | string (kv_ref), required | operator; Key Vault ref | ad_preparation | toolkit-legacy-scripts | OS ~DomainJoin | read |
 | `identity.active_directory.local_admin_members` | array | operator | os_configuration | os-configuration | OS DomainJoin; LocalAdmin | read |
 | `identity.active_directory.join_options.node_placement` | string, default `cluster_ou`, one of `default_container`, `cluster_ou` | operator; default | os_configuration | os-configuration; pre-cluster-verification | OS DomainJoin | read |
 | `identity.active_directory.join_options.allow_ou_move` | boolean, default `false` | operator; default | os_configuration | os-configuration | OS DomainJoin | read |
@@ -1344,7 +1344,7 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `identity.active_directory.use_gmsa` | boolean, default `false` | operator; default | deployment | pre-cluster-verification | OS ~DomainJoin | read |
 | `identity.active_directory.dns_secure_dynamic_updates` | boolean | operator | deployment | pre-cluster-verification; toolkit-legacy-scripts | OS ~DomainJoin | read |
 | `identity.active_directory.precreate_computer_objects` | boolean, default `false` | operator; default | deployment; ansible | toolkit-legacy-scripts | OS ~DomainJoin | read |
-| `identity.active_directory.create_parent_ous` | boolean, default `false` | operator; default | deployment | toolkit-legacy-scripts | OS ~DomainJoin | read |
+| `identity.active_directory.create_parent_ous` | boolean, default `false` | operator; default | ad_preparation | toolkit-legacy-scripts | OS ~DomainJoin | read |
 | `identity.active_directory.forest_functional_level` | string, default `WinThreshold`, one of `WinThreshold`, `Win2025` | operator; default | ansible |  | OS ~DomainJoin | placeholder |
 | `identity.active_directory.domain_functional_level` | string, default `WinThreshold`, one of `WinThreshold`, `Win2025` | operator; default | ansible |  | OS ~DomainJoin | placeholder |
 | `identity.active_directory.dns_forwarders` | array | operator | ansible |  | OS ~DomainJoin | placeholder |

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Read by column of `identity.active_directory.break_glass_account` and `create_parent_ous` in VARIABLES.md named the wrong tools. `_tool_catalog` has a new tool `ad_preparation` (Part 3, Phase 01; registry 5.0.89, infrastructure schema 5.6.46, new scope value) and those keys name it in `used_by`. Other keys the two scripts read are not marked yet.
+- Stale text that called `skip` the default of `hardware.sbe.delivery` (access and connectivity page, flow diagram, verification and node configuration script text, example comments); the default is `winrm_copy` when a package path is set.
+- The two audits (ARM deployment, CI/CD infrastructure) carry a banner that they are historical records and the toolkit is OIDC only. The Ansible `arc-registration` role is documented as the one remaining client-secret use (owner decision pending).
+- Script headers no longer promise a VLAN connectivity check (RDMA validation) or a test live migration (high availability); the VMFleet script says its cmdlets are not verified.
+
 ### Added
 
 - New optional key `hardware.gpu.mode` (registry 5.0.85, infrastructure schema 5.6.43): `DDA` or `GPU-P`, default empty, only meaningful when `hardware.gpu.enabled` is true. Not read by the tools yet.

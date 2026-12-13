@@ -39,7 +39,8 @@
             "beacon",
             "s2d_cartographer",
             "loadtools",
-            "draftsman"
+            "draftsman",
+            "ad_preparation"
           ]
         },
         "file_version": {

@@ -279,6 +279,7 @@ function Add-Row($Path, $Resolved, [bool]$ReqFull, [bool]$ReqZtp, [bool]$AncFull
     $arm = 'deployment' -in $ub
     $son = 'monitoring' -in $ub
     $disc = 'discovery' -in $ub
+    $adp = 'ad_preparation' -in $ub
     $tw = -not [bool](@($meta.TrailwrightNot | Where-Object { $Path -match $_ }).Count)
     $source = ($meta.Sources | Where-Object { $Path -match $_.Pattern } | Select-Object -First 1)
     $meaning = Get-FirstSentence $desc
@@ -296,7 +297,7 @@ function Add-Row($Path, $Resolved, [bool]$ReqFull, [bool]$ReqZtp, [bool]$AncFull
             Default  = Get-DefaultText $Resolved
             Example  = Get-ExampleText $Path $IsMap
             Source   = $(if ($source) { $source.Text } else { '' })
-            Zt       = $ztp; Os = $os; Arm = $arm; Tw = $tw; Ci = $cicd; So = $son; Di = $disc
+            Zt       = $ztp; Os = $os; Arm = $arm; Tw = $tw; Ci = $cicd; So = $son; Di = $disc; Ad = $adp
             IsSecret = ($Resolved.Ref -eq 'kv_ref')
             Deprecated = ($n -is [System.Collections.IDictionary] -and $n.Contains('deprecated') -and $n['deprecated'] -eq $true)
         })
@@ -345,6 +346,7 @@ foreach ($r in $rows) {
         if ($inside | Where-Object Os) { $r.Os = $true }
         if ($inside | Where-Object Arm) { $r.Arm = $true }
         if ($inside | Where-Object Ci) { $r.Ci = $true }
+        if ($inside | Where-Object Ad) { $r.Ad = $true }
     }
 }
 
@@ -376,7 +378,7 @@ Out-Line '| Required: full / ztp | Whether the key must be set in a file with `_
 Out-Line '| Default | What a tool does when the key is left out (from the schema). |'
 Out-Line '| Example | The value in the templates and examples. Placeholders only. |'
 Out-Line '| Where to get the value | Where the real value comes from. |'
-Out-Line '| Read by | From `used_by` in the master registry. **ZTP**: azurelocal-ztp. **OS configuration**: the toolkit''s OS configuration phase. **CI/CD infrastructure**: tasks 01 to 06 of automation / 01-cicd-infra (the `devops` section, plus the Azure identifiers they sign in with). **ARM deployment**: the ARM Validate and Deploy run and the pre-cluster verification: the key becomes a parameter of Microsoft''s ARM deployment template (the schema description names the parameter), is part of the SAN (`storage.san`, `nodes[].san`), or is a check of the gate. **Sonar**: azurelocal-sonar. **Discovery**: the Redfish hardware discovery. **Trailwright**: it can write the key from its design (host-local paths and files are set by the operator). A key no tool reads has an empty cell besides Trailwright, and says "Not read by the tools yet". |'
+Out-Line '| Read by | From `used_by` in the master registry. **ZTP**: azurelocal-ztp. **OS configuration**: the toolkit''s OS configuration phase. **CI/CD infrastructure**: tasks 01 to 06 of automation / 01-cicd-infra (the `devops` section, plus the Azure identifiers they sign in with). **ARM deployment**: the ARM Validate and Deploy run and the pre-cluster verification: the key becomes a parameter of Microsoft''s ARM deployment template (the schema description names the parameter), is part of the SAN (`storage.san`, `nodes[].san`), or is a check of the gate. **Sonar**: azurelocal-sonar. **Discovery**: the Redfish hardware discovery. **Active Directory preparation**: Part 3, Phase 01 (Set-ADConfiguration.ps1, New-ADAccounts.ps1). **Trailwright**: it can write the key from its design (host-local paths and files are set by the operator). A key no tool reads has an empty cell besides Trailwright, and says "Not read by the tools yet". |'
 Out-Line
 Out-Line 'Two templates start a file: [`infrastructure.example.yml`](../examples/infrastructure.example.yml) (full scope: ZTP, OS configuration and the ARM deployment) and [`infrastructure.ztp.example.yml`](../examples/infrastructure.ztp.example.yml) (ztp scope: only what azurelocal-ztp reads). The generated [master file and tool templates](../templates) list every variable, or only the ones a tool reads. See [Which template](infrastructure-file.md#which-template).'
 Out-Line
@@ -440,6 +442,7 @@ foreach ($section in $topProps) {
         if ($r.Arm) { $readers += 'ARM deployment' }
         if ($r.So) { $readers += 'Sonar' }
         if ($r.Di) { $readers += 'Discovery' }
+        if ($r.Ad) { $readers += 'Active Directory preparation' }
         if ($r.Tw) { $readers += 'Trailwright' }
         $meaning = $r.Meaning
         if ($r.Deprecated) { $meaning = "Deprecated. $meaning" }
