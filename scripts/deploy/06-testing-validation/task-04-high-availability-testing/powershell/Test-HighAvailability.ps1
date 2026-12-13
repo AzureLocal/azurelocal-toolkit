@@ -6,7 +6,7 @@
     Comprehensive HA validation including:
     - Cluster quorum configuration and witness health
     - Cluster Shared Volume availability
-    - Live migration settings and test migration
+    - Live migration settings of each node (a test migration is NOT IMPLEMENTED: no VM is moved; the script only reports whether a VM exists to test with)
     - Node drain readiness (read only)
     - Cluster-Aware Updating readiness
     - Generates validation report for customer handover
@@ -33,7 +33,7 @@
     Path to save validation report. Default: .\logs\validation-reports\
 
 .PARAMETER SkipMigrationTest
-    Skip live migration test if no test VMs are available.
+    Skips the look for a VM to test live migration with (no migration is run either way, see the description).
 
 .EXAMPLE
     .\Test-HighAvailability.ps1 -InfrastructureFile ./infrastructure.yml

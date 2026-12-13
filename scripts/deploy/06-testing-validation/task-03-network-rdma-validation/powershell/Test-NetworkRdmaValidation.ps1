@@ -6,7 +6,7 @@
     Comprehensive network and RDMA validation including:
     - RDMA adapter configuration and status
     - DCB (Data Center Bridging) priority flow control
-    - VLAN connectivity between all nodes
+    - VLAN connectivity between all nodes: NOT IMPLEMENTED. No check for it runs; use Test-NetworkConfiguration.ps1 (Stage 07, task 03) for a ping between the nodes.
     - SMB Direct and SMB Multichannel status
     - Network ATC intent validation
     - Generates validation report for customer handover

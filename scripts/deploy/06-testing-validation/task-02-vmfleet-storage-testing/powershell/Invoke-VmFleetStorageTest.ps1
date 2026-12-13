@@ -15,6 +15,10 @@
     The script does not sign in and never prompts: the administrator account of the fleet VMs is the parameter -FleetAdminCredential, which
     the caller passes (for example built from a secret with scripts/common/secrets/AzlSecret.psm1).
 
+    NOT VERIFIED: the VMFleet cmdlets and parameters this script calls (Set-Fleet -VMs -AdminPass -ConnectUser, Start-Fleet with DiskSpd
+    parameters, Get-FleetResultLog -Last, Remove-Fleet) and the result properties it reads (IOPS, AvgLatency, MBps) have not been checked against the
+    installed VMFleet module or run on a cluster. Check them against the module's own help before relying on the numbers or the report.
+
     Exit codes: 0 the runs finished (or the plan is shown under -WhatIf); 1 a run failed; 2 cluster.name is missing, the file cannot be read, or
     -FleetAdminCredential is missing.
 
