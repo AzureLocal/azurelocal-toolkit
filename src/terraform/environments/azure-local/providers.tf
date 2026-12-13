@@ -31,7 +31,14 @@ provider "azurerm" {
     }
   }
 
+
+  # Sign-in is by OpenID Connect (workload identity federation) or the Azure CLI session: no client secret, ever.
+  use_oidc = true
+
   subscription_id = var.azure_local_subscription_id
 }
 
-provider "azuread" {}
+provider "azuread" {
+  # OpenID Connect or the Azure CLI session: no client secret.
+  use_oidc = true
+}

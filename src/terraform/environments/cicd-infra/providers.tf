@@ -31,6 +31,7 @@ provider "azurerm" {
     }
   }
 
+  use_oidc            = true # OpenID Connect or the Azure CLI session: no client secret.
   subscription_id     = var.subscription_id
   tenant_id           = var.tenant_id
   storage_use_azuread = var.storage_use_azuread
@@ -42,6 +43,7 @@ provider "azurerm" {
 
   features {}
 
+  use_oidc            = true
   subscription_id     = coalesce(var.hub_subscription_id, var.subscription_id)
   tenant_id           = var.tenant_id
   storage_use_azuread = var.storage_use_azuread

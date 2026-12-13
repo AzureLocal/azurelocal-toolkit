@@ -24,6 +24,10 @@ terraform {
 
 provider "azurerm" {
   features {}
+
+  # Sign-in is by OpenID Connect (workload identity federation) or the Azure CLI session: no client secret, ever.
+  use_oidc = true
+
   subscription_id = var.subscription_id
 }
 

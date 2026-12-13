@@ -9,5 +9,9 @@
 # =============================================================================
 
 terraform {
-  backend "azurerm" {}
+  backend "azurerm" {
+    # Entra ID sign-in only: OpenID Connect in a pipeline, the Azure CLI session on a workstation. No access key, no SAS token, no client secret.
+    use_azuread_auth = true
+    use_oidc         = true
+  }
 }
