@@ -1293,6 +1293,18 @@ function Get-RBACInventory {
     Write-Line "Found $($script:Inventory.Security.RoleAssignments.Count) role assignments"
 }
 
+function Get-PolicyAssignmentField {
+    param($Assignment, [string]$Name, $Fallback = $null)
+    $direct = $Assignment.PSObject.Properties[$Name]
+    if ($direct -and $null -ne $direct.Value -and [string]$direct.Value -ne '') { return $direct.Value }
+    $props = $Assignment.PSObject.Properties['Properties']
+    if ($props -and $null -ne $props.Value) {
+        $nested = $props.Value.PSObject.Properties[$Name]
+        if ($nested -and $null -ne $nested.Value -and [string]$nested.Value -ne '') { return $nested.Value }
+    }
+    return $Fallback
+}
+
 function Get-PolicyInventory {
     Write-ProgressStep -Activity "Azure Policy" -Status "Scanning policy assignments"
 
@@ -1302,12 +1314,14 @@ function Get-PolicyInventory {
             $policyAssignments = Get-AzPolicyAssignment -ErrorAction Stop
 
             foreach ($pa in $policyAssignments) {
+                # Az.Resources 7 and later return DisplayName, Scope and EnforcementMode on the object; older versions nest them
+                # under Properties. Read either shape so the three fields are never empty (DC-019).
                 $paEntry = [ordered]@{
-                    PolicyAssignmentId = $pa.PolicyAssignmentId
+                    PolicyAssignmentId = Get-PolicyAssignmentField -Assignment $pa -Name 'PolicyAssignmentId' -Fallback $pa.Id
                     Name               = $pa.Name
-                    DisplayName        = $pa.Properties.DisplayName
-                    Scope              = $pa.Properties.Scope
-                    EnforcementMode    = $pa.Properties.EnforcementMode
+                    DisplayName        = Get-PolicyAssignmentField -Assignment $pa -Name 'DisplayName'
+                    Scope              = Get-PolicyAssignmentField -Assignment $pa -Name 'Scope'
+                    EnforcementMode    = Get-PolicyAssignmentField -Assignment $pa -Name 'EnforcementMode'
                     SubscriptionId     = $sub.SubscriptionId
                 }
                 $script:Inventory.Policy.PolicyAssignments += $paEntry

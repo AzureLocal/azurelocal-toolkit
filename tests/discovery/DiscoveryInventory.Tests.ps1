@@ -166,6 +166,32 @@ Describe 'Inventory-AzureTenant.ps1' {
         Should -Invoke Get-AzContext -Times 0 -Exactly
     }
 
+    It 'fills DisplayName, Scope and EnforcementMode of a policy assignment in the <Shape> shape (DC-019)' -ForEach @(
+        @{ Shape = 'flat (Az.Resources 7 and later)'; Nested = $false }
+        @{ Shape = 'nested under Properties (older Az.Resources)'; Nested = $true }
+    ) {
+        $global:AzlPolicyNested = $Nested
+        Mock Get-AzPolicyAssignment {
+            $scope = "/subscriptions/$global:AzlInvSub"
+            if ($global:AzlPolicyNested) {
+                [pscustomobject]@{ PolicyAssignmentId = "$scope/providers/Microsoft.Authorization/policyAssignments/pa1"; Name = 'pa1'; Properties = [pscustomobject]@{ DisplayName = 'Require tags'; Scope = $scope; EnforcementMode = 'Default' } }
+            }
+            else {
+                [pscustomobject]@{ Id = "$scope/providers/Microsoft.Authorization/policyAssignments/pa1"; Name = 'pa1'; DisplayName = 'Require tags'; Scope = $scope; EnforcementMode = 'Default' }
+            }
+        }
+        $out = Join-Path $TestDrive "out-policy-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
+        $r = Invoke-Script $script:Tenant @{ InfrastructureFile = (New-TenantFile); OutputPath = $out }
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $doc = Get-Content -LiteralPath (Join-Path $out 'azure-inventory.json') -Raw | ConvertFrom-Json
+        $pa = @($doc.Policy.PolicyAssignments)[0]
+        $pa.DisplayName | Should -Be 'Require tags'
+        $pa.Scope | Should -Be "/subscriptions/$global:AzlInvSub"
+        $pa.EnforcementMode | Should -Be 'Default'
+        $pa.PolicyAssignmentId | Should -Match 'policyAssignments/pa1'
+        Remove-Variable -Name AzlPolicyNested -Scope Global -ErrorAction SilentlyContinue
+    }
+
     It 'ends with exit code 2 when the file cannot be read' {
         $r = Invoke-Script $script:Tenant @{ InfrastructureFile = (Join-Path $TestDrive 'no-such-file.yml') }
         $r.ExitCode | Should -Be 2
