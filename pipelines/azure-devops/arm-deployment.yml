@@ -62,6 +62,14 @@ parameters:
     displayName: Repository path of the OS configuration report directory, used when no run is given (may stay empty)
     type: string
     default: ''
+  - name: preClusterPipelineId
+    displayName: 'Optional: ID of the pre-cluster verification pipeline whose artifact pre-cluster-verification holds the gate result (with preClusterRunId; none to read the result from the report folder of the master file, on the same agent)'
+    type: string
+    default: none
+  - name: preClusterRunId
+    displayName: 'Optional: run ID of that pre-cluster verification pipeline (none to skip)'
+    type: string
+    default: none
   - name: handoffFile
     displayName: ZTP handoff file (optional)
     type: string
@@ -105,6 +113,19 @@ stages:
                   runId: ${{ parameters.osConfigurationRunId }}
                   artifact: os-configuration-report
                   path: $(Pipeline.Workspace)/os-configuration-report
+          # The gate result travels as an artifact (DownloadPipelineArtifact@2, source specific), not through a shared folder: the verification pipeline publishes
+          # pre-cluster-verification and the script reads it from here (setting preClusterVerificationReportDirectory, in a settings file). It still checks the result itself.
+          - ${{ if and(ne(parameters.preClusterPipelineId, 'none'), ne(parameters.preClusterRunId, 'none')) }}:
+              - task: DownloadPipelineArtifact@2
+                displayName: Fetch the pre-cluster verification result
+                inputs:
+                  source: specific
+                  project: $(System.TeamProjectId)
+                  pipeline: ${{ parameters.preClusterPipelineId }}
+                  runVersion: specific
+                  runId: ${{ parameters.preClusterRunId }}
+                  artifact: pre-cluster-verification
+                  path: $(Pipeline.Workspace)/pre-cluster-verification
           - task: AzurePowerShell@5
             displayName: Preconditions
             inputs:
@@ -119,12 +140,14 @@ stages:
                 $arguments = @{ InfrastructureFile = $env:ARM_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$(Agent.TempDirectory)/arm-plan" }
                 if ($env:ARM_OS_REPORT) { $arguments.OsConfigurationReport = $env:ARM_OS_REPORT }
                 if ($env:ARM_HANDOFF_FILE) { $arguments.HandoffFile = $env:ARM_HANDOFF_FILE }
+                if ($env:ARM_PRECLUSTER_REPORT) { $settings = "$(Agent.TempDirectory)/arm-settings.json"; @{ preClusterVerificationReportDirectory = $env:ARM_PRECLUSTER_REPORT } | ConvertTo-Json | Set-Content -LiteralPath $settings; $arguments.SettingsFile = $settings }
                 & '$(armScript)' @arguments
                 exit $LASTEXITCODE
             env:
               ARM_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}
               ARM_OS_REPORT: ${{ iif(and(ne(parameters.osConfigurationPipelineId, 'none'), ne(parameters.osConfigurationRunId, 'none')), '$(Pipeline.Workspace)/os-configuration-report', parameters.osConfigurationReport) }}
               ARM_HANDOFF_FILE: ${{ parameters.handoffFile }}
+              ARM_PRECLUSTER_REPORT: ${{ iif(and(ne(parameters.preClusterPipelineId, 'none'), ne(parameters.preClusterRunId, 'none')), '$(Pipeline.Workspace)/pre-cluster-verification', '') }}
           - pwsh: |
               $s = "$(Agent.TempDirectory)/arm-plan/summary.md"
               if (Test-Path $s) { Write-Host "##vso[task.uploadsummary]$s" }
@@ -160,6 +183,19 @@ stages:
                       runId: ${{ parameters.osConfigurationRunId }}
                       artifact: os-configuration-report
                       path: $(Pipeline.Workspace)/os-configuration-report
+              # The gate result travels as an artifact (DownloadPipelineArtifact@2, source specific), not through a shared folder: the verification pipeline publishes
+              # pre-cluster-verification and the script reads it from here (setting preClusterVerificationReportDirectory, in a settings file). It still checks the result itself.
+              - ${{ if and(ne(parameters.preClusterPipelineId, 'none'), ne(parameters.preClusterRunId, 'none')) }}:
+                  - task: DownloadPipelineArtifact@2
+                    displayName: Fetch the pre-cluster verification result
+                    inputs:
+                      source: specific
+                      project: $(System.TeamProjectId)
+                      pipeline: ${{ parameters.preClusterPipelineId }}
+                      runVersion: specific
+                      runId: ${{ parameters.preClusterRunId }}
+                      artifact: pre-cluster-verification
+                      path: $(Pipeline.Workspace)/pre-cluster-verification
               - task: AzurePowerShell@5
                 displayName: Validate
                 inputs:
@@ -174,12 +210,14 @@ stages:
                     $arguments = @{ InfrastructureFile = $env:ARM_INFRASTRUCTURE_FILE; Mode = 'Validate'; ReportDirectory = "$(Agent.TempDirectory)/arm-validate" }
                     if ($env:ARM_OS_REPORT) { $arguments.OsConfigurationReport = $env:ARM_OS_REPORT }
                     if ($env:ARM_HANDOFF_FILE) { $arguments.HandoffFile = $env:ARM_HANDOFF_FILE }
+                    if ($env:ARM_PRECLUSTER_REPORT) { $settings = "$(Agent.TempDirectory)/arm-settings.json"; @{ preClusterVerificationReportDirectory = $env:ARM_PRECLUSTER_REPORT } | ConvertTo-Json | Set-Content -LiteralPath $settings; $arguments.SettingsFile = $settings }
                     & '$(armScript)' @arguments
                     exit $LASTEXITCODE
                 env:
                   ARM_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}
                   ARM_OS_REPORT: ${{ iif(and(ne(parameters.osConfigurationPipelineId, 'none'), ne(parameters.osConfigurationRunId, 'none')), '$(Pipeline.Workspace)/os-configuration-report', parameters.osConfigurationReport) }}
                   ARM_HANDOFF_FILE: ${{ parameters.handoffFile }}
+                  ARM_PRECLUSTER_REPORT: ${{ iif(and(ne(parameters.preClusterPipelineId, 'none'), ne(parameters.preClusterRunId, 'none')), '$(Pipeline.Workspace)/pre-cluster-verification', '') }}
               - pwsh: |
                   $s = "$(Agent.TempDirectory)/arm-validate/summary.md"
                   if (Test-Path $s) { Write-Host "##vso[task.uploadsummary]$s" }
@@ -247,6 +285,19 @@ stages:
                             runId: ${{ parameters.osConfigurationRunId }}
                             artifact: os-configuration-report
                             path: $(Pipeline.Workspace)/os-configuration-report
+                    # The gate result travels as an artifact (DownloadPipelineArtifact@2, source specific), not through a shared folder: the verification pipeline publishes
+                    # pre-cluster-verification and the script reads it from here (setting preClusterVerificationReportDirectory, in a settings file). It still checks the result itself.
+                    - ${{ if and(ne(parameters.preClusterPipelineId, 'none'), ne(parameters.preClusterRunId, 'none')) }}:
+                        - task: DownloadPipelineArtifact@2
+                          displayName: Fetch the pre-cluster verification result
+                          inputs:
+                            source: specific
+                            project: $(System.TeamProjectId)
+                            pipeline: ${{ parameters.preClusterPipelineId }}
+                            runVersion: specific
+                            runId: ${{ parameters.preClusterRunId }}
+                            artifact: pre-cluster-verification
+                            path: $(Pipeline.Workspace)/pre-cluster-verification
                     - task: AzurePowerShell@5
                       displayName: Deploy
                       inputs:
@@ -261,6 +312,7 @@ stages:
                           $arguments = @{ InfrastructureFile = $env:ARM_INFRASTRUCTURE_FILE; Mode = 'Deploy'; ReportDirectory = "$(Agent.TempDirectory)/arm-deploy" }
                           if ($env:ARM_OS_REPORT) { $arguments.OsConfigurationReport = $env:ARM_OS_REPORT }
                           if ($env:ARM_HANDOFF_FILE) { $arguments.HandoffFile = $env:ARM_HANDOFF_FILE }
+                          if ($env:ARM_PRECLUSTER_REPORT) { $settings = "$(Agent.TempDirectory)/arm-settings.json"; @{ preClusterVerificationReportDirectory = $env:ARM_PRECLUSTER_REPORT } | ConvertTo-Json | Set-Content -LiteralPath $settings; $arguments.SettingsFile = $settings }
                           if ('${{ parameters.resume }}' -eq 'True') { $arguments.Resume = $true }
                           if ($env:ARM_ACKNOWLEDGE) { $arguments.AcknowledgeKnownIssues = $env:ARM_ACKNOWLEDGE }
                           & '$(armScript)' @arguments
@@ -269,6 +321,7 @@ stages:
                         ARM_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}
                         ARM_OS_REPORT: ${{ iif(and(ne(parameters.osConfigurationPipelineId, 'none'), ne(parameters.osConfigurationRunId, 'none')), '$(Pipeline.Workspace)/os-configuration-report', parameters.osConfigurationReport) }}
                         ARM_HANDOFF_FILE: ${{ parameters.handoffFile }}
+                        ARM_PRECLUSTER_REPORT: ${{ iif(and(ne(parameters.preClusterPipelineId, 'none'), ne(parameters.preClusterRunId, 'none')), '$(Pipeline.Workspace)/pre-cluster-verification', '') }}
                         ARM_ACKNOWLEDGE: ${{ parameters.acknowledgeKnownIssues }}
                     - pwsh: |
                         $s = "$(Agent.TempDirectory)/arm-deploy/summary.md"
