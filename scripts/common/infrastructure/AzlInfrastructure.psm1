@@ -1199,13 +1199,31 @@ function Get-SemanticFinding {
     } elseif ($osVersion -eq 'latest' -and $hasSbe) {
         New-Finding 'AZL-013' warning 'provisioning.os_version' "os_version is 'latest' and an SBE is configured. Check that the OEM has validated the SBE for the build 'latest' resolves to, or pin that build."
     }
-    # Arc gateway (and the private path, which uses it): not with simplified provisioning, and only in the public cloud.
-    if ($scenario['outbound_path'] -in @('arc_gateway', 'proxy_arc_gateway', 'private_path')) {
-        if ($scenario['os_install'] -eq 'simplified') {
-            New-Finding 'AZL-016' error 'scenario.outbound_path' "Arc gateway isn't supported with simplified machine provisioning; use direct or proxy." $script:Learn.Simplified
+    # Arc gateway (and the private path, which uses it): the Arc gateway works with simplified provisioning too (Learn: Register
+    # Azure Local with Azure Arc using Arc gateway, 2506 and later). The paths need their own settings, and the gateway exists
+    # only in the Azure public cloud.
+    $outboundPath = $scenario['outbound_path']
+    if ($outboundPath -in @('arc_gateway', 'proxy_arc_gateway', 'private_path')) {
+        $gwLearn = 'https://learn.microsoft.com/azure/azure-arc/servers/arc-gateway#current-limitations'
+        if ($outboundPath -in @('arc_gateway', 'proxy_arc_gateway') -and -not (Get-AzlInfrastructureValue -Infrastructure $Infra -Path 'networking.outbound.arc_gateway.name')) {
+            New-Finding 'AZL-016' error 'networking.outbound.arc_gateway.name' "scenario.outbound_path '$outboundPath' needs the name of the Arc gateway resource in networking.outbound.arc_gateway.name." $gwLearn
+        }
+        if ($outboundPath -eq 'proxy_arc_gateway') {
+            foreach ($key in 'url', 'bypass') {
+                if (-not (Get-AzlInfrastructureValue -Infrastructure $Infra -Path "networking.outbound.proxy.$key")) {
+                    New-Finding 'AZL-016' error "networking.outbound.proxy.$key" "scenario.outbound_path 'proxy_arc_gateway' needs networking.outbound.proxy.$key (the proxy URL and its bypass list)."
+                }
+            }
+        }
+        if ($outboundPath -eq 'private_path') {
+            foreach ($key in 'firewall_private_ip', 'firewall_port', 'proxy_bypass') {
+                if (-not (Get-AzlInfrastructureValue -Infrastructure $Infra -Path "networking.outbound.private_path.$key")) {
+                    New-Finding 'AZL-016' error "networking.outbound.private_path.$key" "scenario.outbound_path 'private_path' needs networking.outbound.private_path.$key (the Azure Firewall explicit proxy and its bypass list)."
+                }
+            }
         }
         if ($scenario['cloud'] -eq 'government') {
-            New-Finding 'AZL-016' error 'scenario.outbound_path' 'Arc gateway is available only in the Azure public cloud.' 'https://learn.microsoft.com/azure/azure-arc/servers/arc-gateway#current-limitations'
+            New-Finding 'AZL-016' error 'scenario.outbound_path' 'Arc gateway is available only in the Azure public cloud.' $gwLearn
         }
     }
     if ($scenario['os_install'] -eq 'simplified') {

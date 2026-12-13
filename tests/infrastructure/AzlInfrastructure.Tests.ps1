@@ -144,9 +144,26 @@ Describe 'Semantic rules' {
     It 'AZL-014 refuses public DNS servers' {
         (Get-FindingFor { param($d) $d.networking.management.dns_servers = @('8.8.8.8') }).Id | Should -Contain 'AZL-014'
     }
-    It 'AZL-016 refuses Arc gateway with simplified provisioning' {
+    It 'AZL-016 accepts Arc gateway with simplified provisioning' {
         $f = Get-FindingFor { param($d) $d.scenario.outbound_path = 'arc_gateway'; $d.networking['outbound'] = [ordered]@{ arc_gateway = [ordered]@{ name = 'arcgw-iic-01' } } }
-        $f.Id | Should -Contain 'AZL-016'
+        $f | Where-Object { $_.Id -eq 'AZL-016' } | Should -BeNullOrEmpty
+    }
+    It 'AZL-016 needs the gateway name for arc_gateway' {
+        $f = Get-FindingFor { param($d) $d.scenario.outbound_path = 'arc_gateway' }
+        $f | Where-Object { $_.Id -eq 'AZL-016' -and $_.Severity -eq 'error' -and $_.Path -eq 'networking.outbound.arc_gateway.name' } | Should -Not -BeNullOrEmpty
+    }
+    It 'AZL-016 needs the proxy URL and bypass for proxy_arc_gateway' {
+        $f = Get-FindingFor { param($d) $d.scenario.outbound_path = 'proxy_arc_gateway'; $d.networking['outbound'] = [ordered]@{ arc_gateway = [ordered]@{ name = 'arcgw-iic-01' } } }
+        $paths = @($f | Where-Object { $_.Id -eq 'AZL-016' }).Path
+        $paths | Should -Contain 'networking.outbound.proxy.url'
+        $paths | Should -Contain 'networking.outbound.proxy.bypass'
+    }
+    It 'AZL-016 needs the firewall address, port and bypass for private_path' {
+        $f = Get-FindingFor { param($d) $d.scenario.outbound_path = 'private_path' }
+        $paths = @($f | Where-Object { $_.Id -eq 'AZL-016' }).Path
+        $paths | Should -Contain 'networking.outbound.private_path.firewall_private_ip'
+        $paths | Should -Contain 'networking.outbound.private_path.firewall_port'
+        $paths | Should -Contain 'networking.outbound.private_path.proxy_bypass'
     }
     It 'AZL-016 refuses Arc gateway in Azure Government' {
         $f = Get-FindingFor -From (Join-Path $repo 'config\variables\examples\scenarios\local-identity-switchless-iso.yml') { param($d) $d.scenario.cloud = 'government' }
