@@ -55,7 +55,7 @@ foreach ($t in $Tool) {
             read_at       = $(if ($r.Node.Contains('read_at')) { [string]$r.Node['read_at'] } else { '' })
         }
     }
-    $csv = (@($rows) | ConvertTo-Csv -NoTypeInformation) -join "`n"
+    $csv = (@($rows) | ConvertTo-Csv) -join "`n"
     $file = Join-Path $OutputDirectory "$t.csv"
     if ($Check) {
         $current = if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllText($file).Replace("`r`n", "`n").TrimEnd("`n") } else { '' }

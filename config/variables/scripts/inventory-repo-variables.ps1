@@ -84,7 +84,7 @@ $csvPath = Join-Path $OutputRoot "variable-inventory.csv"
 $jsonPath = Join-Path $OutputRoot "variable-inventory.json"
 $summaryPath = Join-Path $OutputRoot "variable-inventory-summary.txt"
 
-$inventory | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+$inventory | Export-Csv -Path $csvPath -Encoding UTF8
 $inventory | ConvertTo-Json -Depth 4 | Set-Content -Path $jsonPath -Encoding UTF8
 
 $repoSummary = $inventory | Group-Object repo | ForEach-Object {

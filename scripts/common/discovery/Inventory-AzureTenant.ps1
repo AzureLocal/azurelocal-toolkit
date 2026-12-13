@@ -372,17 +372,17 @@ function Export-InventoryReport {
 
             if ($Data.Subscriptions.Count -gt 0) {
                 $csvPath = Join-Path $OutputDirectory "${BaseName}_Subscriptions.csv"
-                ConvertTo-CsvFriendly -Items $Data.Subscriptions | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8 -Force
+                ConvertTo-CsvFriendly -Items $Data.Subscriptions | Export-Csv -Path $csvPath -Encoding UTF8 -Force
                 $exportedFiles += $csvPath
             }
             if ($Data.Resources.Count -gt 0) {
                 $csvPath = Join-Path $OutputDirectory "${BaseName}_Resources.csv"
-                ConvertTo-CsvFriendly -Items $Data.Resources | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8 -Force
+                ConvertTo-CsvFriendly -Items $Data.Resources | Export-Csv -Path $csvPath -Encoding UTF8 -Force
                 $exportedFiles += $csvPath
             }
             if ($Data.AzureLocal.Clusters.Count -gt 0) {
                 $csvPath = Join-Path $OutputDirectory "${BaseName}_AzureLocal_Clusters.csv"
-                ConvertTo-CsvFriendly -Items $Data.AzureLocal.Clusters | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8 -Force
+                ConvertTo-CsvFriendly -Items $Data.AzureLocal.Clusters | Export-Csv -Path $csvPath -Encoding UTF8 -Force
                 $exportedFiles += $csvPath
             }
             Write-Line "Exported CSV files"

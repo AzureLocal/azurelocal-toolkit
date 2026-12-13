@@ -98,7 +98,7 @@ $classified = foreach ($row in $rows) {
     }
 }
 
-$classified | Export-Csv -Path $OutputCsv -NoTypeInformation -Encoding UTF8
+$classified | Export-Csv -Path $OutputCsv -Encoding UTF8
 
 $byClassification = $classified | Group-Object classification | Sort-Object Name
 $lines = @()

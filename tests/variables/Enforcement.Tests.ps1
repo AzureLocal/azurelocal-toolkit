@@ -459,7 +459,7 @@ BeforeAll {
     $script:Found = @(Get-EnfFinding -Path $script:Files -Root $script:Repo)
     $script:Allow = @(Read-EnfList 'enforcement-allowlist.psd1')
     $script:Baseline = @(Read-EnfList 'enforcement-baseline.psd1')
-    if ($env:AZL_ENFORCE_DUMP) { $script:Found | Sort-Object File, Line | Export-Csv -LiteralPath $env:AZL_ENFORCE_DUMP -NoTypeInformation }
+    if ($env:AZL_ENFORCE_DUMP) { $script:Found | Sort-Object File, Line | Export-Csv -LiteralPath $env:AZL_ENFORCE_DUMP }
 
     $script:Group = @{}
     foreach ($f in $script:Found) { $k = ConvertTo-EnfKey $f; if (-not $script:Group.ContainsKey($k)) { $script:Group[$k] = [System.Collections.Generic.List[object]]::new() }; $script:Group[$k].Add($f) }

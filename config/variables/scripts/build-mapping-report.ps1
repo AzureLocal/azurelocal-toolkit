@@ -69,9 +69,9 @@ $leafCollisionFile = Join-Path $OutputRoot "leaf-collisions.csv"
 $mappingTemplateFile = Join-Path $OutputRoot "canonical-mapping-template.csv"
 $summaryFile = Join-Path $OutputRoot "mapping-report-summary.txt"
 
-$sharedPaths | Export-Csv -Path $sharedPathFile -NoTypeInformation -Encoding UTF8
-$leafCollisions | Export-Csv -Path $leafCollisionFile -NoTypeInformation -Encoding UTF8
-$unmappedTemplate | Export-Csv -Path $mappingTemplateFile -NoTypeInformation -Encoding UTF8
+$sharedPaths | Export-Csv -Path $sharedPathFile -Encoding UTF8
+$leafCollisions | Export-Csv -Path $leafCollisionFile -Encoding UTF8
+$unmappedTemplate | Export-Csv -Path $mappingTemplateFile -Encoding UTF8
 
 $lines = @()
 $lines += "Mapping Report Summary"

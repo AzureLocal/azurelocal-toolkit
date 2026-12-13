@@ -139,8 +139,8 @@ Describe 'config/variables/scripts: the three report scripts run on files in Tes
             [pscustomobject]@{ repo = 'repo-b'; file = 'config/b.yml'; key_path = 'azure.location' }
             [pscustomobject]@{ repo = 'repo-a'; file = 'config/a.yml'; key_path = 'identity.accounts' }
         )
-        $rows | Export-Csv -LiteralPath (Join-Path $script:Work 'variable-inventory.csv') -NoTypeInformation
-        $rows | Export-Csv -LiteralPath (Join-Path $script:Work 'canonical-mapping-template.csv') -NoTypeInformation
+        $rows | Export-Csv -LiteralPath (Join-Path $script:Work 'variable-inventory.csv')
+        $rows | Export-Csv -LiteralPath (Join-Path $script:Work 'canonical-mapping-template.csv')
         Set-Content -LiteralPath (Join-Path $script:Work 'legacy-roots.json') -Value '{"roots":["azure"]}'
     }
 

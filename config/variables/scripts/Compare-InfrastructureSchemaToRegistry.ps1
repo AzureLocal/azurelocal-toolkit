@@ -67,7 +67,7 @@ $rows = foreach ($s in $schema) {
 }
 $dir = Split-Path -Parent $OutputCsv
 if (-not (Test-Path -LiteralPath $dir)) { $null = New-Item -ItemType Directory -Path $dir }
-$rows | Export-Csv -LiteralPath $OutputCsv -NoTypeInformation -Encoding utf8
+$rows | Export-Csv -LiteralPath $OutputCsv -Encoding utf8
 
 $counts = $rows | Group-Object status | ForEach-Object { "$($_.Name)=$($_.Count)" }
 Write-Host "Schema keys: $($schema.Count); registry variables: $($registry.Count); $($counts -join ', ')"

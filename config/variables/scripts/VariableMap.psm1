@@ -186,7 +186,7 @@ function Read-ExternalSnapshot {
 function ConvertTo-ExternalSnapshotText {
     param([object[]]$Row)
     $sorted = @(Get-MapOrdered -Item $Row -Key { [string]$args[0].tool }, { [string]$args[0].path }, { [string]$args[0].file }, { [string]$args[0].function }, { [string]$args[0].mode }, { [string]$args[0].detail })
-    $text = ((@($sorted | ConvertTo-Csv -NoTypeInformation)) -join "`n") + "`n"
+    $text = ((@($sorted | ConvertTo-Csv)) -join "`n") + "`n"
     return $text
 }
 
@@ -381,7 +381,7 @@ function Get-VariableMapData {
 
 function ConvertTo-VariableMapCsv {
     param([object[]]$Row)
-    return ((@($Row | ConvertTo-Csv -NoTypeInformation)) -join "`n") + "`n"
+    return ((@($Row | ConvertTo-Csv)) -join "`n") + "`n"
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
