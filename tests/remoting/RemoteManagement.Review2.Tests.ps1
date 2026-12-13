@@ -85,6 +85,28 @@ Describe 'F1: the operator must stay inside the scope the commit sets' {
         $plan = @(Compare-AzlRemotingState -Spec $s -State (Get-MatchingState $s))
         @($plan | Where-Object { $_.Action -eq 'Blocked' }) | Should -BeNullOrEmpty
     }
+    It 'DC-123: behind address translation the address the node sees decides, not the address of this host' {
+        $s = Get-NodeSpecFor 'production' '192.0.2.11' '203.0.113.9'
+        $st = Get-MatchingState $s
+        $st | Add-Member -NotePropertyName peers -NotePropertyValue @('192.0.2.5') -Force
+        $plan = @(Compare-AzlRemotingState -Spec $s -State $st)
+        @($plan | Where-Object { $_.Action -eq 'Blocked' }) | Should -BeNullOrEmpty
+        $i = @($plan | Where-Object { $_.Item -eq 'operator access' })
+        $i.Count | Should -Be 1
+        $i[0].Action | Should -Be 'Info'
+        $i[0].Note | Should -Match 'address translation'
+    }
+    It 'DC-123: a seen address outside the scope is still Blocked, and two connections are not guessed at' {
+        $s = Get-NodeSpecFor 'production' '192.0.2.11' '192.0.2.5'
+        $st = Get-MatchingState $s
+        $st | Add-Member -NotePropertyName peers -NotePropertyValue @('203.0.113.9') -Force
+        $b = @(Compare-AzlRemotingState -Spec $s -State $st | Where-Object { $_.Item -eq 'operator access' })
+        $b.Count | Should -Be 1; $b[0].Action | Should -Be 'Blocked'; $b[0].Note | Should -Match '203\.0\.113\.9'
+        $s2 = Get-NodeSpecFor 'production' '192.0.2.11' '203.0.113.9'
+        $st2 = Get-MatchingState $s2
+        $st2 | Add-Member -NotePropertyName peers -NotePropertyValue @('192.0.2.5', '192.0.2.6') -Force
+        @(Compare-AzlRemotingState -Spec $s2 -State $st2 | Where-Object { $_.Action -eq 'Blocked' -and $_.Item -eq 'operator access' }).Count | Should -Be 1
+    }
     It 'lab (Any) never blocks, an unknown source address is not guessed at' {
         $plan = @(Compare-AzlRemotingState -Spec (Get-NodeSpecFor 'lab' '192.0.2.11' '203.0.113.9') -State (Get-MatchingState (Get-NodeSpecFor 'lab')))
         @($plan | Where-Object { $_.Action -eq 'Blocked' }) | Should -BeNullOrEmpty

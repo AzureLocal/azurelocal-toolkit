@@ -56,12 +56,9 @@ $script:Default = @{
     verificationMaxClockSkewSeconds = 300
 }
 
-# The Windows features the Azure Local OS carries before the deployment. Required are Failed when off; Advised are a Warning.
+# The Windows features the Azure Local OS carries before the deployment. A required one is Failed when off. The check never asks for any other feature (DC-151).
 # Network ATC is NOT here: the deployment installs it (on the lab it is 'Available', not installed, until the deployment runs, and the ARM network configuration step passes).
 $script:RequiredFeature = @('Hyper-V', 'Failover-Clustering', 'Data-Center-Bridging', 'BitLocker')
-# The management features the check only advises (a missing one is a warning, not a failure): a toolkit preference, not a Microsoft requirement. The default is the run
-# setting verificationAdvisedFeatures (Get-AzlArmRunSetting), which a run can change; Get-AzlVerAdvisedFeature gives the list of one run.
-$script:AdvisedFeature = @((Get-AzlArmRunSetting).verificationAdvisedFeatures)
 # The public DNS resolvers Azure Local does not support as a DNS server (Learn: Network considerations for cloud deployments of Azure Local, "public DNS such as 8.8.8.8
 # isn't supported"). The list is how the checks recognise them: Google, Cloudflare, Quad9 and OpenDNS. It is not a choice of the deployment.
 $script:PublicDns = @('8.8.8.8', '8.8.4.4', '1.1.1.1', '1.0.0.1', '9.9.9.9', '149.112.112.112', '208.67.222.222', '208.67.220.220')
@@ -694,7 +691,7 @@ function Get-AzlVerProbeParameter {
     $gateway = [string](Get-AzlProp $infra 'networking.management.gateway' '')
     $proxy = [string](Get-AzlProp $infra 'networking.outbound.proxy.url' '')
     [ordered]@{
-        features = @($script:RequiredFeature + (Get-AzlVerAdvisedFeature $Context) + 'Multipath-IO')
+        features = @($script:RequiredFeature + 'Multipath-IO')
         webTimeoutSeconds = [int](Get-AzlArmRunSettingValue -Settings (Get-AzlVerContextValue $Context 'Settings') -Name verificationWebTimeoutSeconds)
         tcp      = @(@($dns | ForEach-Object { @{ h = $_; p = 53 } }) + @(Get-AzlVerEndpointList $Context | Where-Object { $_.Port -ne 443 } | ForEach-Object { @{ h = $_.Host; p = $_.Port } }))
         ping     = @($(if ($gateway) { $gateway }))
@@ -839,32 +836,19 @@ function New-AzlVerNodeAdapterDefault {
 function Get-AzlVerConstant {
     <#
     .SYNOPSIS
-        A constant the category modules share: Source (the Learn and docs URLs by key), RequiredFeature, AdvisedFeature, PublicDns.
+        A constant the category modules share: Source (the Learn and docs URLs by key), RequiredFeature, PublicDns.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateSet('Source', 'RequiredFeature', 'AdvisedFeature', 'PublicDns', 'MemoryReservedGiB', 'DeclaredMemoryFraction', 'SizeToleranceFraction', 'ClockWarningSeconds')][string]$Name)
+    param([Parameter(Mandatory)][ValidateSet('Source', 'RequiredFeature', 'PublicDns', 'MemoryReservedGiB', 'DeclaredMemoryFraction', 'SizeToleranceFraction', 'ClockWarningSeconds')][string]$Name)
     switch ($Name) {
         'Source' { return $script:Src }
         'RequiredFeature' { return $script:RequiredFeature }
-        'AdvisedFeature' { return $script:AdvisedFeature }
         'PublicDns' { return $script:PublicDns }
         'MemoryReservedGiB' { return $script:MemoryReservedGiB }
         'DeclaredMemoryFraction' { return $script:DeclaredMemoryFraction }
         'SizeToleranceFraction' { return $script:SizeToleranceFraction }
         'ClockWarningSeconds' { return $script:ClockWarningSeconds }
     }
-}
-
-function Get-AzlVerAdvisedFeature {
-    <#
-    .SYNOPSIS
-        The Windows features the node check advises, for one run: the run setting verificationAdvisedFeatures, else its default.
-    #>
-    [CmdletBinding()]
-    [OutputType([string[]])]
-    param([Parameter(Mandatory)]$Context)
-    $list = Get-AzlArmRunSettingValue -Settings (Get-AzlVerContextValue $Context 'Settings') -Name verificationAdvisedFeatures
-    return [string[]]@($list)
 }
 
 function Get-AzlVerAllNodeData {
@@ -895,4 +879,4 @@ function Get-AzlVerNow {
     return [datetime]::UtcNow
 }
 
-Export-ModuleMember -Function Invoke-AzlVerRegisteredRun, Get-AzlVerNodeSection, Get-AzlVerConstant, Get-AzlVerAdvisedFeature, Get-AzlVerAllNodeData, Get-AzlVerNow, ConvertTo-AzlVerList, Join-AzlVerList, New-AzlVerResult, New-AzlVerDefinition, Get-AzlVerSetting, Get-AzlVerContextValue, Get-AzlVerInfra, Get-AzlVerArchitecture, Test-AzlVerSanDeclared, Get-AzlVerNodeList, Get-AzlVerIntent, Test-AzlVerNetworkDirect, Get-AzlVerTargetSolution, ConvertFrom-AzlVerOsBuild, Get-AzlVerSanVendor, Format-AzlVerMsdsmId, Get-AzlVerAdapterMember, Stop-AzlVerSkip, Invoke-AzlVerNodeAdapter, Get-AzlVerNodeData, Get-AzlVerCache, Invoke-AzlVerPerNode, Invoke-AzlVerCheckBody, Get-AzlVerSnapshotScript, Get-AzlVerProbeParameter, Get-AzlVerEndpointList, New-AzlVerRemoteDefault, ConvertFrom-AzlVerSnapshot, New-AzlVerNodeAdapterDefault
+Export-ModuleMember -Function Invoke-AzlVerRegisteredRun, Get-AzlVerNodeSection, Get-AzlVerConstant, Get-AzlVerAllNodeData, Get-AzlVerNow, ConvertTo-AzlVerList, Join-AzlVerList, New-AzlVerResult, New-AzlVerDefinition, Get-AzlVerSetting, Get-AzlVerContextValue, Get-AzlVerInfra, Get-AzlVerArchitecture, Test-AzlVerSanDeclared, Get-AzlVerNodeList, Get-AzlVerIntent, Test-AzlVerNetworkDirect, Get-AzlVerTargetSolution, ConvertFrom-AzlVerOsBuild, Get-AzlVerSanVendor, Format-AzlVerMsdsmId, Get-AzlVerAdapterMember, Stop-AzlVerSkip, Invoke-AzlVerNodeAdapter, Get-AzlVerNodeData, Get-AzlVerCache, Invoke-AzlVerPerNode, Invoke-AzlVerCheckBody, Get-AzlVerSnapshotScript, Get-AzlVerProbeParameter, Get-AzlVerEndpointList, New-AzlVerRemoteDefault, ConvertFrom-AzlVerSnapshot, New-AzlVerNodeAdapterDefault

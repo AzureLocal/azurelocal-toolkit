@@ -236,17 +236,14 @@ function Get-AzlVerificationCheckDefinition {
                 -Source "$($script:Src.SysReq); azl-toolkit phase-02-os-installation Test-OsDeployment.ps1 (removed) (Get-RequiredWindowsFeatures)" -Run {
                 param($Context)
                 $required = Get-AzlVerConstant RequiredFeature
-                $advised = Get-AzlVerAdvisedFeature $Context
                 Invoke-AzlVerPerNode -Context $Context -Section 'GetFeatures' -Body {
                     param($Name, $D, $N)
                     $rows = @(ConvertTo-AzlVerList (Get-AzlProp $D 'features' @()))
                     $off = @($rows | Where-Object { $_.n -in $required -and $_.found -and $_.installed -eq $false } | ForEach-Object { $_.n })
                     $unknown = @($rows | Where-Object { $_.n -in $required -and -not $_.found } | ForEach-Object { $_.n })
-                    $advisedOff = @($rows | Where-Object { $_.n -in $advised -and $_.found -and $_.installed -eq $false } | ForEach-Object { $_.n })
                     if ($off) { New-AzlVerResult Failed "On $Name these Windows features are not installed: $(Join-AzlVerList $off)." ('On the node: Install-WindowsFeature -Name ' + ($off -join ',') + ' -IncludeManagementTools (restart if asked)') -Node $Name -Evidence ($off -join ',') }
                     elseif ($rows.Count -eq 0 -or $unknown.Count -eq $required.Count) { New-AzlVerResult Skipped "$Name does not list any of the features by name (Get-WindowsFeature is not available), so they were not verified." 'Verify by hand: Get-WindowsFeature Hyper-V, Failover-Clustering, Data-Center-Bridging, NetworkATC, BitLocker.' -Node $Name }
                     elseif ($unknown) { New-AzlVerResult Skipped "$Name does not list $(Join-AzlVerList $unknown) by that name." 'Verify the feature by hand.' -Node $Name -Evidence ($unknown -join ',') }
-                    elseif ($advisedOff) { New-AzlVerResult Warning "$Name lacks the management features $(Join-AzlVerList $advisedOff) (the earlier toolkit verification expected them)." ('On the node: Install-WindowsFeature -Name ' + ($advisedOff -join ',') + ' -IncludeManagementTools') -Node $Name -Evidence ($advisedOff -join ',') }
                     else { New-AzlVerResult Passed "$Name has Hyper-V, Failover Clustering, Data Center Bridging and BitLocker installed. Network ATC is not checked: the deployment installs it." -Node $Name }
                 }
             }))

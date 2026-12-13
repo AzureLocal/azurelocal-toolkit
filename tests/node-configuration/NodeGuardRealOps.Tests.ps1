@@ -34,6 +34,7 @@ function Add-FakeAdapter([string]$Name, [int]$Index, [string]$Mac, [string]$Stat
 function Add-FakeIp([int]$Index, [string]$Ip, [int]$Prefix = 24, [string]$Origin = 'Manual') { [void]$global:Fake.Ips.Add([pscustomobject]@{ InterfaceIndex = $Index; IPAddress = $Ip; PrefixLength = $Prefix; PrefixOrigin = $Origin; AddressState = 'Preferred' }) }
 function Add-FakeRoute([int]$Index, [string]$NextHop, [string[]]$Stores = @('ActiveStore')) { [void]$global:Fake.Routes.Add([pscustomobject]@{ InterfaceIndex = $Index; DestinationPrefix = '0.0.0.0/0'; NextHop = $NextHop; RouteMetric = 0; Stores = $Stores }) }
 function Start-Sleep { [CmdletBinding()] param([int]$Seconds = 0, [int]$Milliseconds = 0) }
+function Set-ItemProperty { [CmdletBinding()] param([string]$Path, [string]$Name, $Value, [string]$Type) if ($Path -like '*Tcpip\Parameters\Interfaces\*') { return } Microsoft.PowerShell.Management\Set-ItemProperty @PSBoundParameters }
 function Get-NetAdapter { [CmdletBinding()] param([switch]$Physical, [string]$Name) foreach ($a in @($global:Fake.Adapters)) { if (-not $Name -or $a.Name -eq $Name) { $a } } }
 function Enable-NetAdapter { [CmdletBinding(SupportsShouldProcess)] param([string]$Name) foreach ($a in @($global:Fake.Adapters)) { if ($a.Name -eq $Name) { $a.Status = $(if ($a.Cabled) { 'Up' } else { 'Disconnected' }) } } }
 function Get-NetLbfoTeamMember { [CmdletBinding()] param([string]$Name) }

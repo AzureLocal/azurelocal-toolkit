@@ -154,7 +154,7 @@ function Get-CertState($c) {
 
 $script:ReadBody = @'
 $err = @{}
-$service = $null; $listeners = @(); $rules = @(); $winrmRules = @(); $certs = @(); $categories = @(); $rdp = $null; $tls = $null; $domain = $false; $addresses = @(); $wantCert = $null
+$service = $null; $listeners = @(); $rules = @(); $winrmRules = @(); $certs = @(); $categories = @(); $rdp = $null; $tls = $null; $domain = $false; $addresses = @(); $wantCert = $null; $peers = @()
 try { $service = Get-ServiceState } catch { $err['service'] = $_.Exception.Message }
 try { $listeners = @(Get-ListenerState) } catch { $err['listeners'] = $_.Exception.Message }
 try { foreach ($n in @(Get-P $P 'ruleNames' @())) { $r = Get-RuleState ([string]$n); if ($r) { $rules += $r } } } catch { $err['rules'] = $_.Exception.Message }
@@ -177,12 +177,14 @@ try {
 } catch { $err['tls'] = $_.Exception.Message }
 try { $domain = [bool](Get-CimInstance Win32_ComputerSystem).PartOfDomain } catch { $err['domain'] = $_.Exception.Message }
 try { $addresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } | ForEach-Object { [string]$_.IPAddress }) } catch { $err['addresses'] = $_.Exception.Message }
+# The addresses this node sees on its established WinRM connections (5985, 5986). When this host reaches the node through address translation, the node sees the translated address, not this host's own.
+try { $peers = @(Get-NetTCPConnection -State Established -LocalPort 5985, 5986 -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.RemoteAddress } | Where-Object { $_ } | Select-Object -Unique) } catch { $err['peers'] = $_.Exception.Message }
 $pending = $null
 $pendingFile = Join-Path $stateRoot 'pending.json'
 if (Test-Path -LiteralPath $pendingFile) { try { $pending = Get-Content -LiteralPath $pendingFile -Raw | ConvertFrom-Json } catch { $pending = $null } }
 Write-Result ([pscustomobject]@{
         v = 1; host = $env:COMPUTERNAME; domainJoined = $domain; service = $service; listeners = $listeners; rules = $rules; winrmRules = $winrmRules; certs = $certs
-        wantCert = $wantCert; categories = $categories; rdp = $rdp; tls = $tls; addresses = $addresses; pending = $pending; err = $err
+        wantCert = $wantCert; categories = $categories; rdp = $rdp; tls = $tls; addresses = $addresses; peers = $peers; pending = $pending; err = $err
     })
 '@
 

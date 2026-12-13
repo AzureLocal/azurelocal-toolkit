@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.82 (2026-12-12):
+#     - The node check no longer advises Windows features (DC-151; no infrastructure key added or removed, infrastructure schema stays 5.6.40). The run setting verificationAdvisedFeatures of the ARM deployment is removed: ND-010 asks only for the features the OS carries before the deployment (Hyper-V, Failover Clustering, Data Center Bridging, BitLocker) and never tells a person to install a management feature. The OS configuration also reads IPv4 autoconfiguration per port and the WinRM listener addresses (state fields autoconf and allListener; no registry key). No key of infrastructure.yml changes.
 #   v5.0.81 (2026-12-12):
 #     - New key identity.active_directory.join_options.node_placement (infrastructure schema 5.6.40; optional, default cluster_ou, so a file of any 5.6 version stays valid). default_container: the domain join does not use ou_path, the computer objects stay in the default Computers container, and pre-cluster check ID-AD-008 passes a node outside the cluster OU. cluster_ou: the join uses ou_path and ID-AD-008 fails a node outside it. Also corrects the Computer class GUID of ID-AD-007.
 #   v5.0.80 (2026-12-11):
@@ -275,7 +277,7 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.81"
+  version: "5.0.82"
   schema_version: "5.0.0"
   infrastructure_schema_version: "5.6.40"
   last_updated: "2026-12-12"
@@ -284,6 +286,10 @@ _metadata:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-12"
+      version: "5.0.82"
+      change: "The node check no longer advises Windows features (DC-151; no infrastructure key added or removed, infrastructure schema stays 5.6.40). The run setting verificationAdvisedFeatures of the ARM deployment is removed: ND-010 asks only for the features the OS carries before the deployment and never tells a person to install a management feature."
+      reason: "The advised list (FS-Data-Deduplication, RSAT-AD-PowerShell, RSAT-Clustering-PowerShell) came only from the toolkit's own earlier verification; Learn names none of them as a deployment prerequisite."
     - date: "2026-12-12"
       version: "5.0.81"
       change: "New key identity.active_directory.join_options.node_placement (infrastructure schema 5.6.40, optional, default cluster_ou). default_container: the join does not use ou_path and check ID-AD-008 passes a node outside the cluster OU. cluster_ou: the join uses ou_path and ID-AD-008 fails a node outside it. Also corrects the Computer class GUID of ID-AD-007."
@@ -23201,7 +23207,6 @@ tools:
                 verificationPortTimeoutSeconds: {"name":"verificationPortTimeoutSeconds","type":"integer","declared_type":"int","default":"3","enum":["int >= 1"],"required":"N","read_at":"scripts/common/arm-deployment/verification/AzlVerification.Identity.psm1","description":"Get-AzlArmRunSetting. Seconds one TCP connect from a node to a domain controller port may take. No infrastructure.yml key."}
                 verificationWebTimeoutSeconds: {"name":"verificationWebTimeoutSeconds","type":"integer","declared_type":"int","default":"6","enum":["int >= 1"],"required":"N","read_at":"scripts/common/arm-deployment/verification/AzlVerification.NodeCommon.psm1","description":"Get-AzlArmRunSetting. Seconds one web request from a node (the HTTPS reachability probe) may take. No infrastructure.yml key."}
                 verificationResultFutureToleranceMinutes: {"name":"verificationResultFutureToleranceMinutes","type":"integer","declared_type":"int","default":"5","enum":["int >= 1"],"required":"N","read_at":"scripts/common/arm-deployment/AzlPreClusterGate.psm1","description":"Get-AzlArmRunSetting. How many minutes ahead of this machine's clock a pre-cluster verification result may be dated before the ARM run refuses it. No infrastructure.yml key."}
-                verificationAdvisedFeatures: {"name":"verificationAdvisedFeatures","type":"string","declared_type":"string[]","default":"RSAT-AD-PowerShell, RSAT-Clustering-PowerShell","enum":["Windows feature names"],"required":"N","read_at":"scripts/common/arm-deployment/verification/AzlVerification.NodeCommon.psm1","description":"Get-AzlArmRunSetting. The Windows management features the node check advises (a missing one is a warning, not a failure). A toolkit preference, not a Microsoft requirement. No infrastructure.yml key."}
                 requireValidatedParameterHash: {"name":"requireValidatedParameterHash","type":"boolean","declared_type":"bool","default":"false","enum":["true","false"],"required":"N","read_at":"scripts/common/arm-deployment/AzlArmDeploymentRun.psm1:173","description":"Get-AzlArmRunSetting. Precondition ValidatedBeforeDeploy fails (instead of warns) when this tool did not validate these parameters. No infrastructure.yml key."}
                 osReportMaxAgeHours: {"name":"osReportMaxAgeHours","type":"integer","declared_type":"int","default":"48","enum":["int >= 1"],"required":"N","read_at":"scripts/common/arm-deployment/AzlArmDeploymentRun.psm1:174","description":"Get-AzlArmRunSetting. Age in hours after which an OS configuration report is called old. No infrastructure.yml key."}
                 staleSkewMinutes: {"name":"staleSkewMinutes","type":"integer","declared_type":"int","default":"5","enum":["int >= 1"],"required":"N","read_at":"scripts/common/arm-deployment/AzlArmDeploymentRun.psm1:174","description":"Get-AzlArmRunSetting. Clock skew tolerated when deciding whether a step snapshot belongs to this submit. No infrastructure.yml key."}

@@ -316,7 +316,7 @@ Describe 'NW-013 physical ports against the file (found by MAC, name-agnostic)' 
         $ip = $nics[0].ips; $nics[0].ips = @(); $nics[1].ips = $ip
         (@(Invoke-VerRun 'NW-013' $f.World $f.Infra | Where-Object Node -EQ 'lab-n01')[0]).Message | Should -Match 'is on .Port2., but the file puts it on port .Port1.'
     }
-    It 'is Skipped, with the reason, for a port with no MAC in the file and when no OS configuration report is given' {
+    It 'is Skipped, with the reason, for a port with no MAC in the file; without an OS configuration report it still reads the NICs and passes (DC-152)' {
         $f = New-Lab; $f.Infra.nodes[0].network_adapters[2].Remove('mac_address')
         $r = @(Invoke-VerRun 'NW-013' $f.World $f.Infra | Where-Object Node -EQ 'lab-n01')[0]
         $r.Status | Should -Be 'Skipped'; $r.Message | Should -Match "file port 'Port3' has no mac_address"
@@ -324,7 +324,7 @@ Describe 'NW-013 physical ports against the file (found by MAC, name-agnostic)' 
         $ctx = New-VerContext -Module $script:Mod -Infra $g.Infra -World $g.World
         $ctx.OsReport = $null
         $x = @(Invoke-VerCheck -Module $script:Mod -Id 'NW-013' -Context $ctx | Where-Object Node -EQ 'lab-n01')[0]
-        $x.Status | Should -Be 'Skipped'; $x.Message | Should -Match 'no OS configuration report was given'
+        $x.Status | Should -Be 'Passed'; $x.Message | Should -Match 'No OS configuration report was given'
     }
     It 'fails when the OS configuration report names the NIC differently from the node' {
         $f = New-Alien

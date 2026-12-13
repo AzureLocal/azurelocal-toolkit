@@ -266,8 +266,7 @@ function Get-AzlArmRunSetting {
         verificationLdapTimeoutSeconds 20 (one directory query), verificationEndpointTimeoutSeconds 5 (one TCP connect to an endpoint), verificationRemoteCallSeconds 180
         (one read only call to a node), verificationSessionOpenSeconds 20 and verificationSessionOperationSeconds 60 (the default WinRM session of the identity checks),
         verificationPortTimeoutSeconds 3 (one TCP connect to a domain controller port), verificationWebTimeoutSeconds 6 (one web request from a node),
-        verificationResultFutureToleranceMinutes 5 (how far ahead of this clock a gate result may be dated) and verificationAdvisedFeatures (the Windows features the
-        node check advises; a missing one is a warning). The master file's
+        verificationResultFutureToleranceMinutes 5 (how far ahead of this clock a gate result may be dated). The master file's
         deployment block uses the same names in snake_case.
         secretMode Placeholder|KeyVaultReference (default Placeholder; set it with -Settings or -SettingsFile, not in the master file): how the
         parameter file hands the secrets to Azure. Placeholder: this machine reads each secret with the secret resolver, so a reference of any
@@ -287,7 +286,6 @@ function Get-AzlArmRunSetting {
         providerRegistrationTimeoutMinutes = 15; providerRegistrationPollSeconds = 10; deploymentNamePrefix = 'azl'; reportDirectoryPrefix = 'azl-arm'
         verificationLdapTimeoutSeconds = 20; verificationEndpointTimeoutSeconds = 5; verificationRemoteCallSeconds = 180; verificationSessionOpenSeconds = 20; verificationSessionOperationSeconds = 60
         verificationPortTimeoutSeconds = 3; verificationWebTimeoutSeconds = 6; verificationResultFutureToleranceMinutes = 5
-        verificationAdvisedFeatures = @('RSAT-AD-PowerShell', 'RSAT-Clustering-PowerShell')
     }
     $apply = {
         param($source)
@@ -347,7 +345,6 @@ function Get-AzlArmRunSetting {
     if ($s.deploymentNamePrefix -notmatch '^[a-z][a-z0-9-]{0,29}$') { Stop-AzlArmInput "Setting deploymentNamePrefix must start with a letter and hold only letters, digits and hyphens (at most 30 characters), not '$($s.deploymentNamePrefix)'." }
     $s.reportDirectoryPrefix = ([string]$s.reportDirectoryPrefix).Trim()
     if ($s.reportDirectoryPrefix -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$') { Stop-AzlArmInput "Setting reportDirectoryPrefix must be a folder name part (letters, digits, hyphens, underscores and dots, at most 40 characters, no path), not '$($s.reportDirectoryPrefix)'." }
-    $s.verificationAdvisedFeatures = @(ConvertTo-AzlArmArray $s.verificationAdvisedFeatures | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
     $s.skipPreconditions = @(ConvertTo-AzlArmArray $s.skipPreconditions | ForEach-Object { [string]$_ })
     $s.acknowledgeKnownIssues = @(ConvertTo-AzlArmArray $s.acknowledgeKnownIssues | ForEach-Object { [string]$_ })
     return $s

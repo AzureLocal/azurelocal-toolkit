@@ -630,7 +630,9 @@ function Get-GuardNicInfo($a) {
 }
 function Clear-GuardNic($a) {
     Get-NetRoute -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction Stop
-    Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '169.254.*' } | Remove-NetIPAddress -Confirm:$false -ErrorAction Stop
+    # IPv4 autoconfiguration off as well as DHCP: otherwise Windows keeps assigning a link-local (169.254) address to the port.
+    Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $a.InterfaceGuid) -Name IPAutoconfigurationEnabled -Value 0 -Type DWord -ErrorAction Stop
+    Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction Stop
 }
 # The restore is always a STATIC configuration built from the snapshot (a DHCP lease is never relied on to come back).
 function Restore-GuardNic($snap, [bool]$DnsOnly) {
@@ -892,6 +894,10 @@ function New-GuardRealOps {
                 Set-Service -Name WinRM -StartupType Automatic -ErrorAction Stop
                 if ((Get-Service WinRM).Status -ne 'Running') { Start-Service WinRM -ErrorAction Stop }
                 if (@(Get-ChildItem WSMan:\localhost\Listener -ErrorAction SilentlyContinue).Count -eq 0) { Enable-PSRemoting -Force -SkipNetworkProfileCheck -ErrorAction Stop | Out-Null }
+                # A listener for every address: one for the management address only is not reached when a node connects to its own name and tries another address.
+                if (@(Get-ChildItem WSMan:\localhost\Listener -ErrorAction SilentlyContinue | Where-Object { @($_.Keys) -contains 'Address=*' -and @($_.Keys) -contains 'Transport=HTTP' }).Count -eq 0) {
+                    New-WSManInstance -ResourceURI winrm/config/Listener -SelectorSet @{ Address = '*'; Transport = 'HTTP' } -ValueSet @{} -ErrorAction Stop | Out-Null
+                }
             }
             'rdp' { Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0 -ErrorAction Stop; Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction Stop }
             # The built-in File and Printer Sharing echo request rules of Windows Defender Firewall: fixed rule names of the operating system.
