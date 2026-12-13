@@ -103,11 +103,11 @@ BeforeAll {
 }
 
 Describe 'Contract' {
-    It 'exports the two commands and six well formed blocking definitions' {
+    It 'exports the two commands and seven well formed blocking definitions' {
         $script:Mod.ExportedCommands.Keys | Should -Contain 'Get-AzlVerificationCheckDefinition'
         $script:Mod.ExportedCommands.Keys | Should -Contain 'Get-AzlVerificationAdapterDefault'
         $defs = @(& $script:Mod.ExportedCommands['Get-AzlVerificationCheckDefinition'])
-        $defs.Count | Should -Be 6
+        $defs.Count | Should -Be 7
         foreach ($d in $defs) {
             $d.Id | Should -Match '^SB-\d{3}$'; $d.Category | Should -Be 'nodes'; $d.Title | Should -Not -BeNullOrEmpty; $d.Source | Should -Not -BeNullOrEmpty
             $d.Blocking | Should -BeTrue; $d.Run | Should -BeOfType [scriptblock]
@@ -452,5 +452,79 @@ Describe 'The library' {
         ($plan.Commands -join "`n") | Should -Match 'Add-SolutionUpdate -SourceFolder ''C:\\ClusterStorage\\Infrastructure_1\\Shares\\SU1_Infrastructure_1\\import'''
         ($plan.Commands -join "`n") | Should -Match 'Copy-Item -LiteralPath ''\\\\files.example.invalid\\sbe\\dell\\SBE_Discovery_Dell.xml'''
         ($plan.Commands -join "`n") | Should -Match 'Get-SolutionUpdate'
+    }
+}
+
+Describe 'SB-007 C:\SBE on every node' {
+    BeforeAll {
+        function New-NodeSbeAdapter {
+            # Node.GetSbeFolder answers from a table of node name -> files (@{ n; len; sha256 }) or $null for a folder that does not exist.
+            param([hashtable]$Folder)
+            $fo = $Folder
+            @{
+                Node = @{
+                    GetHardware  = { param($Node, $Context) $null = $Context; @{ cs = @{ manufacturer = 'Dell'; model = 'AX-760' } } }
+                    GetSbeFolder = { param($Node, $Context) $null = $Context; if (-not $fo.ContainsKey($Node)) { throw 'node not reachable' }; $f = $fo[$Node]; @{ sbeDir = @{ dir = 'C:\SBE'; exists = ($null -ne $f); files = @($f) } } }.GetNewClosure()
+                }
+            }
+        }
+        function Get-GoodFolder {
+            $h = Get-SbeFixtureHash '16G-45n0c-Intel'
+            @(
+                @{ n = 'SBE_Discovery_Dell.xml'; len = 1000; sha256 = '' }
+                @{ n = 'SBE_Dell_16G-45n0c-Intel_5.0.2609.1611.xml'; len = 500; sha256 = '' }
+                @{ n = 'SBE_Dell_16G-45n0c-Intel_5.0.2609.1611.zip'; len = 1000; sha256 = $h }
+            )
+        }
+    }
+    It 'passes on every node that holds the three files with the OEM hash' {
+        $folder = @{ n01 = (Get-GoodFolder); n02 = (Get-GoodFolder) }
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -ExtraAdapter (New-NodeSbeAdapter $folder))
+        @($r['SB-007']).Count | Should -Be 2
+        @($r['SB-007'] | Where-Object Status -NE 'Passed').Count | Should -Be 0 -Because (($r['SB-007'] | ForEach-Object { $_.Message }) -join ' | ')
+    }
+    It 'fails a node whose C:\SBE is empty, and names that node; the other node still passes' {
+        $folder = @{ n01 = @(); n02 = (Get-GoodFolder) }
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -ExtraAdapter (New-NodeSbeAdapter $folder))
+        $bad = @($r['SB-007'] | Where-Object Status -EQ 'Failed')
+        $bad.Count | Should -Be 1
+        $bad[0].Node | Should -Be 'n01'
+        $bad[0].Message | Should -Match 'is empty'
+        (@($r['SB-007'] | Where-Object Node -EQ 'n02')[0]).Status | Should -Be 'Passed'
+    }
+    It 'fails a node with no C:\SBE folder' {
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -ExtraAdapter (New-NodeSbeAdapter @{ n01 = $null; n02 = (Get-GoodFolder) }))
+        (@($r['SB-007'] | Where-Object Node -EQ 'n01')[0]).Message | Should -Match 'does not exist'
+    }
+    It 'fails a partial package: a missing payload zip' {
+        $partial = @((Get-GoodFolder) | Select-Object -First 2)
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -ExtraAdapter (New-NodeSbeAdapter @{ n01 = $partial; n02 = (Get-GoodFolder) }))
+        $m = (@($r['SB-007'] | Where-Object Node -EQ 'n01')[0])
+        $m.Status | Should -Be 'Failed'
+        $m.Message | Should -Match '\.zip is missing'
+    }
+    It 'fails a payload whose SHA-256 is not the OEM hash' {
+        $wrong = @(Get-GoodFolder); $wrong[2] = @{ n = $wrong[2].n; len = 1000; sha256 = ('CD' * 32) }
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -ExtraAdapter (New-NodeSbeAdapter @{ n01 = $wrong; n02 = (Get-GoodFolder) }))
+        $m = (@($r['SB-007'] | Where-Object Node -EQ 'n01')[0])
+        $m.Status | Should -Be 'Failed'
+        $m.Message | Should -Match 'OEM manifest says'
+    }
+    It 'fails a payload of the wrong size (a partial copy)' {
+        $short = @(Get-GoodFolder); $short[2] = @{ n = $short[2].n; len = 400; sha256 = $short[2].sha256 }
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -ExtraAdapter (New-NodeSbeAdapter @{ n01 = $short; n02 = (Get-GoodFolder) }))
+        (@($r['SB-007'] | Where-Object Node -EQ 'n01')[0]).Message | Should -Match 'partial copy'
+    }
+    It 'does not apply when the file declares the package not applicable' {
+        $folder = @{ n01 = @(); n02 = @() }
+        $r = Invoke-Sb (New-SbeContext (New-DellShare) -Sbe @{ requirement = 'not_applicable'; not_applicable_reason = 'No SBE exists for this model.' } -ExtraAdapter (New-NodeSbeAdapter $folder))
+        $r['SB-007'][0].Status | Should -Be 'NotApplicable'
+    }
+    It 'with no usable share still fails an empty folder (the three files are the minimum)' {
+        $sh = New-SbeShare -File @{}
+        $sh.Unreachable = @{ Ok = $false; ErrorKind = 'Unreachable'; Error = 'no route'; Files = @() }
+        $r = Invoke-Sb (New-SbeContext $sh -ExtraAdapter (New-NodeSbeAdapter @{ n01 = @(); n02 = (Get-GoodFolder) }))
+        (@($r['SB-007'] | Where-Object Node -EQ 'n01')[0]).Status | Should -Be 'Failed'
+        (@($r['SB-007'] | Where-Object Node -EQ 'n02')[0]).Status | Should -Be 'Passed'
     }
 }

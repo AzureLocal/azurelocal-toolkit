@@ -13,7 +13,7 @@
 
       Remote.Invoke(node, scriptblock [, argumentList])  read only node query (shared with the identity checks)
       Node.GetSnapshot(node, Context)    the whole payload of one node (one remote call per node, cached in the Context)
-      Node.GetOsBuild / GetHardware / GetTime / GetDns / GetFeatures / GetReboot / GetDisks / GetAdapters / GetMpio / GetProbes (node, Context)
+      Node.GetOsBuild / GetHardware / GetTime / GetDns / GetFeatures / GetReboot / GetDisks / GetAdapters / GetMpio / GetProbes / GetSbeFolder (node, Context)
                                          one section of the snapshot each
       Readiness.GetModule(node, Context) the Environment Checker modules a node has
       Readiness.Run(validator, Context)  runs an Environment Checker validator where the module is installed
@@ -688,6 +688,23 @@ Invoke-Section 'self' {
             @{ n = [string]$n; ok = $ok; via = $via; err = $err; a = $addr }
         })
 }
+# What C:\SBE holds (read only): file names, sizes and, for the payload zip, the SHA-256. The caller compares them with the package on the share.
+Invoke-Section 'sbeDir' {
+    $dir = [string](Get-P $P 'sbeDir' '')
+    $held = @()
+    $exists = $false
+    if ($dir) {
+        $exists = [bool](Test-Path -LiteralPath $dir -PathType Container)
+        if ($exists) {
+            $held = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction Stop | Sort-Object Name | ForEach-Object {
+                    $h = ''
+                    if ($_.Name -like 'SBE_*.zip' -and $_.Length -gt 0) { $h = [string](Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+                    @{ n = [string]$_.Name; len = [int64]$_.Length; sha256 = $h }
+                })
+        }
+    }
+    $Az.sbeDir = @{ dir = $dir; exists = $exists; files = $held }
+}
 $Az | ConvertTo-Json -Depth 8 -Compress
 '@
 
@@ -724,6 +741,7 @@ function Get-AzlVerProbeParameter {
         ping     = @($(if ($gateway) { $gateway }))
         https    = @(Get-AzlVerEndpointList $Context | Where-Object { $_.Port -eq 443 } | ForEach-Object { "https://$($_.Host)" })
         proxy    = $proxy
+        sbeDir   = 'C:\SBE'   # fixed by Microsoft (Learn: Solution Builder Extension updates, Import and rediscover updates)
     }
 }
 
@@ -793,7 +811,7 @@ function Get-AzlVerNodeSection {
     $map = @{
         GetOsBuild = @('host', 'utc', 'os', 'cs'); GetHardware = @('host', 'cs', 'cpu', 'mem', 'fw', 'physical'); GetTime = @('utc', 'time'); GetDns = @('dns', 'nics')
         GetFeatures = @('features'); GetReboot = @('reboot'); GetDisks = @('physical', 'disks', 'pools', 'vdisks', 'cluster')
-        GetAdapters = @('nics', 'dns', 'remoteNdis', 'clusSvc', 'proxy', 'vms'); GetMpio = @('mpio', 'disks', 'fc', 'iscsi'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec'); GetSelfSession = @('self')
+        GetAdapters = @('nics', 'dns', 'remoteNdis', 'clusSvc', 'proxy', 'vms'); GetMpio = @('mpio', 'disks', 'fc', 'iscsi'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec'); GetSelfSession = @('self'); GetSbeFolder = @('sbeDir')
     }
     $snapshot = Get-AzlVerAdapterMember -Context $Context -Group 'Node' -Name 'GetSnapshot'
     if (-not $snapshot) { Stop-AzlVerSkip 'The adapter has no Node.GetSnapshot here (nodes are not reachable from this host).' 'Run the verification from the host that reaches the nodes over WinRM.' }
@@ -803,7 +821,7 @@ function Get-AzlVerNodeSection {
     $needs = @{
         GetOsBuild = @('base', 'os', 'cs'); GetHardware = @('base', 'cs', 'cpu', 'mem', 'fw', 'disks'); GetTime = @('base', 'time'); GetDns = @('dns', 'nics')
         GetFeatures = @('features'); GetReboot = @('reboot'); GetDisks = @('disks', 'pools', 'cluster'); GetAdapters = @('nics', 'dns', 'clussvc', 'proxy', 'vms')
-        GetMpio = @('mpio', 'disks', 'fc'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec'); GetSelfSession = @('self')
+        GetMpio = @('mpio', 'disks', 'fc'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec'); GetSelfSession = @('self'); GetSbeFolder = @('sbeDir')
     }
     $err = Get-AzlProp $snap 'err' $null
     $errNames = @(); if ($err -is [System.Collections.IDictionary]) { $errNames = @($err.Keys) } elseif ($err) { $errNames = @($err.PSObject.Properties | ForEach-Object { $_.Name }) }
@@ -858,6 +876,7 @@ function New-AzlVerNodeAdapterDefault {
     $node['GetProbes'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetProbes' }
     $node['GetEnvChecker'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetEnvChecker' }
     $node['GetSelfSession'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetSelfSession' }
+    $node['GetSbeFolder'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetSbeFolder' }
     return $node
 }
 

@@ -16,6 +16,7 @@
       SB-004  the files agree: names, discovery entry, sizes above zero, the SHA-256 against the manifest (and the hash the file pins)
       SB-005  the family matches the hardware model of EVERY node (the discovery manifest's SupportedModels, nothing is hard coded)
       SB-006  the SBE version is validated for the target solution version (the discovery manifest's validated solution versions)
+      SB-007  when the package is required, C:\SBE on every node holds the complete package and the payload matches the OEM hash (reads the nodes)
 
     Every check that cannot read what it needs ends Skipped (blocking unless accepted), never Passed. A package that is present but wrong
     (the 17G family on 16G nodes) is Failed with the exact reason.
@@ -162,7 +163,7 @@ function Get-AzlVerificationAdapterDefault {
 function Get-AzlVerificationCheckDefinition {
     <#
     .SYNOPSIS
-        The check definitions of the SBE package (SB-001 to SB-006), category nodes.
+        The check definitions of the SBE package (SB-001 to SB-007), category nodes. SB-007 reads C:\SBE on every node.
     #>
     [CmdletBinding()]
     param()
@@ -372,6 +373,64 @@ function Get-AzlVerificationCheckDefinition {
                 $patterns = Join-AzlVerList @($r.Entry.SolutionPatterns | ForEach-Object { $_.Pattern })
                 $best = if (@($r.ValidatedVersions).Count) { "Use SBE $(@($r.ValidatedVersions)[0]) of family $($p.Family) (validated: $(@($r.ValidatedVersions) -join ', '))." } else { "No SBE of family $($p.Family) in $($scan.DiscoveryName) is validated with solution $solution." }
                 New-AzlVerResult Failed "SBE $($p.Version) (family $($p.Family)) is validated for solution $patterns, the target solution is $solution. Azure would stop the Validate with ErrorUnvalidatedSolutionAndSbeCombination. $best" "Download the validated SBE package from the vendor and replace the files on the source, or deploy a solution version this SBE is validated for." -Evidence "validated=$patterns target=$solution"
+            }))
+
+
+    $defs.Add((New-AzlVerDefinition -Id 'SB-007' -Category nodes -Reads "$reads and C:\SBE on every node" -Source $source `
+                -Title 'When the SBE package is required, C:\SBE on EVERY node holds the complete package and its payload matches the OEM hash' -Run {
+                param($Context)
+                $s = Get-AzlVerSbeSetup $Context
+                $r = $s.Requirement
+                switch ($r.State) {
+                    'NotApplicable' { return (New-AzlVerResult NotApplicable "The file declares the SBE package not applicable: $($r.Reason)." -Evidence 'hardware.sbe.requirement=not_applicable') }
+                    'Required' { }
+                    default { return (New-AzlVerResult NotApplicable "The SBE package is not required here, so C:\SBE is not checked ($($r.Reason))." -Evidence "requirement=$($r.State)") }
+                }
+                # What the package should be: from the share when it could be read (names, sizes, the OEM hash of the manifest); else only the three files.
+                $expect = @{ Zip = ''; Hash = ''; Length = [int64]0; Discovery = ''; Payload = ''
+                    From = 'the three files of a package (the share could not be read, so the OEM hash is not compared)' }
+                if ($s.Stage -eq 'Listed' -and $s.Scan.Selected) {
+                    $p = $s.Scan.Selected
+                    $expect.Zip = [string]$p.ZipName; $expect.Length = [int64]$p.ZipLength; $expect.Discovery = [string]$p.DiscoveryName; $expect.Payload = [string]$p.PayloadName
+                    if ($s.Scan.Entry) { $expect.Hash = ([string]$s.Scan.Entry.PackageHash).Trim().ToUpperInvariant() }
+                    $expect.From = "$($p.BaseName) on the share$(if ($expect.Hash) { ' (SHA-256 of the OEM manifest)' })"
+                }
+                $reason = [string]$r.Reason
+                Invoke-AzlVerPerNode -Context $Context -Section 'GetSbeFolder' -Body {
+                    param($Name, $D, $N)
+                    $dir = [string](Get-AzlProp $D 'sbeDir.dir' 'C:\SBE')
+                    $held = @(ConvertTo-AzlVerList (Get-AzlProp $D 'sbeDir.files' @()))
+                    $problems = [System.Collections.Generic.List[string]]::new()
+                    if (-not [bool](Get-AzlProp $D 'sbeDir.exists' $false)) { $problems.Add("$dir does not exist") }
+                    elseif ($held.Count -eq 0) { $problems.Add("$dir is empty") }
+                    else {
+                        $discovery = @($held | Where-Object { [string]$_.n -like 'SBE_Discovery_*.xml' })
+                        $payload = @($held | Where-Object { [string]$_.n -like 'SBE_*.xml' -and [string]$_.n -notlike 'SBE_Discovery_*' })
+                        $zips = @($held | Where-Object { [string]$_.n -like 'SBE_*.zip' -and [string]$_.n -notlike 'SBE_Discovery_*' })
+                        if (-not $discovery.Count) { $problems.Add('the discovery manifest SBE_Discovery_<Vendor>.xml is missing') }
+                        if (-not $payload.Count) { $problems.Add('the payload manifest SBE_<Vendor>_<Family>_<Version>.xml is missing') }
+                        if (-not $zips.Count) { $problems.Add('the payload SBE_<Vendor>_<Family>_<Version>.zip is missing') }
+                        foreach ($f in @($held | Where-Object { [int64]$_.len -le 0 })) { $problems.Add("$($f.n) is empty") }
+                        if ($expect.Zip) {
+                            foreach ($want in @($expect.Discovery, $expect.Payload, $expect.Zip)) {
+                                if ($want -and -not @($held | Where-Object { [string]$_.n -ieq $want }).Count) { $problems.Add("$want is missing") }
+                            }
+                            $z = @($held | Where-Object { [string]$_.n -ieq $expect.Zip }) | Select-Object -First 1
+                            if ($z) {
+                                if ($expect.Length -gt 0 -and [int64]$z.len -ne $expect.Length) { $problems.Add("$($expect.Zip) is $($z.len) bytes, the share has $($expect.Length) (a partial copy)") }
+                                elseif ($expect.Hash -and ([string]$z.sha256).ToUpperInvariant() -ne $expect.Hash) { $problems.Add("$($expect.Zip) has SHA-256 $(([string]$z.sha256).ToUpperInvariant()), the OEM manifest says $($expect.Hash)") }
+                            }
+                        }
+                        elseif ($zips.Count -gt 1) { $problems.Add("more than one payload zip ($(@($zips | ForEach-Object { $_.n }) -join ', '))") }
+                    }
+                    $found = 'found=' + (@($held | ForEach-Object { "$($_.n):$($_.len)" }) -join ',')
+                    if ($problems.Count) {
+                        New-AzlVerResult Failed "${Name}: the SBE package is required ($reason) but $dir is not complete: $($problems -join '; '). Expected: $($expect.From)." "Put the package in $dir on ${Name} again: run the OS configuration Sbe step (hardware.sbe.delivery winrm_copy or node_pull), or copy the three files from the share by hand. Then run the verification again." -Node $Name -Evidence $found
+                    }
+                    else {
+                        New-AzlVerResult Passed "${Name}: $dir holds the complete SBE package ($(@($held | ForEach-Object { $_.n }) -join ', ')); it matches $($expect.From)." -Node $Name -Evidence $found
+                    }
+                }
             }))
 
     return $defs.ToArray()
