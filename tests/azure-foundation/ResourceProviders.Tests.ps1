@@ -17,6 +17,7 @@ BeforeAll {
     $script:Register = [IO.Path]::Combine($dir, 'task-01-register-resource-providers', 'powershell', 'Register-ResourceProviders.ps1')
     $script:RegisterCli = [IO.Path]::Combine($dir, 'task-01-register-resource-providers', 'azurecli', 'Register-ResourceProviders.azcli.ps1')
     $script:Verify = [IO.Path]::Combine($dir, 'task-02-verify-provider-registration', 'powershell', 'Test-ResourceProviders.ps1')
+    $script:VerifyCli = [IO.Path]::Combine($dir, 'task-02-verify-provider-registration', 'azurecli', 'Test-ResourceProviders.azcli.ps1')
     Import-Module powershell-yaml
     Import-Module ([IO.Path]::Combine($repo, 'scripts', 'common', 'arm-deployment', 'AzlArmDeploymentRun.psm1')) -Force
     $script:Providers = @(Get-AzlArmMandatoryProvider)
@@ -317,6 +318,65 @@ Describe 'Register-ResourceProviders.azcli.ps1' {
         Mock az { $global:LASTEXITCODE = 0; if (($args -join ' ') -like 'account show*') { return @([guid]::NewGuid().ToString(), $global:AzlRpHome) } }
         (Invoke-Tool $script:RegisterCli (New-InfraFile)).ExitCode | Should -Be 1
         (Invoke-Tool $script:RegisterCli (New-InfraFile -Tenant $null)).ExitCode | Should -Be 2
+    }
+}
+
+Describe 'the Azure CLI variants with scenario.os_install simplified (DC-057)' {
+    BeforeEach {
+        Reset-State
+        $global:AzlRpFeatureCalls = [System.Collections.Generic.List[string]]::new()
+        Mock Start-Sleep { $global:AzlRpNow = $global:AzlRpNow.AddSeconds($Seconds) }
+        Mock Get-Date { $global:AzlRpNow }
+        Mock az {
+            $global:LASTEXITCODE = 0
+            $line = $args -join ' '
+            $global:AzlRpAzCalls.Add($line)
+            if ($line -like 'account show --query tenantId*') { return $global:AzlRpTenant }
+            if ($line -like 'account show*') { return @($global:AzlRpTenant, $global:AzlRpHome) }
+            if ($line -like 'account set*') { return }
+            if ($line -like 'feature show*') { return $global:AzlRpFeatureState }
+            if ($line -like 'feature register*') { $global:AzlRpFeatureCalls.Add($line); return }
+            if ($line -like 'provider show*') { return 'Registered' }
+            if ($line -like 'provider register*') { $global:AzlRpRegistered.Add([string]$args[3]); return }
+        }
+    }
+    AfterAll { Remove-Variable -Name AzlRpFeatureCalls -Scope Global -ErrorAction SilentlyContinue }
+
+    It 'Register-ResourceProviders.azcli.ps1 registers the feature when it is not registered, and checks 17 providers' {
+        $r = Invoke-Tool $script:RegisterCli (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $global:AzlRpFeatureCalls.Count | Should -Be 1
+        $global:AzlRpFeatureCalls[0] | Should -Be "feature register --namespace $($script:Feature.ProviderNamespace) --name $($script:Feature.FeatureName)"
+        (@($global:AzlRpAzCalls | Where-Object { $_ -like 'provider show*' })).Count | Should -Be ($script:Providers + $script:SimplifiedProviders | Select-Object -Unique).Count
+    }
+
+    It 'Register-ResourceProviders.azcli.ps1 registers nothing under -WhatIf and leaves a registered feature alone' {
+        $null = Invoke-Tool $script:RegisterCli (New-InfraFile -OsInstall 'simplified') -DryRun
+        $global:AzlRpFeatureCalls.Count | Should -Be 0
+        $global:AzlRpFeatureState = 'Registered'
+        (Invoke-Tool $script:RegisterCli (New-InfraFile -OsInstall 'simplified')).ExitCode | Should -Be 0
+        $global:AzlRpFeatureCalls.Count | Should -Be 0
+    }
+
+    It 'Register-ResourceProviders.azcli.ps1 does not touch the feature without scenario.os_install simplified' {
+        $null = Invoke-Tool $script:RegisterCli (New-InfraFile)
+        @($global:AzlRpAzCalls | Where-Object { $_ -like 'feature*' }).Count | Should -Be 0
+    }
+
+    It 'Test-ResourceProviders.azcli.ps1 fails while the feature is Registering and passes when it is Registered' {
+        $global:AzlRpFeatureState = 'Registering'
+        $r = Invoke-Tool $script:VerifyCli (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 1
+        @($r.Rows | Where-Object { -not $_.IsRegistered }).Provider | Should -Match 'AzureLocalZTP'
+        $global:AzlRpFeatureState = 'Registered'
+        $r = Invoke-Tool $script:VerifyCli (New-InfraFile -OsInstall 'simplified')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Rows.Count | Should -Be 18
+    }
+
+    It 'Test-ResourceProviders.azcli.ps1 checks only the 13 providers without scenario.os_install simplified' {
+        $r = Invoke-Tool $script:VerifyCli (New-InfraFile)
+        $r.Rows.Count | Should -Be 13
     }
 }
 

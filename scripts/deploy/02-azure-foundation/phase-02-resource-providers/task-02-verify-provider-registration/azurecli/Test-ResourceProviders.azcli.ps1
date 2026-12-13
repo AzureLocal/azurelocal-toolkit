@@ -84,6 +84,12 @@ $subscriptionId = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -P
 if ($tenantId -notmatch $Guid) { Exit-InputProblem 'azure.tenant_id is missing or is not a GUID. It is the tenant the sign-in must belong to.' }
 if ($subscriptionId -notmatch $Guid -or $subscriptionId -eq [guid]::Empty.ToString()) { Exit-InputProblem 'azure.subscription_id is missing, not a GUID or the all-zero placeholder. It is the subscription that is checked.' }
 $providers = @(Get-AzlArmMandatoryProvider)
+$simplified = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'scenario.os_install')).Trim() -eq 'simplified'
+$feature = $null
+if ($simplified) {
+    $providers = @($providers + @(Get-AzlSimplifiedProvisioningProvider) | Select-Object -Unique)
+    $feature = Get-AzlSimplifiedProvisioningFeature
+}
 
 # ---- preconditions
 if (-not (Get-Command -Name 'az' -ErrorAction SilentlyContinue)) { Exit-Failed 'The Azure CLI (az) was not found. Install it, or use Test-ResourceProviders.ps1.' }
@@ -102,8 +108,19 @@ foreach ($provider in $providers) {
     $rows.Add([pscustomobject][ordered]@{ Provider = $provider; RegistrationState = $state; IsRegistered = ($state -eq 'Registered') })
 }
 
+# With scenario.os_install simplified the subscription feature Microsoft.DeviceOnboarding/AzureLocalZTP must be Registered too (read only).
+if ($feature) {
+    $fState = 'Error'
+    try {
+        $text = Invoke-Az -AzArgument @('feature', 'show', '--namespace', $feature.ProviderNamespace, '--name', $feature.FeatureName, '--subscription', $subscriptionId, '--query', 'properties.state', '--output', 'tsv')
+        $fState = if ($text) { $text } else { 'NotFound' }
+    }
+    catch { Write-Warning "$($feature.ProviderNamespace)/$($feature.FeatureName): $($_.Exception.Message)" }
+    $rows.Add([pscustomobject][ordered]@{ Provider = "$($feature.ProviderNamespace)/$($feature.FeatureName) (feature)"; RegistrationState = $fState; IsRegistered = ($fState -eq 'Registered') })
+}
+
 $missing = @($rows | Where-Object { -not $_.IsRegistered })
-Write-Line "$($rows.Count - $missing.Count) of $($rows.Count) required resource providers are registered."
+Write-Line "$($rows.Count - $missing.Count) of $($rows.Count) required resource providers and features are registered."
 foreach ($row in $missing) { Write-Line "  not registered: $($row.Provider) ($($row.RegistrationState))" }
 $rows
 if ($missing.Count -gt 0) { exit 1 }
