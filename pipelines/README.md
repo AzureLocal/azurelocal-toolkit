@@ -278,7 +278,7 @@ settings files of the repository (`azure-devops/variables/pipeline-settings.yml`
 | `ARM_CLIENT_ID` | `azure.automation_identity.client_id` (else the app registration task 01 made) | variable | variable | variable group |
 | `ARM_TENANT_ID` | `azure.tenant_id` | variable | variable | variable group |
 | `ARM_SUBSCRIPTION_ID` | `azure.subscription_id` | variable | variable | variable group |
-| `ARM_USE_OIDC` (method oidc) or `ARM_CLIENT_SECRET` (method client_secret, a secret read from `devops.authentication.client_secret`) | `devops.authentication.method` | variable / secret | variable / masked | variable group (secret) |
+| `ARM_USE_OIDC` (method oidc, the model) or `ARM_CLIENT_SECRET` (legacy method client_secret; not recommended, never a stored secret in the model) | `devops.authentication.method` | variable / secret | variable / masked | variable group (secret) |
 | `AZL_AUTH_METHOD` | `devops.authentication.method` (`oidc` or `client_secret`) | variable | variable | variable group |
 | `TF_BACKEND_RG`, `TF_BACKEND_SA`, `TF_BACKEND_CONTAINER`, `TF_BACKEND_KEY` | `devops.state.resource_group`, `.storage_account`, `.container`, `.azure_local_key` | variable | variable | variable group |
 | `AZL_RUNNER_LABEL` | `devops.pipelines.runner_label` (one of `devops.runners[].labels` of the general runner) | variable | variable | (the pool: `AZL_AGENT_POOL`) |
@@ -349,7 +349,7 @@ Every pipeline follows `devops.authentication.method` through `AZL_AUTH_METHOD`:
 | GitLab CI | the ID token `ARM_OIDC_TOKEN` (`id_tokens`, audience `api://AzureADTokenExchange`): `Connect-AzAccount -FederatedToken`, Terraform `ARM_USE_OIDC=true` | the masked `ARM_CLIENT_SECRET`: `Connect-AzAccount -Credential`, Terraform `ARM_CLIENT_SECRET` |
 | Azure DevOps | the service connection (workload identity federation, made by task 05): `$env:idToken` | the service connection's secret: `$env:servicePrincipalKey` |
 
-A managed identity of the runner is not a sign-in method of the pipelines.
+The model is a service principal with a federated credential (`oidc`) first and a certificate in Key Vault second; the `client_secret` column is a legacy route and is not recommended. A managed identity is not a sign-in method of the pipelines (Azure Local deployment does not support it). The deployment identity is separate from the Arc registration identity and has least-privilege roles.
 
 ## Job timeouts and artifact retention
 

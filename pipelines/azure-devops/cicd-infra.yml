@@ -6,7 +6,7 @@
 #
 # Sign-in: the service connection of AZL_SERVICE_CONNECTION (devops.pipelines.service_connection; made by task 05 with workload
 # identity federation when devops.authentication.method is oidc). The scripts follow AZL_AUTH_METHOD (devops.authentication.method) from the
-# variable group: oidc takes the federated token of the service connection, client_secret its secret. The identity needs Storage Blob Data
+# variable group: oidc takes the federated token of the service connection, client_secret its secret (a legacy route, not recommended: use oidc). The identity needs Storage Blob Data
 # Contributor on the state account, and the roles in docs/cicd-infra-deployment.md.
 # Environment:    the name in variables/approval-environments.yml (AZL_ENVIRONMENT_CICD_INFRA: devops.pipelines.environments.cicd_infra; task 05 lists the
 #                 value to write there, once, in a pull request), with an Approvals check (the manual approval). It is bound when the pipeline is

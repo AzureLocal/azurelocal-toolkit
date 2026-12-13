@@ -1328,7 +1328,7 @@ $script:Checks = [ordered]@{}
 $script:Checks['AzureContext'] = {
     param($Ctx)
     $c = $Ctx.AzureContext
-    if (-not $c) { return New-AzlArmCheckResult AzureContext Failed 'Nobody is signed in to Azure.' 'Sign in first: Connect-AzAccount (jump server), or the pipeline''s OIDC or managed identity login step.' }
+    if (-not $c) { return New-AzlArmCheckResult AzureContext Failed 'Nobody is signed in to Azure.' 'Sign in first: Connect-AzAccount (jump server), or the pipeline''s OIDC (federated credential) login step.' }
     $problems = @()
     if ($c.SubscriptionId -ne $Ctx.Subscription) { $problems += "the context is subscription $(Format-AzlArmId $c.SubscriptionId), the file says $(Format-AzlArmId $Ctx.Subscription)" }
     $tenant = [string](Get-AzlProp $Ctx.Infra 'azure.tenant_id' '')
@@ -2364,7 +2364,7 @@ function Invoke-AzlArmDeploymentRun {
         if ($Offline -and $Mode -ne 'Plan') { Stop-AzlArmInput '-Offline reads files only; it works with Mode Plan.' }
         $azureContext = if ($Offline -or -not (Test-AzlArmAdapterHas $Adapter GetContext)) { $null } else { & $Adapter.GetContext }
         $noAzure = [bool](-not $azureContext)
-        if ($noAzure -and $Mode -ne 'Plan') { Stop-AzlArmInput 'Nobody is signed in to Azure. Sign in first (Connect-AzAccount, or the pipeline''s OIDC or managed identity step); this run does not sign in itself.' }
+        if ($noAzure -and $Mode -ne 'Plan') { Stop-AzlArmInput 'Nobody is signed in to Azure. Sign in first (Connect-AzAccount, or the pipeline''s OIDC step); this run does not sign in itself.' }
         $arguments = @{ Infrastructure = $infra; Handoff = $handoff; Mode = 'Validate'; AllowUnresolvedSanLun = ($Mode -eq 'Plan') }
         if ($osReport) { $arguments.AdapterMap = Get-AzlAdapterMapFromReport -Report $osReport; $arguments.NodeReport = @($osReport.nodes); if ($OsConfigurationReport -is [string] -and $OsConfigurationReport) { $arguments.AdapterMapSource = $OsConfigurationReport } }
         if (-not $noAzure -and -not (Get-AzlProp $infra 'azure.hci_resource_provider_object_id') -and (Test-AzlArmAdapterHas $Adapter GetHciResourceProviderObjectId)) {

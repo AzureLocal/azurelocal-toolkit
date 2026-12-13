@@ -6,7 +6,7 @@
 # variable), so they never run with the Azure Local deployment pipeline.
 #
 # Sign-in: AZL_AUTH_METHOD (devops.authentication.method). oidc: the GitLab ID token ARM_OIDC_TOKEN (the federated credential made by task 01);
-# client_secret: the masked variable ARM_CLIENT_SECRET. Task 05 sets ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, ARM_CLIENT_ID and AZL_AUTH_METHOD.
+# client_secret: the masked variable ARM_CLIENT_SECRET (a legacy route, not recommended: use oidc). Task 05 sets ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, ARM_CLIENT_ID and AZL_AUTH_METHOD.
 # Project CI/CD variables (task 05 sets each from infrastructure.yml; tags: and environment:name expand CI/CD variables,
 # https://docs.gitlab.com/ci/variables/where_variables_can_be_used/):
 #   AZL_RUNNER_LABEL           the runner tag (devops.pipelines.runner_label). For the very first run, before the runners exist, give
