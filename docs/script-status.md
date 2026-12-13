@@ -15,14 +15,14 @@ A **placeholder** is a script that does not do the task. Running it prints `NOT 
 
 ## Summary
 
-Task folders: 118.
+Task folders: 119.
 
 | Kind | built | not built | not applicable |
 |---|--:|--:|--:|
-| PowerShell | 84 | 34 | 0 |
-| Azure CLI | 50 | 0 | 68 |
+| PowerShell | 87 | 32 | 0 |
+| Azure CLI | 50 | 0 | 69 |
 
-Azure CLI applies to 50 tasks, does not apply to 68, and is not decided for 0.
+Azure CLI applies to 50 tasks, does not apply to 69, and is not decided for 0.
 
 ## 01-cicd-infra
 
@@ -92,9 +92,9 @@ Azure CLI applies to 50 tasks, does not apply to 68, and is not decided for 0.
 
 | Task | PowerShell | Azure CLI | Azure CLI applies |
 |---|---|---|---|
-| `phase-01-hardware-provisioning/task-01-create-dhcp-reservations-for-idrac-interfaces` | not built | not applicable | no |
+| `phase-01-hardware-provisioning/task-01-create-dhcp-reservations-for-idrac-interfaces` | built | not applicable | no |
 | `phase-01-hardware-provisioning/task-02-hardware-discovery-via-dell-redfish-api` | built | not applicable | no |
-| `phase-01-hardware-provisioning/task-03-create-dhcp-reservations-for-management-nics` | not built | not applicable | no |
+| `phase-01-hardware-provisioning/task-03-create-dhcp-reservations-for-management-nics` | built | not applicable | no |
 | `phase-01-hardware-provisioning/task-04-bios-and-idrac-settings-validation` | built | not applicable | no |
 | `phase-01-hardware-provisioning/task-05-bios-and-idrac-settings-remediation` | built | not applicable | no |
 | `phase-02-os-installation/task-01-delete-and-recreate-virtual-disk-on-dell-boss-card` | built | not applicable | no |
@@ -132,6 +132,7 @@ Azure CLI applies to 50 tasks, does not apply to 68, and is not decided for 0.
 | `phase-06-post-deployment/task-09-post-deployment-verification` | built | built | yes |
 | `phase-06-post-deployment/task-10-enable-external-storage-hybrid` | built | not applicable | no |
 | `phase-06-post-deployment/task-11-sbe-update-import` | built | not applicable | no |
+| `phase-06-post-deployment/task-12-prepare-gpus` | built | not applicable | no |
 
 ## 05-operational-foundations
 
