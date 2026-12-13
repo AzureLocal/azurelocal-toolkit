@@ -1,3 +1,5 @@
+> **Historical record (banner added 2026-12-13).** This audit describes the toolkit as it was when it was written, including a client-secret setup. It is kept as a record and is not updated. The toolkit now uses OIDC only (a federated credential, no client secret); where this audit says otherwise, it describes the past.
+
 # CI/CD infrastructure: audit of the documented flow against the toolkit
 
 Scope: the azurelocal.cloud pages `automation/01-cicd-infra` (tasks 01 to 06), `automation/02-cicd-pipelines`, `automation/03-automation-guides` (Terraform, Ansible), `implementation/02-azure-foundation/phase-04-azure-management-infrastructure/01-cicd-pipeline-deployment`, and the ZTP pages `simplified-provisioning/automation/prerequisites` and `run-from-pipeline`, checked against this repository at `origin/main` (commit 05eb0e0).

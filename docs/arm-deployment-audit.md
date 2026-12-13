@@ -1,3 +1,5 @@
+> **Historical record (banner added 2026-12-13).** This audit describes the toolkit as it was when it was written, including a client-secret setup. It is kept as a record and is not updated. The toolkit now uses OIDC only (a federated credential, no client secret); where this audit says otherwise, it describes the past.
+
 # ARM Validate and Deploy automation: audit
 
 **Date:** 2026-11-07. **Scope:** what the toolkit has today for validating and deploying an Azure Local instance through

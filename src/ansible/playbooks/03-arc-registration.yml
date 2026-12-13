@@ -3,6 +3,12 @@
 # =============================================================================
 # Part 4 — Cluster Deployment, Phase 4: Arc Registration
 # Run on: cluster_nodes (each Azure Local node)
+#
+# CLIENT SECRET (the one remaining use): this playbook and the arc-registration role still
+# need spn_client_secret, passed at run time (-e @vault.yml, never in a file). Nothing else
+# in the toolkit uses a client secret; the pipelines and every other script sign in with
+# OIDC (a federated credential). OWNER DECISION PENDING: how this role signs in without a
+# secret. Behaviour is unchanged until that is decided.
 # =============================================================================
 ---
 - name: "Part 4 | Phase 4 — Azure Arc Registration"
