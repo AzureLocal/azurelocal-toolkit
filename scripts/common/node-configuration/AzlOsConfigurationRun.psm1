@@ -69,7 +69,7 @@ $script:WrapperVersion = '1.0.0'
 # The result format of the node payloads (the v of their answer); part of every event.
 $script:PayloadVersion = '1'
 # Azure Local 2611 runs on OS build 26100 (OS 26100.33822 for 12.2611.1004.9); the 23H2 build 25398 is no longer a valid node OS. Anything
-# older cannot be an Azure Local node. Learn, Azure Local release information.
+# older cannot be an Azure Local node. Fixed by Microsoft: Learn, Azure Local release information.
 $script:MinimumBuild = 26100
 
 # The Arc registration of an ISO-installed machine (Invoke-AzlArcRegistration). How many tries and how long the run waits for the Arc machine to be

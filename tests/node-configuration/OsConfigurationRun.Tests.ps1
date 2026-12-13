@@ -1487,6 +1487,21 @@ Describe 'Approved wipe list with nothing to wipe (#199)' {
         New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r2'; ClusterName = 'c1' }) -WipeList @() | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
         @(Test-AzlWipeApproval -WipeList @() -Approved (Read-AzlApprovedWipeList -Path $file)).Count | Should -Be 0
     }
+    It 'an empty list that was changed afterwards (a disk added to the entries, the hash kept) is rejected as altered' {
+        $file = Join-Path $TestDrive 'wipe-list-empty4.json'
+        $doc = New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r4'; ClusterName = 'c1' }) -WipeList @()
+        $doc['entries'] = @([ordered]@{ node = 'n1'; disks = '1 disk'; items = @([ordered]@{ id = 'SN-1' }) })
+        $doc | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
+        { Read-AzlApprovedWipeList -Path $file } | Should -Throw '*was altered*'
+    }
+    It 'a list with a disk whose hash was replaced by the hash of the empty list is rejected as altered' {
+        $file = Join-Path $TestDrive 'wipe-list-empty5.json'
+        $wipe = [pscustomobject]@{ Node = 'n1'; Disks = '1 disk'; Note = ''; Items = @([pscustomobject]@{ id = 'SN-1' }) }
+        $doc = New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r5'; ClusterName = 'c1' }) -WipeList @($wipe)
+        $doc['hash'] = (Get-AzlWipeHash -Key @())
+        $doc | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
+        { Read-AzlApprovedWipeList -Path $file } | Should -Throw '*was altered*'
+    }
     It 'an empty list still refuses a disk that was never approved' {
         $file = Join-Path $TestDrive 'wipe-list-empty3.json'
         New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r3'; ClusterName = 'c1' }) -WipeList @() | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
