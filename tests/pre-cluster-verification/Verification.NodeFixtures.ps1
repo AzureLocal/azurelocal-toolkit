@@ -96,6 +96,7 @@ function New-VerSnapshot {
         tcp = @(@(@{ h = '192.0.2.4'; p = 53; ok = $true }, @{ h = '192.0.2.5'; p = 53; ok = $true }) + @(Get-AzlEndpointSet -Location 'eastus' -Port 80 | ForEach-Object { @{ h = $_.Host; p = $_.Port; ok = $true } }))
         https = @(Get-AzlEndpointSet -Location 'eastus' -Port 443 | ForEach-Object { @{ u = "https://$($_.Host)"; ok = $true; status = '404'; err = '' } })
         ping = @(@{ a = '192.0.2.1'; ok = $true })
+        self = @(@{ n = $Name; ok = $true; via = 'HTTP'; err = ''; a = @($Ip) })
     }
 }
 

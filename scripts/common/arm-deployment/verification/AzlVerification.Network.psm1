@@ -564,7 +564,8 @@ function Get-AzlVerificationCheckDefinition {
                             if ($reportMap.ContainsKey($Name) -and $reportMap[$Name].ContainsKey($p.Mac)) {
                                 if ([string]$reportMap[$Name][$p.Mac] -cne $os) { $failed.Add("file port '$($p.Name)': the node calls the NIC '$os' but the OS configuration report says '$($reportMap[$Name][$p.Mac])' (the deployment uses the report's name; run the OS configuration again or read the node again)") }
                             }
-                            else { $unread.Add("the OS configuration report has no port with MAC $(Format-AzlVerMac $p.Mac) for $Name, so the name the deployment will use was not compared") }
+                            elseif ($reportMap.ContainsKey($Name) -and $reportMap[$Name].Count -gt 0) { $unread.Add("the OS configuration report has no port with MAC $(Format-AzlVerMac $p.Mac) for $Name, so the name the deployment will use was not compared") }
+                            # A report that lists no ports for the node (the OS configuration report does not write them) is not a reason to skip: the ports are read from the node.
                         }
                         $mine = $inIntent[$p.Name.ToLowerInvariant()]
                         $g = [math]::Round([double](Get-AzlProp $nic 'speed' 0) / 1e9, 1)

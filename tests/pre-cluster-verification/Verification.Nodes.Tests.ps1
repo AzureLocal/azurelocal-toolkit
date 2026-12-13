@@ -18,7 +18,7 @@ Describe 'Contract' {
     }
     It 'every definition has Id, Category, Title, Source, Blocking, Applies and Run' {
         $defs = Get-VerDefinition -Module $script:Mod
-        $defs.Count | Should -Be 19
+        $defs.Count | Should -Be 20
         foreach ($d in $defs) {
             $d.Id | Should -Match '^(ND|RD)-\d{3}$'
             $d.Category | Should -BeIn 'nodes', 'readiness'
@@ -118,7 +118,62 @@ Describe 'ND-003 and ND-004 OS build' {
         $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra -Settings @{ solutionVersion = '12.2611.1004.9' })
         $r[0].Status | Should -Be 'Failed'; $r[0].Message | Should -Match 'ships with solution 12\.2610\.1004 or 12\.2701\.1004, but the deployment targets 12\.2611\.1004\.9'
     }
-    It 'ND-004 NotApplicable without a target' { $f = New-VerFresh; $f.Infra.provisioning = @{}; (Invoke-VerRun 'ND-004' $f.World $f.Infra).Status | Should -Be 'NotApplicable' }
+    It 'ND-004 is a Warning without a target: the deployment installs the version chosen at Arc registration, not the image version (#207)' {
+        $f = New-VerFresh; $f.Infra.provisioning = @{}
+        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra)
+        $r[0].Status | Should -Be 'Warning'
+        $r[0].Message | Should -Match 'Arc registration'
+        $r[0].Remedy | Should -Match 'deployment\.solution_version'
+    }
+    It 'ND-004 reads deployment.solution_version (the TargetSolutionVersion of the Arc registration) and names where the version came from (#207)' {
+        $f = New-VerFresh; $f.Infra.provisioning = @{}; $f.Infra.deployment = @{ solution_version = '12.2610.1004.55' }
+        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra)
+        $r[0].Status | Should -Be 'Passed'
+        $r[0].Message | Should -Match 'deployment\.solution_version in the file'
+        $r[0].Message | Should -Match 'the solution version the deployment installs'
+    }
+    It 'ND-004 Failed when deployment.solution_version is another line than the nodes OS image (the lab case: image 12.2701, version 12.2610) (#207)' {
+        $f = New-VerFresh; $f.Infra.provisioning = @{}; $f.Infra.deployment = @{ solution_version = '12.2611.1004.9' }
+        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra)
+        $r[0].Status | Should -Be 'Failed'
+        $r[0].Message | Should -Match 'the deployment targets 12\.2611\.1004\.9'
+    }
+    It 'the Settings value wins over deployment.solution_version' {
+        $f = New-VerFresh; $f.Infra.deployment = @{ solution_version = '12.2611.1004.9' }
+        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra -Settings @{ solutionVersion = '12.2610.1004.50' })
+        $r[0].Status | Should -Be 'Passed'
+        $r[0].Message | Should -Match 'the run setting solutionVersion'
+    }
+}
+
+Describe 'ND-013 each node answers WinRM on its own name (#197)' {
+    It 'Passed when the name and the FQDN answer' {
+        $f = New-VerFresh
+        $r = @(Invoke-VerRun 'ND-013' $f.World $f.Infra)
+        ($r | ForEach-Object Status | Select-Object -Unique) | Should -Be 'Passed'
+        $r[0].Message | Should -Match 'answers over HTTP'
+    }
+    It 'Failed, naming the name and the addresses it resolves to, when the listener does not answer on them (the lab case: a listener bound to the management IP)' {
+        $f = New-VerFresh
+        $f.World.Snapshot['n01'].self = @(@{ n = 'n01'; ok = $false; via = ''; err = 'The WinRM client cannot process the request.'; a = @('192.0.2.11', '169.254.10.1', '169.254.20.1') })
+        $r = @(Invoke-VerRun 'ND-013' $f.World $f.Infra | Where-Object Node -EQ 'n01')[0]
+        $r.Status | Should -Be 'Failed'
+        $r.Message | Should -Match 'does not answer WinRM on its own name \(n01\)'
+        $r.Message | Should -Match '169\.254\.10\.1'
+        $r.Remedy | Should -Match 'winrm quickconfig'
+        (@(Invoke-VerRun 'ND-013' $f.World $f.Infra | Where-Object Node -EQ 'n02')[0]).Status | Should -Be 'Passed'
+    }
+    It 'Skipped, not Passed, when the node reported nothing' {
+        $f = New-VerFresh
+        $f.World.Snapshot['n01'].self = @()
+        (@(Invoke-VerRun 'ND-013' $f.World $f.Infra | Where-Object Node -EQ 'n01')[0]).Status | Should -Be 'Skipped'
+    }
+    It 'the node script has a self section that uses Test-WSMan on the name and the FQDN, over HTTP then HTTPS' {
+        $text = Get-Content -LiteralPath ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'scripts', 'common', 'arm-deployment', 'verification', 'AzlVerification.NodeCommon.psm1')) -Raw
+        $text | Should -Match "Invoke-Section 'self'"
+        $text | Should -Match 'Test-WSMan -ComputerName \$n -ErrorAction Stop'
+        $text | Should -Match 'Test-WSMan -ComputerName \$n -UseSSL'
+    }
 }
 
 Describe 'ND-005 time' {

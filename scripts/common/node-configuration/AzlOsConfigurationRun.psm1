@@ -1301,8 +1301,27 @@ function Test-AzlIsoPrecondition {
     }
     $Record.useSsl = [bool]$endpoint.UseSsl
     try {
-        $transport = New-AzlWinRmTransport -Address @{ $name = $Record.address } -Credential $Context.CredentialInfo.Credential -UseSsl:$endpoint.UseSsl
-        $seen = Invoke-AzlNodeScript -Transport $transport -Node $name -Script (Get-AzlNodePayload -Name Preflight) -Tries 1 -TimeoutSeconds 300
+        try {
+            $transport = New-AzlWinRmTransport -Address @{ $name = $Record.address } -Credential $Context.CredentialInfo.Credential -UseSsl:$endpoint.UseSsl
+            $seen = Invoke-AzlNodeScript -Transport $transport -Node $name -Script (Get-AzlNodePayload -Name Preflight) -Tries 1 -TimeoutSeconds 300
+        }
+        catch {
+            # First contact on a fresh node (#194): identity.local_admin does not exist until the LocalAdmin step has run, so a refusal of that account (a credential
+            # read from the file, not one the operator passed) is tried once with the built-in Administrator and the same password, the account the bootstrap and the
+            # provisioning use. A node that refuses both reports the first refusal.
+            $first = $_
+            $configured = $Context.CredentialInfo.Credential
+            $fromFile = [string]$Context.CredentialInfo.Source -ne 'parameter'
+            if ($first.Exception.Message -notmatch 'denied|logon failure|authentication|credentials|unauthorized' -or -not $fromFile -or ([string]$configured.UserName).Split([char[]]@([char]92, [char]47))[-1] -ieq 'Administrator') { throw $first }
+            $builtin = [pscredential]::new('Administrator', $configured.Password)
+            try {
+                $transport = New-AzlWinRmTransport -Address @{ $name = $Record.address } -Credential $builtin -UseSsl:$endpoint.UseSsl
+                $seen = Invoke-AzlNodeScript -Transport $transport -Node $name -Script (Get-AzlNodePayload -Name Preflight) -Tries 1 -TimeoutSeconds 300
+            }
+            catch { throw $first }
+            $Context.CredentialInfo = [pscustomobject]@{ Credential = $builtin; Source = "built-in Administrator with the password of identity.local_admin ($($Context.CredentialInfo.Source)); first contact"; Error = ''; ConfiguredUser = $configured.UserName }
+            $Record.warnings += "${name}: first contact: the configured local administrator '$($configured.UserName)' was refused (it does not exist until the LocalAdmin step has run), the built-in Administrator with the same password was accepted and is used for this run."
+        }
     }
     catch {
         $message = $_.Exception.Message
@@ -1638,20 +1657,21 @@ function Get-AzlWipeKey {
     [CmdletBinding()]
     [OutputType([string[]])]
     param([AllowEmptyCollection()][object[]]$WipeList = @())
-    $keys = foreach ($w in @($WipeList)) {
+    $keys = foreach ($w in @($WipeList | Where-Object { $null -ne $_ })) {
         $node = [string](Get-AzlProp $w 'Node' (Get-AzlProp $w 'node' ''))
         $ids = @(@(Get-AzlProp $w 'Items' (Get-AzlProp $w 'items' @())) | Where-Object { $_ } | ForEach-Object { [string](Get-AzlProp $_ 'id' '') })
         if (-not $ids.Count) { "$node|(unidentified)" }
         foreach ($id in $ids) { if ($id) { "$node|$id" } else { "$node|(unidentified)" } }
     }
-    return [string[]]@($keys | Sort-Object -Unique -CaseSensitive:$false)
+    # An empty list is an empty array: a list read back from an empty 'entries' arrives as $null, and one $null entry used to become '|(unidentified)', which hashed differently from the empty list that was written (#199).
+    return [string[]]@($keys | Where-Object { $_ } | Sort-Object -Unique -CaseSensitive:$false)
 }
 
 function Get-AzlWipeHash {
     [CmdletBinding()]
     [OutputType([string])]
     param([AllowEmptyCollection()][string[]]$Key = @())
-    $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes((@($Key) -join "`n"))
+    $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes((@($Key | Where-Object { $_ }) -join "`n"))
     return ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($bytes)) -replace '-', '').ToLowerInvariant()
 }
 
@@ -2297,8 +2317,24 @@ function Invoke-AzlOsConfiguration {
                 }
                 Resolve-AzlWinRmAddress -Context $context -Record $r -Node $nodeByName[$r.name]
                 $r.verification = @()
-                try { Invoke-AzlPlanPhase -Context $context -Record $r -Node $nodeByName[$r.name] -Phase Verify }
-                catch { $r.status = 'failed'; $r.errors += "Verification of $($r.name) failed: $(Get-AzlErrorText $_)" }
+                # A node that restarted (or joined the domain) can answer the wait and still time out its first read while the services come up (#200): the read-only
+                # verification is repeated, after another wait for the node, before the node is called not verified. A refused credential or a plain error is not retried.
+                $verifyTries = [Math]::Max(1, [int](Get-AzlProp $context 'VerifyTries' 3))
+                $mayRetry = [bool]$r.restarted -or @($r.changes | Where-Object { "$($_.id)" -like 'DomainJoin*' }).Count -gt 0
+                for ($try = 1; $try -le $verifyTries; $try++) {
+                    $errorsBefore = @($r.errors).Count
+                    try { Invoke-AzlPlanPhase -Context $context -Record $r -Node $nodeByName[$r.name] -Phase Verify }
+                    catch { $r.status = 'failed'; $r.errors += "Verification of $($r.name) failed: $(Get-AzlErrorText $_)" }
+                    $newErrors = @(@($r.errors) | Select-Object -Skip $errorsBefore)
+                    $timedOut = $r.status -eq 'failed' -and $newErrors.Count -gt 0 -and @($newErrors | Where-Object { (Get-AzlSessionFailureKind -Message "$_") -ne 'Unreachable' }).Count -eq 0
+                    if (-not ($mayRetry -and $timedOut -and $try -lt $verifyTries)) { break }
+                    Write-AzlLine "   $($r.name): the verification could not read the node yet ($($newErrors[0])); waiting for it and trying again ($try of $verifyTries)"
+                    $r.errors = @(@($r.errors) | Select-Object -First $errorsBefore)
+                    $r.status = 'applied'
+                    $back = Wait-AzlRunNodeRestart -Context $context -Record $r
+                    if (-not $back.Back) { $r.status = 'failed'; $r.errors += $back.Message; break }
+                    Resolve-AzlWinRmAddress -Context $context -Record $r -Node $nodeByName[$r.name]
+                }
                 if ($r.status -ne 'failed') { Send-AzlStepVerifiedEvent -Context $context -Record $r }
                 $verifyErrors = @(@($r.errors) | Select-Object -Skip $before)
                 $r.converged = ($r.status -ne 'failed' -and $r.pendingChanges -eq 0 -and $r.blocked -eq 0 -and $verifyErrors.Count -eq 0 -and @($r.pendingGuard).Count -eq 0)

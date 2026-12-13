@@ -1468,3 +1468,29 @@ Describe 'Remote management profile in the run' {
     }
 }
 }
+
+Describe 'Approved wipe list with nothing to wipe (#199)' {
+    It 'an empty wipe-list.json reads back: its hash is the hash of an empty list, not "altered"' {
+        $file = Join-Path $TestDrive 'wipe-list-empty.json'
+        $doc = New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r1'; ClusterName = 'c1' }) -WipeList @()
+        $doc | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
+        $approved = Read-AzlApprovedWipeList -Path $file
+        @($approved.Key).Count | Should -Be 0
+        $approved.Hash | Should -Be $doc.hash
+    }
+    It 'a list read from an empty entries array (a null) hashes like the empty list' {
+        (Get-AzlWipeHash -Key (Get-AzlWipeKey -WipeList $null)) | Should -Be (Get-AzlWipeHash -Key @())
+        @(Get-AzlWipeKey -WipeList $null).Count | Should -Be 0
+    }
+    It 'a run with nothing to wipe passes the approval of an empty list' {
+        $file = Join-Path $TestDrive 'wipe-list-empty2.json'
+        New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r2'; ClusterName = 'c1' }) -WipeList @() | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
+        @(Test-AzlWipeApproval -WipeList @() -Approved (Read-AzlApprovedWipeList -Path $file)).Count | Should -Be 0
+    }
+    It 'an empty list still refuses a disk that was never approved' {
+        $file = Join-Path $TestDrive 'wipe-list-empty3.json'
+        New-AzlWipeListDocument -Context ([pscustomobject]@{ RunId = 'r3'; ClusterName = 'c1' }) -WipeList @() | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file
+        $wipe = [pscustomobject]@{ Node = 'n1'; Disks = '1 disk'; Note = ''; Items = @([pscustomobject]@{ id = 'SN-1' }) }
+        @(Test-AzlWipeApproval -WipeList @($wipe) -Approved (Read-AzlApprovedWipeList -Path $file)).Count | Should -Be 1
+    }
+}

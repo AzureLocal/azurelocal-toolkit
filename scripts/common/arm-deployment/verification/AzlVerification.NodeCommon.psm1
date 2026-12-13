@@ -265,23 +265,37 @@ function Test-AzlVerNetworkDirect {
     return ('storage' -in $Intent.Traffic)
 }
 
+function Get-AzlVerTargetSolutionInfo {
+    <#
+    .SYNOPSIS
+        The solution version the deployment installs and where it was declared: Settings.solutionVersion, deployment.solution_version (the TargetSolutionVersion the Arc
+        registration is given), the ZTP handoff (VsrVersion), else provisioning.os_version. Version is '' when none is declared.
+    .DESCRIPTION
+        Azure does not install the version of the OS image. It installs the solution version chosen at Arc registration (Invoke-AzStackHciArcInitialization
+        -TargetSolutionVersion, or the answer to its prompt); a deployment that was never pinned can install another line than the image ships with (#207).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Context)
+    $re = '^\d+\.\d+\.\d+\.\d+$'
+    $candidates = @(
+        @{ Source = 'the run setting solutionVersion'; Value = [string](Get-AzlProp (Get-AzlVerContextValue $Context 'Settings') 'solutionVersion' '') }
+        @{ Source = 'deployment.solution_version in the file'; Value = [string](Get-AzlProp (Get-AzlVerInfra $Context) 'deployment.solution_version' '') }
+        @{ Source = 'the ZTP handoff (VsrVersion)'; Value = [string](Get-AzlProp (Get-AzlVerContextValue $Context 'Handoff') 'VsrVersion' '') }
+        @{ Source = 'provisioning.os_version in the file'; Value = [string](Get-AzlProp (Get-AzlVerInfra $Context) 'provisioning.os_version' '') }
+    )
+    foreach ($c in $candidates) { if ($c.Value -match $re) { return [pscustomobject]@{ Version = $c.Value; Source = $c.Source } } }
+    return [pscustomobject]@{ Version = ''; Source = '' }
+}
+
 function Get-AzlVerTargetSolution {
     <#
     .SYNOPSIS
-        The solution version the deployment installs: Settings.solutionVersion, the ZTP handoff (VsrVersion), else provisioning.os_version.
-        '' when none is declared.
+        The solution version the deployment installs (see Get-AzlVerTargetSolutionInfo for where it comes from). '' when none is declared.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)]$Context)
-    $re = '^\d+\.\d+\.\d+\.\d+$'
-    $s = [string](Get-AzlProp (Get-AzlVerContextValue $Context 'Settings') 'solutionVersion' '')
-    if ($s -match $re) { return $s }
-    $h = [string](Get-AzlProp (Get-AzlVerContextValue $Context 'Handoff') 'VsrVersion' '')
-    if ($h -match $re) { return $h }
-    $v = [string](Get-AzlProp (Get-AzlVerInfra $Context) 'provisioning.os_version' '')
-    if ($v -match $re) { return $v }
-    return ''
+    return [string](Get-AzlVerTargetSolutionInfo -Context $Context).Version
 }
 
 function ConvertFrom-AzlVerOsBuild {
@@ -661,6 +675,19 @@ Invoke-Section 'https' {
         })
 }
 Invoke-Section 'ping' { $Az.ping = @(foreach ($a in @(Get-P $P 'ping' @())) { @{ a = [string]$a; ok = [bool](Test-Connection -ComputerName ([string]$a) -Count 2 -Quiet -ErrorAction SilentlyContinue) } }) }
+# A WinRM answer from the node to its own name (and its FQDN): Test-WSMan finds the listener when it answers on every address the name resolves to. A listener bound
+# to one IP does not, and the cluster Validate step 'PowerShell Session Connectivity' fails on that (#197). HTTP 5985 first, then HTTPS 5986.
+Invoke-Section 'self' {
+    $names = @($env:COMPUTERNAME)
+    try { $fq = [System.Net.Dns]::GetHostEntry('').HostName; if ($fq) { $names += $fq } } catch { $null = $_ }
+    $Az.self = @(foreach ($n in @($names | Select-Object -Unique)) {
+            $addr = @(); try { $addr = @([System.Net.Dns]::GetHostAddresses($n) | ForEach-Object { $_.IPAddressToString }) } catch { $null = $_ }
+            $ok = $false; $via = ''; $err = ''
+            try { $null = Test-WSMan -ComputerName $n -ErrorAction Stop; $ok = $true; $via = 'HTTP' } catch { $err = $_.Exception.Message }
+            if (-not $ok) { try { $null = Test-WSMan -ComputerName $n -UseSSL -ErrorAction Stop; $ok = $true; $via = 'HTTPS' } catch { $err = $err + ' | ' + $_.Exception.Message } }
+            @{ n = [string]$n; ok = $ok; via = $via; err = $err; a = $addr }
+        })
+}
 $Az | ConvertTo-Json -Depth 8 -Compress
 '@
 
@@ -766,7 +793,7 @@ function Get-AzlVerNodeSection {
     $map = @{
         GetOsBuild = @('host', 'utc', 'os', 'cs'); GetHardware = @('host', 'cs', 'cpu', 'mem', 'fw', 'physical'); GetTime = @('utc', 'time'); GetDns = @('dns', 'nics')
         GetFeatures = @('features'); GetReboot = @('reboot'); GetDisks = @('physical', 'disks', 'pools', 'vdisks', 'cluster')
-        GetAdapters = @('nics', 'dns', 'remoteNdis', 'clusSvc', 'proxy', 'vms'); GetMpio = @('mpio', 'disks', 'fc', 'iscsi'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec')
+        GetAdapters = @('nics', 'dns', 'remoteNdis', 'clusSvc', 'proxy', 'vms'); GetMpio = @('mpio', 'disks', 'fc', 'iscsi'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec'); GetSelfSession = @('self')
     }
     $snapshot = Get-AzlVerAdapterMember -Context $Context -Group 'Node' -Name 'GetSnapshot'
     if (-not $snapshot) { Stop-AzlVerSkip 'The adapter has no Node.GetSnapshot here (nodes are not reachable from this host).' 'Run the verification from the host that reaches the nodes over WinRM.' }
@@ -776,7 +803,7 @@ function Get-AzlVerNodeSection {
     $needs = @{
         GetOsBuild = @('base', 'os', 'cs'); GetHardware = @('base', 'cs', 'cpu', 'mem', 'fw', 'disks'); GetTime = @('base', 'time'); GetDns = @('dns', 'nics')
         GetFeatures = @('features'); GetReboot = @('reboot'); GetDisks = @('disks', 'pools', 'cluster'); GetAdapters = @('nics', 'dns', 'clussvc', 'proxy', 'vms')
-        GetMpio = @('mpio', 'disks', 'fc'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec')
+        GetMpio = @('mpio', 'disks', 'fc'); GetProbes = @('tcp', 'https', 'ping', 'proxy'); GetEnvChecker = @('ec'); GetSelfSession = @('self')
     }
     $err = Get-AzlProp $snap 'err' $null
     $errNames = @(); if ($err -is [System.Collections.IDictionary]) { $errNames = @($err.Keys) } elseif ($err) { $errNames = @($err.PSObject.Properties | ForEach-Object { $_.Name }) }
@@ -830,6 +857,7 @@ function New-AzlVerNodeAdapterDefault {
     $node['GetMpio'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetMpio' }
     $node['GetProbes'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetProbes' }
     $node['GetEnvChecker'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetEnvChecker' }
+    $node['GetSelfSession'] = { param($Node, $Context) Get-AzlVerNodeSection -Node $Node -Context $Context -Name 'GetSelfSession' }
     return $node
 }
 
@@ -879,4 +907,4 @@ function Get-AzlVerNow {
     return [datetime]::UtcNow
 }
 
-Export-ModuleMember -Function Invoke-AzlVerRegisteredRun, Get-AzlVerNodeSection, Get-AzlVerConstant, Get-AzlVerAllNodeData, Get-AzlVerNow, ConvertTo-AzlVerList, Join-AzlVerList, New-AzlVerResult, New-AzlVerDefinition, Get-AzlVerSetting, Get-AzlVerContextValue, Get-AzlVerInfra, Get-AzlVerArchitecture, Test-AzlVerSanDeclared, Get-AzlVerNodeList, Get-AzlVerIntent, Test-AzlVerNetworkDirect, Get-AzlVerTargetSolution, ConvertFrom-AzlVerOsBuild, Get-AzlVerSanVendor, Format-AzlVerMsdsmId, Get-AzlVerAdapterMember, Stop-AzlVerSkip, Invoke-AzlVerNodeAdapter, Get-AzlVerNodeData, Get-AzlVerCache, Invoke-AzlVerPerNode, Invoke-AzlVerCheckBody, Get-AzlVerSnapshotScript, Get-AzlVerProbeParameter, Get-AzlVerEndpointList, New-AzlVerRemoteDefault, ConvertFrom-AzlVerSnapshot, New-AzlVerNodeAdapterDefault
+Export-ModuleMember -Function Get-AzlVerTargetSolutionInfo, Invoke-AzlVerRegisteredRun, Get-AzlVerNodeSection, Get-AzlVerConstant, Get-AzlVerAllNodeData, Get-AzlVerNow, ConvertTo-AzlVerList, Join-AzlVerList, New-AzlVerResult, New-AzlVerDefinition, Get-AzlVerSetting, Get-AzlVerContextValue, Get-AzlVerInfra, Get-AzlVerArchitecture, Test-AzlVerSanDeclared, Get-AzlVerNodeList, Get-AzlVerIntent, Test-AzlVerNetworkDirect, Get-AzlVerTargetSolution, ConvertFrom-AzlVerOsBuild, Get-AzlVerSanVendor, Format-AzlVerMsdsmId, Get-AzlVerAdapterMember, Stop-AzlVerSkip, Invoke-AzlVerNodeAdapter, Get-AzlVerNodeData, Get-AzlVerCache, Invoke-AzlVerPerNode, Invoke-AzlVerCheckBody, Get-AzlVerSnapshotScript, Get-AzlVerProbeParameter, Get-AzlVerEndpointList, New-AzlVerRemoteDefault, ConvertFrom-AzlVerSnapshot, New-AzlVerNodeAdapterDefault
