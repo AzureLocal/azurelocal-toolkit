@@ -25,6 +25,10 @@
 #   Requires      The acknowledgement keys of an Irreversible step. Without them the orchestrator refuses the run (exit code 2) before any step starts.
 #                 A requirement with When applies only when that condition holds.
 #   Arguments     Extra switches passed when their When condition holds: @{ Name; When }.
+#   ManualTasks   (a second table, after Steps) The pages of the phase that are manual by design: the page has a script, and the orchestrator does not run it. Each
+#                 entry: Task (the page, without .mdx), Title, Script (relative to the repository root), Why. A manual task is not a step: it has no id, cannot be
+#                 selected or skipped, and is not in the skip_steps enum of the registry. The run lists each one in report.json (manualTasks), summary.md and run.log
+#                 so a passing run is not read as the whole phase. The test of the pages (PostDeploymentSteps.Tests.ps1) expects the tasks of Steps plus these, in order.
 @{
     SchemaVersion = 1
     Steps         = @(
@@ -119,6 +123,13 @@
                 @{ Key = 'hardware.sbe.requirement'; IsNot = 'not_applicable' }
                 @{ Keys = @('hardware.sbe.source_path', 'hardware.sbe.bundle_path'); AnyNotEmpty = $true }
             )
+        }
+    )
+    ManualTasks   = @(
+        @{
+            Task   = 'task-12-prepare-gpus'; Title = 'Prepare the GPUs of every machine (DDA or GPU-P)'
+            Script = 'scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-12-prepare-gpus/powershell/Set-AzureLocalGpuPreparation.ps1'
+            Why    = 'Manual by design: it needs NVIDIA driver packages and a vGPU license that come from NVIDIA and the hardware vendor, a BIOS setting (SR-IOV) and the guest drivers, and only applies when the design has GPUs (hardware.gpu.enabled). Run it yourself, -Mode Check first.'
         }
     )
 }

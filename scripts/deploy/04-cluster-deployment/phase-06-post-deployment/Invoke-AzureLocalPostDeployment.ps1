@@ -5,13 +5,14 @@
 
 .DESCRIPTION
     The one entry point of the post-deployment phase. The same command runs on an operator's workstation and, unchanged, in a CI/CD pipeline. It runs the
-    task scripts of the eleven pages of docs/implementation/04-cluster-deployment/phase-06-post-deployment in the order of the pages:
+    task scripts of the eleven automated pages (task 12 is manual by design, see below) of docs/implementation/04-cluster-deployment/phase-06-post-deployment in the order of the pages:
 
       task 01 SDN (Enable-ArcSdn.ps1), 02 quorum, 03 security groups, 04 SSH, 05 storage (volumes, then storage paths), 06 VM images, 07 network
       security groups, 08 logical networks, 09 verification, 10 external storage (hybrid S2D plus SAN), 11 SBE import plan.
 
     The steps, their order and what makes each one apply live in ONE table, PostDeploymentSteps.psd1 next to this script; a test compares it with the
-    pages. A step whose keys the file does not set (sdn.enabled, storage.volumes, storage.paths, storage.vm_images, networking.logical_networks, the SAN
+    pages. Task 12 (prepare GPUs, Set-AzureLocalGpuPreparation.ps1) is manual by design and is not a step: the table lists it under ManualTasks, and every run names
+    it in report.json, summary.md and run.log so a passing run is not read as the whole phase. A step whose keys the file does not set (sdn.enabled, storage.volumes, storage.paths, storage.vm_images, networking.logical_networks, the SAN
     keys ...) is Skipped with the reason, and operations.post_cluster.skip_steps leaves a step out on purpose.
 
     Together and alone. Each task script keeps running by itself with its own parameters; this script only calls those public parameters (-InfrastructureFile,

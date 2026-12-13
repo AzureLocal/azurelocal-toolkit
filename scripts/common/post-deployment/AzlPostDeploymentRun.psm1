@@ -61,6 +61,25 @@ function Get-AzlPostDeploymentStepTable {
     return @($table.Steps)
 }
 
+function Get-AzlPostDeploymentManualTask {
+    <#
+    .SYNOPSIS
+        The tasks of the phase that are manual by design (ManualTasks of the step table): a page of the guide with a script that the orchestrator does not run. The run
+        lists them in its report and summary so nobody takes the orchestrator's pass for the whole phase.
+    .PARAMETER Path
+        The table. Default: the table next to Invoke-AzureLocalPostDeployment.ps1.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([string]$Path = $script:DefaultTable)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    $table = Import-PowerShellDataFile -LiteralPath $Path
+    if (-not $table.ContainsKey('ManualTasks')) { return }
+    foreach ($m in @($table.ManualTasks)) {
+        [pscustomobject]@{ Task = [string]$m.Task; Title = [string]$m.Title; Script = [string]$m.Script; Why = [string]$m.Why }
+    }
+}
+
 function Get-PostDeploymentValue {
     param([System.Collections.IDictionary]$Infrastructure, [string]$Key)
     # a list stays one object (a function would unroll a list of one entry into the entry itself)
@@ -240,6 +259,7 @@ function Invoke-AzlPostDeployment {
     $feed = ''
     $cluster = ''
     $rows = [System.Collections.Generic.List[object]]::new()
+    $manualTasks = @()
 
     function Write-RunLine([string]$Text) {
         Write-Information -MessageData $Text -InformationAction Continue
@@ -254,6 +274,7 @@ function Invoke-AzlPostDeployment {
             infrastructureFile = (Split-Path -Leaf $InfrastructureFile)
             startedUtc = $started.ToString('o', [cultureinfo]::InvariantCulture); finishedUtc = [datetime]::UtcNow.ToString('o', [cultureinfo]::InvariantCulture)
             exitCode = $Code; result = $Why; steps = @($rows)
+            manualTasks = @($manualTasks | ForEach-Object { [ordered]@{ task = $_.Task; title = $_.Title; script = $_.Script; why = $_.Why } })
         }
         if ($runLog) {
             [IO.File]::WriteAllText([IO.Path]::Combine($LogPath, 'report.json'), (ConvertTo-Json -InputObject $report -Depth 6), [Text.UTF8Encoding]::new($false))
@@ -264,9 +285,14 @@ function Invoke-AzlPostDeployment {
                 $found = (($r.reason ? $r.reason : (@($r.warnings) + @($r.found) | Where-Object { $_ } | Select-Object -First 1)) -replace '\|', '/')
                 $null = $md.AppendLine("| $($r.order) | $($r.id) | $($r.task) | $($r.result) | $(if ($null -eq $r.exitCode) { '' } else { $r.exitCode }) | $found |")
             }
+            if (@($manualTasks).Count -gt 0) {
+                $null = $md.AppendLine().AppendLine('## Manual by design: this run does not do these tasks').AppendLine()
+                foreach ($m in $manualTasks) { $null = $md.AppendLine("- **$($m.Task)** $($m.Title): $($m.Why) Script: ``$($m.Script)``.") }
+            }
             [IO.File]::WriteAllText([IO.Path]::Combine($LogPath, 'summary.md'), $md.ToString(), [Text.UTF8Encoding]::new($false))
         }
         Write-RunLine "Result: $Why (exit code $Code)."
+        foreach ($m in $manualTasks) { Write-RunLine "Manual by design, not run here: $($m.Task) $($m.Title). $($m.Why) Script: $($m.Script)" }
         if ($rows.Count -gt 0) { Write-RunLine ((@($rows | ForEach-Object { [pscustomobject]@{ Step = $_.id; Result = $_.result; Exit = $_.exitCode; Reason = $_.reason } }) | Format-Table -AutoSize | Out-String).TrimEnd()) }
         Send-Event -State RunCompleted -Evidence $Why -Level $(if ($Code -eq 0) { 'Info' } else { 'Error' }) -Data @{ exitCode = $Code; result = $Why }
         # The events of THIS run are copied next to the report, so a pipeline (or a person) that keeps the log folder keeps the feed too. The feed itself stays in the
@@ -295,7 +321,9 @@ function Invoke-AzlPostDeployment {
     $feed = if ($EventLogPath) { $EventLogPath } else { [IO.Path]::Combine((Resolve-AzlEventsDirectory -Infrastructure $infra -InfrastructureFile $InfrastructureFile), $script:EventFeed) }
 
     try {
-        $steps = @(Get-AzlPostDeploymentStepTable -Path $(if ($StepTablePath) { $StepTablePath } else { [IO.Path]::Combine($RepositoryRoot, 'scripts', 'deploy', '04-cluster-deployment', 'phase-06-post-deployment', 'PostDeploymentSteps.psd1') }))
+        $tablePath = if ($StepTablePath) { $StepTablePath } else { [IO.Path]::Combine($RepositoryRoot, 'scripts', 'deploy', '04-cluster-deployment', 'phase-06-post-deployment', 'PostDeploymentSteps.psd1') }
+        $steps = @(Get-AzlPostDeploymentStepTable -Path $tablePath)
+        $manualTasks = @(Get-AzlPostDeploymentManualTask -Path $tablePath)
         $selected = @(Resolve-AzlPostDeploymentSelection -Steps $steps -Only $Only -From $From -To $To)
     }
     catch { Write-RunLine $_.Exception.Message; return Complete-Run 2 'bad input: the step table or the selection' }
@@ -447,4 +475,4 @@ function Invoke-AzlPostDeployment {
     return Complete-Run $final $finalWhy
 }
 
-Export-ModuleMember -Function Get-AzlPostDeploymentStepTable, Test-AzlPostDeploymentCondition, Resolve-AzlPostDeploymentSelection, Invoke-AzlPostDeployment
+Export-ModuleMember -Function Get-AzlPostDeploymentStepTable, Get-AzlPostDeploymentManualTask, Test-AzlPostDeploymentCondition, Resolve-AzlPostDeploymentSelection, Invoke-AzlPostDeployment

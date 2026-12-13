@@ -15,6 +15,7 @@ BeforeAll {
     $script:Phase = [IO.Path]::Combine($script:Repo, 'scripts', 'deploy', '04-cluster-deployment', 'phase-06-post-deployment')
     $script:Table = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($script:Phase, 'PostDeploymentSteps.psd1'))
     $script:Steps = @($script:Table.Steps)
+    $script:ManualTasks = @(if ($script:Table.ContainsKey('ManualTasks')) { $script:Table.ManualTasks })
     $candidates = @($env:AZL_DOCS_REPO, 'D:\git\azurelocal\azurelocal.github.io', [IO.Path]::Combine($script:Repo, '..', 'azurelocal.github.io')) | Where-Object { $_ }
     $script:PagesDir = $null
     foreach ($c in $candidates) {
@@ -103,6 +104,28 @@ Describe 'The step table' {
     }
 }
 
+Describe 'The manual tasks of the table' {
+    It 'lists task 12 (prepare GPUs) as manual by design, with a script that exists in the folder of its task, and no step for it' {
+        @($script:ManualTasks).Count | Should -BeGreaterThan 0
+        foreach ($m in $script:ManualTasks) {
+            foreach ($field in 'Task', 'Title', 'Script', 'Why') { [string]$m[$field] | Should -Not -BeNullOrEmpty -Because "$($m.Task) has $field" }
+            $m.Script | Should -BeLike "scripts/deploy/04-cluster-deployment/phase-06-post-deployment/$($m.Task)/*"
+            Test-Path -LiteralPath ([IO.Path]::Combine($script:Repo, $m.Script)) | Should -BeTrue
+            @($script:Steps | Where-Object { $_.Task -eq $m.Task }) | Should -BeNullOrEmpty -Because 'a manual task is not a step: it is not in the skip_steps enum of the registry'
+        }
+        @($script:ManualTasks | ForEach-Object { $_.Task }) | Should -Contain 'task-12-prepare-gpus'
+    }
+    It 'the page of a manual task names its script (when the docs clone has the page)' {
+        if (-not $script:PagesDir) { Set-ItResult -Skipped -Because 'no docs clone found (set AZL_DOCS_REPO)'; return }
+        foreach ($m in $script:ManualTasks) {
+            $page = Join-Path $script:PagesDir "$($m.Task).mdx"
+            if (-not (Test-Path -LiteralPath $page)) { Set-ItResult -Skipped -Because "the docs clone has no page $($m.Task) yet"; return }
+            $text = [IO.File]::ReadAllText($page).Replace('\', '/')
+            if (-not ($text.Contains($m.Script) -or $text.Contains([IO.Path]::GetFileName($m.Script)))) { Set-ItResult -Skipped -Because "the page $($m.Task) does not name $([IO.Path]::GetFileName($m.Script)) yet: a doc correction (it says the toolkit has no GPU script)"; return }
+        }
+    }
+}
+
 Describe 'The registry and the table agree' {
     It 'the enum of operations.post_cluster.skip_steps is exactly the ids of the table, in order' {
         $schema = Get-Content -LiteralPath ([IO.Path]::Combine($script:Repo, 'config', 'variables', 'schema', 'infrastructure.schema.json')) -Raw | ConvertFrom-Json -AsHashtable
@@ -125,7 +148,8 @@ Describe 'The table and the pages of the Implementation guide (phase 06) agree' 
     It 'the tasks of the table are the pages of the guide, in the order of the pages (the file names and sidebar_position agree)' {
         if (-not $script:PagesDir) { Set-ItResult -Skipped -Because 'no docs clone found (set AZL_DOCS_REPO)'; return }
         $pageNames = @($script:Pages | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Name) })
-        $tasks = @($script:Steps | ForEach-Object { $_.Task } | Select-Object -Unique)
+        # the tasks of the steps, then the manual tasks (pages with a script that the orchestrator does not run)
+        $tasks = @($script:Steps | ForEach-Object { $_.Task } | Select-Object -Unique) + @($script:ManualTasks | ForEach-Object { $_.Task })
         $tasks | Should -Be $pageNames -Because 'a page the table does not run, or a task the guide does not have, is a drift'
         $positions = @($script:Pages | ForEach-Object { $m = [regex]::Match((Get-Content -LiteralPath $_.FullName -TotalCount 12 | Out-String), '(?m)^sidebar_position:\s*(\d+)'); if ($m.Success) { [int]$m.Groups[1].Value } else { 0 } })
         $positions | Should -Be @($positions | Sort-Object) -Because 'the order of the files is the order of the sidebar'
@@ -153,6 +177,7 @@ Describe 'The table and the pages of the Implementation guide (phase 06) agree' 
             'Invoke-VerifyPostDeployment.azcli.ps1'       = 'run by the verification step (Invoke-PostDeploymentVerification-Orchestrated.ps1)'
             'New-CloudWitnessStorageAccount.azcli.ps1'    = 'only the storage account of the cloud witness: the quorum step creates a missing account itself'
             'New-SanVolume.ps1'                           = 'run by the external storage step (Invoke-ExternalStorageHybrid-Orchestrated.ps1)'
+            'Set-AzureLocalGpuPreparation.ps1'            = 'manual by design (ManualTasks of the table): the orchestrator names it in every report and does not run it'
         }
         foreach ($p in $notRun) { $reason.ContainsKey([IO.Path]::GetFileName($p)) | Should -BeTrue -Because "$p is on a page of the phase and no step runs it: add a step, or say here why not" }
     }
