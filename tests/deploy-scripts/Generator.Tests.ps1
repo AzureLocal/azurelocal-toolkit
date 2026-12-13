@@ -190,6 +190,37 @@ Describe 'What the generator writes is what is committed' {
             finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
             return
         }
+        if (-not $committed -and $Kind -eq 'Standalone') {
+            # The old-layout work retired every committed -Standalone placeholder (tests/azure-foundation/OldLayoutRetired.Tests.ps1 fails if one is left), so there is
+            # no committed text to compare with. The generator can still write one: generate it for a task twice and check the form (parses, the placeholder header,
+            # the CONFIGURATION region, the one Invoke-DeploymentStandalone call) and that the two runs give the same text.
+            $catalogue = Import-PowerShellDataFile -LiteralPath $script:RealCatalogue
+            $taskPath = @($catalogue.Tasks)[0].Path
+            $tmp = New-TempFolder
+            try {
+                $texts = @()
+                foreach ($run in 1..2) {
+                    $coverage = Join-Path $tmp "standalone$run.md"
+                    New-CoverageDocument -Path $coverage -Tasks @{ 1 = $taskPath } -Scripts @(@{ Task = 1; Name = 'Invoke-Sample-Standalone.ps1'; Type = $Type; Folder = $Folder })
+                    $root = Join-Path $tmp "run$run"
+                    New-Item -ItemType Directory -Path $root | Out-Null
+                    $r = Invoke-Generator -Coverage $coverage -Root $root -Catalogue $script:RealCatalogue
+                    $r.Code | Should -Be 0 -Because $r.Output
+                    $file = [System.IO.Path]::Combine($root, 'scripts', 'deploy', $taskPath.Replace('/', [System.IO.Path]::DirectorySeparatorChar), $Folder, 'Invoke-Sample-Standalone.ps1')
+                    Test-Path -LiteralPath $file | Should -BeTrue -Because $r.Output
+                    $parseErrors = $null
+                    [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$parseErrors)
+                    @($parseErrors) | Should -BeNullOrEmpty
+                    $texts += Get-Normalized $file
+                }
+                $texts[0] | Should -Match 'Invoke-DeploymentStandalone\b'
+                $texts[0] | Should -Match '#region CONFIGURATION'
+                $texts[0] | Should -Match 'PLACEHOLDER'
+                $texts[1] | Should -BeExactly $texts[0]
+            }
+            finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+            return
+        }
         $committed | Should -Not -BeNullOrEmpty
         $task = $committed.Directory.Parent.FullName.Substring($script:Deploy.Length).TrimStart('\', '/').Replace('\', '/')
 
