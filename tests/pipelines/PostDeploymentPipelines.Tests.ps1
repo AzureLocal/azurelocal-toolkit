@@ -105,7 +105,7 @@ Describe 'The post-deployment pipeline: every file' {
                 $on = if ($doc.Contains('on')) { $doc['on'] } else { $doc[$true] }
                 $on.Keys | Should -Be @('workflow_dispatch')
             }
-            'GitLab' { (Get-Yaml $File)['workflow']['rules'][0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api)$/' }
+            'GitLab' { (Get-Yaml $File)['workflow']['rules'][0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/' }
             'AzureDevOps' { $code | Should -Match '(?m)^trigger: none\r?$'; $code | Should -Match '(?m)^pr: none\r?$'; $code | Should -Not -Match '(?m)^schedules:' }
         }
     }

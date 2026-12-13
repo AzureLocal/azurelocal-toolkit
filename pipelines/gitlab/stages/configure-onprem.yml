@@ -85,28 +85,41 @@ os:configuration:
         Copy-Item -Path "$env:IAC_DIRECTORY/ansible/inventory/*" -Destination "$env:ANSIBLE_ROOT/inventory" -Recurse -Force
         Set-Location $env:ANSIBLE_ROOT
         ansible-galaxy collection install -r collections/requirements.yml
-        ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:CI_PROJECT_DIR/$env:AZL_INFRASTRUCTURE_FILE"
+        # The role defaults to the phase both with approved false, which stops at an approval prompt no pipeline can answer. The approval is explicit: the plan first
+        # (a blocked node stops the job), then the apply with approved true; the approval itself is the protected environment of this job (and its manual start).
+        # The storage wipe and the bootstrap keep their own approvals in the os-configuration pipeline.
+        ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:CI_PROJECT_DIR/$env:AZL_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=plan"
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:CI_PROJECT_DIR/$env:AZL_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=apply" -e "azurelocal_os_configuration_approved=true"
       '
   needs:
     - ad:preparation
 
+# Arc registration runs the PowerShell script (Az PowerShell signed in by the GitLab ID token), not the Ansible role arc-registration: that role still needs
+# spn_client_secret (playbook 03 asserts it) and the toolkit uses no client secret. The Ansible route stays blocked until the owner decides how the role signs in
+# without a secret; the role and playbook 03 are not changed here.
 arc:registration:
   extends: .configure-onprem
   script:
     - |
       pwsh -NoProfile -Command '
-        . ./pipelines/gitlab/Use-AzlGitLabTool.ps1 -Tool Ansible, Modules -PythonVersion $env:AZL_PYTHON_VERSION -AnsibleCoreVersion $env:AZL_ANSIBLE_CORE_VERSION -PowerShellYamlVersion $env:AZL_POWERSHELL_YAML_VERSION
+        . ./pipelines/gitlab/Use-AzlGitLabTool.ps1 -Tool Modules -PowerShellYamlVersion $env:AZL_POWERSHELL_YAML_VERSION -AzPowerShellVersion $env:AZL_AZ_POWERSHELL_VERSION -AzKeyVaultVersion $env:AZL_AZ_KEYVAULT_VERSION
+        Enable-AzContextAutosave -Scope CurrentUser | Out-Null
+        $connect = @{ Tenant = $env:ARM_TENANT_ID; Subscription = $env:ARM_SUBSCRIPTION_ID; ServicePrincipal = $true }
         # The sign-in method of devops.authentication.method.
-        if ($env:AZL_AUTH_METHOD -eq "oidc") { az login --service-principal --username $env:ARM_CLIENT_ID --tenant $env:ARM_TENANT_ID --federated-token $env:ARM_OIDC_TOKEN --output none }
-        az account set --subscription $env:ARM_SUBSCRIPTION_ID
-        $env:ANSIBLE_AZURE_AUTH_SOURCE = "cli"
-        ./config/variables/scripts/New-IacVariableFiles.ps1 -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -OutputDirectory $env:IAC_DIRECTORY -Target Ansible
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        Copy-Item -Path "$env:IAC_DIRECTORY/ansible/inventory/*" -Destination "$env:ANSIBLE_ROOT/inventory" -Recurse -Force
-        Set-Location $env:ANSIBLE_ROOT
-        ansible-galaxy collection install -r collections/requirements.yml
-        ansible-playbook -i inventory/hosts.yml playbooks/03-arc-registration.yml
+        if ($env:AZL_AUTH_METHOD -eq "oidc") { Connect-AzAccount -ApplicationId $env:ARM_CLIENT_ID -FederatedToken $env:ARM_OIDC_TOKEN @connect | Out-Null }
+        foreach ($mode in "Plan", "Apply") {
+          ./scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1 -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -Mode $mode -ReportDirectory "arc-registration-report/$mode"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        }
       '
+  artifacts:
+    when: always
+    # The record of a change to the cluster: 90 days is the toolkit's retention for it.
+    expire_in: 90 days
+    name: arc-registration-report
+    paths:
+      - arc-registration-report/
   needs:
     - os:configuration
 

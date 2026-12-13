@@ -48,7 +48,7 @@ Describe 'The generated parity table (pipelines/PARITY.md)' {
     }
     It 'every pipeline is Equal on GitHub Actions, GitLab CI and Azure DevOps' {
         $rows = @((Get-Text 'pipelines/PARITY.md') -split "`r?`n" | Where-Object { $_ -match '^\| [a-z0-9-]+ \| `scripts/|^\| [a-z0-9-]+ \| `config/|^\| [a-z0-9-]+ \| none \|' })
-        $rows.Count | Should -Be 12
+        $rows.Count | Should -Be 15
         @($rows | Where-Object { $_ -notmatch '\| Equal \|$' }) | Should -BeNullOrEmpty
     }
     It 'lists every pipeline file: none is left out of the table' {
@@ -98,7 +98,7 @@ Describe 'The check for updates runs on the schedule devops.pipelines.schedules.
         $ado['pr'] | Should -Be 'none'
     }
     It 'GitLab creates the pipeline from a schedule, and only the check for updates runs on one' {
-        (Get-Text 'pipelines/gitlab/stages/day2-check-updates.yml') | Should -Match "(?m)^workflow:\r?\n  rules:\r?\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\(schedule\|web\|api\)\`$/'"
+        (Get-Text 'pipelines/gitlab/stages/day2-check-updates.yml') | Should -Match "(?m)^workflow:\r?\n  rules:\r?\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\(schedule\|web\|api\|parent_pipeline\)\`$/'"
         foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:Repo, 'pipelines', 'gitlab')) -Recurse -Filter '*.yml' -File -Force | Where-Object Name -NE 'day2-check-updates.yml')) {
             [IO.File]::ReadAllText($f.FullName) | Should -Not -Match 'schedule\|' -Because "$($f.Name) does not run on a schedule"
         }
@@ -199,7 +199,7 @@ Describe 'Every pipeline starts by hand on every platform (D126)' {
     It 'GitLab: every pipeline file has a workflow rule for the web form and the API (and the schedule for the check for updates only)' {
         foreach ($f in 'pipelines/gitlab/.gitlab-ci.yml', 'pipelines/gitlab/os-configuration.gitlab-ci.yml', 'pipelines/gitlab/stages/discovery.yml', 'pipelines/gitlab/stages/pre-cluster-verification.yml', 'pipelines/gitlab/stages/arm-deployment.yml', 'pipelines/gitlab/stages/post-deployment.yml', 'pipelines/gitlab/stages/validation.yml', 'pipelines/gitlab/stages/day2-update.yml', 'pipelines/gitlab/stages/day2-node-maintenance.yml', 'pipelines/gitlab/stages/day2-cluster-operations.yml') {
             $doc = Get-Yaml $f
-            [string]@($doc['workflow']['rules'])[0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api)$/' -Because $f
+            [string]@($doc['workflow']['rules'])[0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/' -Because $f
         }
     }
 }

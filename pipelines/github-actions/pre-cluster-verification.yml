@@ -17,8 +17,9 @@
 #
 # Where the result goes. The script writes report.json, summary.md and the event feed where the ARM run reads them: the folder of
 # deployment.pre_cluster_verification_report_directory, else arm-report/verification/live in the environment data folder of the master file.
-# This workflow publishes a copy as the artifact `pre-cluster-verification` and in the job summary. The ARM run reads the folder, not the
-# artifact: run it on the same runner (or set the report directory of the master file to a folder both runs reach).
+# This workflow publishes a copy as the artifact `pre-cluster-verification` and in the job summary. The ARM workflow downloads that artifact
+# by run ID (input pre_cluster_verification_run_id) and reads the result from it; without the input it reads the folder, so run it on the same runner (or set the
+# report directory of the master file to a folder both runs reach).
 #
 # Settings (Settings > Secrets and variables > Actions). No value is in this file: task 05 of the CI/CD setup (Set-CicdVariables.ps1) sets
 # every variable below from infrastructure.yml. GitHub reads runs-on, the environment name and env from the vars context

@@ -297,13 +297,38 @@ jobs:
         working-directory: ${{ env.ANSIBLE_ROOT }}
         run: ansible-playbook -i inventory/hosts.yml playbooks/01-ad-preparation.yml
 
-      - name: Run OS Configuration
+      # The role azurelocal_os_configuration defaults to the phase both with approved false, which stops at an approval prompt that no pipeline can answer. The
+      # approval is explicit here: the plan runs first and its report is in the log (a blocked node stops the job), then the apply runs with approved true. The
+      # approval itself is the required reviewers of the environment this job runs in. The storage wipe and the one-time bootstrap have their own approvals and stay in
+      # the os-configuration pipeline (clear_storage, approved_bootstrap and approved_wipe_list are not passed here).
+      - name: Run OS Configuration, plan
         working-directory: ${{ env.ANSIBLE_ROOT }}
-        run: ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:GITHUB_WORKSPACE/$env:AZL_INFRASTRUCTURE_FILE"
+        run: ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:GITHUB_WORKSPACE/$env:AZL_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=plan"
 
-      - name: Run Arc Registration
+      - name: Run OS Configuration, apply (approved by the environment)
         working-directory: ${{ env.ANSIBLE_ROOT }}
-        run: ansible-playbook -i inventory/hosts.yml playbooks/03-arc-registration.yml
+        run: ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:GITHUB_WORKSPACE/$env:AZL_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=apply" -e "azurelocal_os_configuration_approved=true"
+
+      # Arc registration runs the PowerShell script (Az PowerShell signed in by the federated credential above), not the Ansible role arc-registration: that role
+      # still needs spn_client_secret (playbook 03 asserts it) and the toolkit uses no client secret. The Ansible route stays blocked until the owner decides how the
+      # role signs in without a secret; the role and playbook 03 are not changed here.
+      - name: Run Arc Registration (plan, then apply)
+        run: |
+          $report = "$env:RUNNER_TEMP/arc-registration"
+          foreach ($mode in 'Plan', 'Apply') {
+            ./scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1 -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -Mode $mode -ReportDirectory "$report/$mode"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Publish the Arc registration evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: arc-registration-report
+          path: ${{ runner.temp }}/arc-registration
+          # The record of a change to the cluster: 90 days is the toolkit's retention for it.
+          retention-days: 90
+          if-no-files-found: warn
 
   # =========================================================================
   # Configure Operations (self-hosted runner required)
