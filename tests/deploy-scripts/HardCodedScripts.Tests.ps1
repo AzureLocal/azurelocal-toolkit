@@ -87,10 +87,10 @@ Describe 'The Redfish paths of the Dell scripts are named once' {
             (Get-Content -LiteralPath $file -Raw) | Should -Match "Fixed by (the DMTF Redfish schema and by )?Dell's iDRAC Redfish API"
         }
     }
-    It 'the iDRAC baseline is one attribute and says why it is not a key' {
+    It 'the iDRAC baseline is empty: IPMI over LAN is no longer forced on (DC-083)' {
         foreach ($file in $script:BiosSet, $script:BiosTest) {
-            (Get-Content -LiteralPath $file -Raw) | Should -Match 'MIGRATION\.md, To 5\.6\.21, Not keys'
-            ([regex]::Matches((Get-CodeText $file), 'IPMILan\.1#Enable')).Count | Should -Be 1
+            (Get-CodeText $file) | Should -Not -Match 'IPMILan'
+            (Get-CodeText $file) | Should -Match '\$desiredIdrac\s*=\s*@\{\s*\}'
         }
     }
 }

@@ -184,8 +184,24 @@ Describe 'Test-BiosIdracSettings.ps1 still tests what it tested' {
         @($report).Count | Should -Be 2
         foreach ($node in $report) {
             $node.Fail | Should -Be 1
-            $node.Pass | Should -Be 7
+            $node.Pass | Should -Be 6
             @($node.Results | Where-Object Status -EQ 'FAIL').Setting | Should -Be 'SysProfile'
+        }
+    }
+}
+
+Describe 'Test-BiosIdracSettings.ps1 does not require IPMI over LAN (DC-083)' {
+    It 'passes a node whose IPMI over LAN is off' {
+        Mock Invoke-RestMethod {
+            if ($Uri -like '*/Bios') { return [pscustomobject]@{ Attributes = [pscustomobject]@{ SysProfile = 'PerfOptimized'; LogicalProc = 'Enabled'; ProcVirtualization = 'Enabled'; SriovGlobalEnable = 'Enabled'; BootMode = 'Uefi'; SecureBoot = 'Enabled'; TpmSecurity = 'OnPbm' } } }
+            [pscustomobject]@{ Attributes = [pscustomobject]@{ 'IPMILan.1.Enable' = 'Disabled' } }
+        }
+        $output = Join-Path $TestDrive 'validation-ipmi-off.json'
+        $null = & $script:TestScript -InfrastructureFile (New-InfraFile) -OutputPath $output 6>&1 3>&1
+        $report = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+        foreach ($node in $report) {
+            $node.Fail | Should -Be 0
+            @($node.Results | Where-Object Setting -Like 'IPMILan*').Count | Should -Be 0
         }
     }
 }
