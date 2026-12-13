@@ -44,7 +44,7 @@ Azure no longer gives new subnets default outbound access. The module keeps it o
 
 ### Identity and roles
 
-Each runner pool has its own user-assigned managed identity. It signs in to Azure as that identity (`-UseManagedIdentity` for ZTP, `az login --identity`, or `ARM_USE_MSI`). Nothing is a secret.
+Azure Local deployment does not support a managed identity, so the runners do not sign in as one. The pipelines sign in as a service principal: a federated credential (OIDC) first, a certificate in Key Vault second, never a client secret. Keep the deployment identity separate from the Arc registration identity, and give each only the roles below at resource-group scope. See [the deployment identity model](access-and-connectivity.md#the-deployment-identity-model). A managed identity may still be used by the runner VM itself for work that is not the deployment (reading the registration secret from Key Vault, for example).
 
 | Where | Role | Variable | Why |
 | --- | --- | --- | --- |
@@ -174,7 +174,7 @@ Job routing:
 | Page | Here | Reason |
 | --- | --- | --- |
 | `runner_type`, `runner_token`, `azdo_pat`, `vm_count` | `platform`, `registration_secret` (names), `runner_count` | The token must not be a variable or sit in state. |
-| Client secret `ARM_CLIENT_SECRET` | OIDC or workload identity federation; a secret only if `devops.authentication.method` is `client_secret`, then only in Key Vault | No stored secret. |
+| Client secret `ARM_CLIENT_SECRET` | OIDC or workload identity federation (a certificate in Key Vault second); a client secret is a legacy route and is not recommended | No stored secret. |
 | `cicd.*` keys in `variables.yml` | `devops` in `infrastructure.yml` (schema 5.5) | One environment file. |
 | Module path `terraform/modules/cicd-runner` | `src/terraform/modules/cicd-runner` | The folder of the repository. |
 

@@ -435,7 +435,7 @@ All run `Invoke-AzureLocalOsConfiguration.ps1 -InfrastructureFile ... -HandoffPa
 | Arc registration of ISO nodes | Azure Connected Machine Onboarding, and the rights the Arc initialization needs in `azure.resource_group` | The resource group |
 | SBE package, `node_pull` | none for the pipeline identity: the nodes read `hardware.sbe.node_pull_url` themselves, so the location needs no Azure role (there is no storage account in this design) | |
 
-No secret is stored in a pipeline file. IDs are variable names (`ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, which task 05 sets; the client secret, with `devops.authentication.method` client_secret, is the masked `ARM_CLIENT_SECRET`).
+No secret is stored in a pipeline file. IDs are variable names (`ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, which task 05 sets; there is no client secret: use `devops.authentication.method` oidc, a federated credential, or a certificate in Key Vault).
 
 ## Remote management security profiles
 

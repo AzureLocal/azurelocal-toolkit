@@ -59,7 +59,7 @@ Registry 5.0.57 removed the legacy scripts that this table listed. The scripts b
 
 | File | Status | Notes |
 | --- | --- | --- |
-| `pipelines/github-actions/azure-local-deploy.yml`, `pipelines/azure-devops/azure-local-deploy.yml`, `pipelines/gitlab/.gitlab-ci.yml` + `stages/*.yml` | Legacy | Terraform and Ansible driven, client-secret authentication (`ARM_CLIENT_SECRET`), the `deploy-cluster` stage does not call any schema 5 script, and none has an approval gate that shows a Validate result |
+| `pipelines/github-actions/azure-local-deploy.yml`, `pipelines/azure-devops/azure-local-deploy.yml`, `pipelines/gitlab/.gitlab-ci.yml` + `stages/*.yml` | Legacy | Terraform and Ansible driven, client-secret authentication (`ARM_CLIENT_SECRET`, a route the identity model no longer allows: federated credential first, certificate second), the `deploy-cluster` stage does not call any schema 5 script, and none has an approval gate that shows a Validate result |
 
 ---
 
