@@ -25,7 +25,7 @@ The nodes are not Ansible hosts. The play runs on **one runner** (`localhost`: t
 - for ISO-installed nodes, and for `hardware.sbe.delivery: winrm_copy`, a route to the nodes' management addresses on TCP 5985
   (WinRM, the default for ISO nodes; from a Linux runner the PSWSMan module is needed for Negotiate). ZTP-provisioned nodes need only Azure.
 
-The Solution Builder Extension is **opt-in**. The role never sets or implies an SBE: with no `hardware.sbe` in `infrastructure.yml` the Sbe and Drivers steps are not applicable, and with one nothing is copied to the nodes unless you set `hardware.sbe.delivery` (`winrm_copy` or `node_pull`) in that file. The default step list (`azurelocal_os_configuration_steps: []`) therefore delivers nothing by itself.
+The Solution Builder Extension is **optional**. The role never sets or implies an SBE: with no `hardware.sbe` in `infrastructure.yml` the Sbe and Drivers steps are not applicable. With one, `hardware.sbe.delivery` defaults to `winrm_copy` when `source_path` or `bundle_path` is set (and `requirement` is not `not_applicable`); set `node_pull`, or `skip` for no side-load, in that file. The default step list (`azurelocal_os_configuration_steps: []`) does not add an SBE on its own.
 
 The `infrastructure.yml` and the ZTP handoff files are paths **on the runner**.
 

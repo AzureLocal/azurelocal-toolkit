@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - AZ-016 / ArcMachineNaming: an Arc machine named by device ID is informational (a Passed result carrying the note), not a Warning.
 - The node check no longer advises the FS-Data-Deduplication feature; the variable map and templates are regenerated.
 - `hardware.sbe.delivery` now defaults to `winrm_copy` when `hardware.sbe.source_path` or `bundle_path` is set and `requirement` is not `not_applicable`; set `node_pull` or `skip` to choose another route. OS configuration checks each node first and copies only when the package is missing. New helper `Resolve-AzlSbeDeliveryRoute`.
+- Text that still called `skip` the default of `hardware.sbe.delivery` or the SBE side-load "opt-in" is corrected in the registry descriptions (schemas and variable files regenerated), the examples, the README, the OS configuration, access and pre-cluster pages, the migration notes, the node-configuration help and the run summary line (now "SBE: no SBE side-loading requested"); AZL-030's "not used" message names the real default.
 
 ### Fixed
 

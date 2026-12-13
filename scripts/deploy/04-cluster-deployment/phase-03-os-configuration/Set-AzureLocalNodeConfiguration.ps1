@@ -213,7 +213,7 @@ if ($sbeDelivery -and $bundlePath -and -not $SpecOnly -and ('Sbe' -in $steps -or
     Write-Line "SBE $($bundle.Name) (read from $bundlePath): SHA-256 matches $($bundle.HashSource)."
 }
 elseif (-not $sbeDelivery) {
-    Write-Line 'No SBE side-loading requested (opt-in: hardware.sbe.delivery is not winrm_copy or node_pull): nothing is side-loaded and the OEM drivers step is skipped.'
+    Write-Line 'No SBE side-loading requested (no package path in hardware.sbe, or hardware.sbe.delivery is skip or none): nothing is side-loaded and the OEM drivers step is skipped.'
     if ($bundlePath -and -not $SpecOnly -and 'Sbe' -in $steps) {
         $sbeShare = Get-AzlSbeShareInfo -Infrastructure $infra -Password $sbePassword
         if ($sbeShare -and $sbeShare.Available) { Write-Line "SBE package available on the share, not side-loaded (switch off): $($sbeShare.PackageName) at $($sbeShare.Path)." }
@@ -401,7 +401,7 @@ function Write-NodeReport {
         executed      = [bool]$Execute
         complete      = ($results.Count -eq @($specs).Count)
         transport     = $remoting.Kind
-        sbeRequested  = [bool]$sbeDelivery # the SBE is opt-in; false: nothing was side-loaded and the Sbe step is Skipped
+        sbeRequested  = [bool]$sbeDelivery # false: no SBE route resolved, nothing was side-loaded and the Sbe step is Skipped
         sbeDelivery   = $sbeDelivery
         sbeNotDelivered = @($sbeMissing | ForEach-Object { $_.Node })
         sbeNotDeliveredDetail = @($sbeMissing | ForEach-Object { [ordered]@{ node = $_.Node; reason = (Get-AzlSbeNotDeliveredReason -Result $_ -Delivery $sbeDelivery) } })

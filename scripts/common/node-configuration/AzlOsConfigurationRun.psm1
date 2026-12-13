@@ -189,7 +189,7 @@ function Get-AzlNodeVersionData {
                 $v = [string](Get-AzlProp $sbe $pair[1] '')
                 if ($v) { $data[$pair[0]] = $v }
             }
-            # The SBE is opt-in: the route is shown only when a person asked for one (hardware.sbe.delivery winrm_copy or node_pull). It has no default.
+            # The route is shown only when one resolves (hardware.sbe.delivery, else winrm_copy when a package path is set); skip, none or no package path shows none.
             $delivery = Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra
             if ($delivery) { $data.sbeDelivery = $delivery }
         }
@@ -249,7 +249,7 @@ function Send-AzlStepPlanEvent {
             }
             else {
                 $reason = switch ($step) {
-                    'Sbe' { if (-not (Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra)) { 'no SBE side-loading requested (the SBE is opt-in: hardware.sbe.delivery is not winrm_copy or node_pull).' } else { 'the script found nothing to check for this step on this node.' } }
+                    'Sbe' { if (-not (Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra)) { 'no SBE side-loading requested (no package path in hardware.sbe, or hardware.sbe.delivery is skip or none).' } else { 'the script found nothing to check for this step on this node.' } }
                     'Drivers' { if (-not (Resolve-AzlSbeDeliveryRoute -Infrastructure $Context.Infra)) { 'no SBE configured, so there are no OEM drivers to install from it.' } else { 'the script found nothing to check for this step on this node.' } }
                     'NicNames' { 'no port in the file has os_name_override, so no adapter is renamed (renaming is opt-in: the adapters keep the names the OS gave them and the deployment uses those names, found by MAC).' }
                     'ClearStorage' { if (-not $Context.ClearStorage) { 'os_configuration.clear_storage is off, so no storage is wiped.' } else { 'the script found nothing to check for this step on this node.' } }
@@ -1426,7 +1426,7 @@ function Merge-AzlRunResult {
     $Record.wipeItems = $newWipe
     $Record.hostname = $newHostname
     $Record.osVersion = $newOsVersion
-    # The SBE is opt-in. A node with no SBE requested has a Skipped Sbe step ('no SBE side-loading requested'), not a warning: an absent SBE is not a fault.
+    # A node with no SBE side-load has a Skipped Sbe step ('no SBE side-loading requested'), not a warning: an absent SBE is not a fault.
     Add-AzlRunGuardEntry -Record $Record -Entry @(Get-AzlProp $Run.Entry 'guard' @())
     $events = @(Get-AzlProp $Run.Entry 'events' @())
     if ($events.Count) { $Record.events = @($Record.events) + $events }
@@ -1780,9 +1780,9 @@ function Format-AzlOsConfigurationSummary {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Record, [string]$Mode = 'Plan', [switch]$Markdown, [int]$ExitCode = 0)
     # DOMAINJOIN HOOK: a Domain column only when a node's identity design is Active Directory.
     $showDomain = @($Record | Where-Object { [bool](Get-AzlProp (Get-AzlProp $_ 'domainJoin') 'applicable' $false) }).Count -gt 0
-    # The SBE is opt-in: when a node's plan has the Sbe step Skipped, nothing was side-loaded, and the summary says so (an absent SBE is not a fault).
+    # When a node's plan has the Sbe step Skipped, nothing was side-loaded, and the summary says so (an absent SBE is not a fault).
     $sbeSkipped = @($Record | Where-Object { @(Get-AzlProp $_ 'plan' @() | Where-Object { $_ -and $_.Step -eq 'Sbe' -and $_.Action -eq 'Skipped' }).Count })
-    $sbeLine = if ($sbeSkipped.Count) { 'SBE: opt-in, no SBE side-loading requested (nothing is copied to C:\SBE; set hardware.sbe.delivery to winrm_copy or node_pull only if your hardware partner provides an SBE).' } else { '' }
+    $sbeLine = if ($sbeSkipped.Count) { 'SBE: no SBE side-loading requested (nothing is copied to C:\SBE; it is on when hardware.sbe has a source_path or bundle_path and delivery is not skip).' } else { '' }
     # The package is a requirement even when it is not side-loaded: when the share holds it, the summary says so (an Info item of the Sbe step).
     $sbeShared = @($Record | ForEach-Object { @(Get-AzlProp $_ 'plan' @() | Where-Object { $_ -and $_.Step -eq 'Sbe' -and $_.Action -eq 'Info' -and "$($_.Item)" -match 'SBE_[^\/]*\.zip$' }) } | Select-Object -First 1)
     if ($sbeShared.Count) { $sbeLine = (@($sbeLine, "SBE: package available on the share, not side-loaded (switch off): $($sbeShared[0].Item). You need the same files for the first cluster update.") | Where-Object { $_ }) -join [Environment]::NewLine }

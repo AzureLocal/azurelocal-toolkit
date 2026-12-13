@@ -33,8 +33,8 @@ Describe 'The registry: the SBE package is a requirement, the build-time side-lo
         $d = $script:ByPath['hardware.sbe'].Node.description
         $d | Should -Match 'is a REQUIREMENT'
         $d | Should -Match 'available on a share the automation can read'
-        $d | Should -Match 'What stays opt-in is only the build-time side-load'
-        $d | Should -Match 'default skip'
+        $d | Should -Match 'The build-time side-load follows the package'
+        $d | Should -Match 'defaults to winrm_copy'
     }
     It 'registers the requirement keys (schema 5.6.4); only requirement has a default, vendor (the vendor catalog decides), which defaults into no SBE' {
         foreach ($k in 'requirement', 'not_applicable_reason', 'source_path', 'source_username', 'source_password', 'package_sha256', 'package_size_bytes') {
@@ -66,9 +66,9 @@ Describe 'The registry: the SBE package is a requirement, the build-time side-lo
         $d | Should -Match 'bundle_path is used'
         $script:ByPath['hardware.sbe.bundle_path'].Node.description | Should -Match 'when source_path is set it is the one read'
     }
-    It 'keeps delivery opt-in: the default is skip and nothing under hardware.sbe has another default (requirement vendor delivers nothing)' {
-        $script:ByPath['hardware.sbe.delivery'].Default | Should -Be 'skip'
-        $script:ByPath['hardware.sbe.delivery'].Node.description | Should -Match 'opt-in'
+    It 'delivery defaults to winrm_copy (when a package path is set) and only delivery and requirement have a default under hardware.sbe' {
+        $script:ByPath['hardware.sbe.delivery'].Default | Should -Be 'winrm_copy'
+        $script:ByPath['hardware.sbe.delivery'].Node.description | Should -Match 'default changed to winrm_copy'
         $withDefault = @($script:Registry | Where-Object { $_.Path -like 'hardware.sbe.*' -and $_.HasDefault } | ForEach-Object Path | Sort-Object)
         $withDefault | Should -Be @('hardware.sbe.delivery', 'hardware.sbe.requirement')
     }

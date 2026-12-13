@@ -220,8 +220,8 @@ Invoke-Section 'sbe' {
         })
 }
 
-# ---- what C:\SBE holds, by file name only (read only, no content read, nothing removed). Asked for when the spec names no package: the SBE
-# is opt-in, and files an earlier delivery left there are reported so the operator knows; the toolkit does not remove them.
+# ---- what C:\SBE holds, by file name only (read only, no content read, nothing removed). Asked for when the spec names no package: no SBE
+# is configured, and files an earlier delivery left there are reported so the operator knows; the toolkit does not remove them.
 Invoke-Section 'sbeHeld' {
     if (@(Get-P $P 'sbeFiles' @()).Count -eq 0 -and (Test-Path -LiteralPath $sbeDir -PathType Container)) {
         $Az.sbeHeld = @(Get-ChildItem -LiteralPath $sbeDir -File -ErrorAction Stop | Sort-Object Name | ForEach-Object { [string]$_.Name })

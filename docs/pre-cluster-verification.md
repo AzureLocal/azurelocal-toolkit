@@ -336,7 +336,7 @@ Generated from the effective catalog (`Get-AzlPclCatalog`): the built-in `ARM-00
 
 The OEM Solution Builder Extension package is a **requirement**: downloaded and available on a share the automation can read (`hardware.sbe.source_path`), for the first cluster update at the latest.
 The six checks read the share, read only, from the machine that runs the gate (they read a node only for the model it reports, through the snapshot the NODES checks already take). The side-load
-to the nodes during the build is a separate opt-in (`hardware.sbe.delivery`, default `skip`) and is not checked here. Anything a check cannot read is **Skipped** (blocking unless accepted), never Passed;
+to the nodes during the build is a separate setting (`hardware.sbe.delivery`, default `winrm_copy` when a package path is set) and is not checked here. Anything a check cannot read is **Skipped** (blocking unless accepted), never Passed;
 a package that is there but wrong is **Failed** with the exact reason. A share that answers but has no such folder (`NotFound`) or refuses the credential (`AccessDenied`) is Failed; one that cannot be reached
 from this host is Skipped, because another host may reach it.
 

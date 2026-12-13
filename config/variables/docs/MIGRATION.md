@@ -278,10 +278,10 @@ Schema 5.4.2 only adds two optional keys; every 5.0 to 5.4.1 file stays valid. S
 
 | New key | What it does |
 | --- | --- |
-| `hardware.sbe.delivery` | `winrm_copy`, `node_pull` or `skip` (default). How OS configuration puts the SBE package from `hardware.sbe.bundle_path` into each node's `C:\SBE`. |
+| `hardware.sbe.delivery` | `winrm_copy`, `node_pull` or `skip` (the default is `winrm_copy` since 5.7.0 when a package path is set; it was `skip` in 5.4.2 to 5.6). How OS configuration puts the SBE package from `hardware.sbe.bundle_path` into each node's `C:\SBE`. |
 | `hardware.sbe.node_pull_url` | With `node_pull`: the read-only HTTPS (or UNC) folder the nodes download the three SBE files from. No credential in the address (rule AZL-030). |
 
-**What changes in behaviour.** The staging storage account route is gone: `Set-AzureLocalNodeConfiguration.ps1` no longer takes `-StagingStorageAccount` or `-StagingContainer`, and nothing is uploaded to Azure. Before, a WinRM run copied the package by default and an Arc run needed a storage account. Now nothing is delivered unless `delivery` says how (`skip` is the default), the Sbe step runs last, and a package that is not delivered is reported without failing the other steps. If you used the WinRM transport to copy the package, set `delivery: winrm_copy`. If you passed `-StagingStorageAccount`, serve the SBE folder read-only from a host the nodes can reach and set `delivery: node_pull` and `node_pull_url`.
+**What changes in behaviour.** The staging storage account route is gone: `Set-AzureLocalNodeConfiguration.ps1` no longer takes `-StagingStorageAccount` or `-StagingContainer`, and nothing is uploaded to Azure. Before, a WinRM run copied the package by default and an Arc run needed a storage account. Now delivery follows `delivery` (when it is left out and a package path is set, `winrm_copy` applies since 5.7.0; in 5.4.2 to 5.6 the default was `skip`), the Sbe step runs last, and a package that is not delivered is reported without failing the other steps. If you used the WinRM transport to copy the package, set `delivery: winrm_copy`. If you passed `-StagingStorageAccount`, serve the SBE folder read-only from a host the nodes can reach and set `delivery: node_pull` and `node_pull_url`.
 
 ## Registry 5.0.2: the SBE is optional (no schema version change)
 

@@ -801,11 +801,11 @@ Describe 'Summary' {
         $recs = @([pscustomobject]@{ name = 'n1'; method = 'Ztp'; methodSource = 'declared'; transport = 'WinRM'; changes = @(); pendingChanges = 0; blocked = 0; status = 'planned'; converged = $true; restarted = $false; errors = @(); plan = $skipped })
         foreach ($markdown in $false, $true) {
             $text = Format-AzlOsConfigurationSummary -Record $recs -Mode Plan -Markdown:$markdown
-            $text | Should -Match 'SBE: opt-in, no SBE side-loading requested'
+            $text | Should -Match 'SBE: no SBE side-loading requested'
             $text | Should -Not -Match 'NOT delivered|NOT DELIVERED|not delivered'
         }
         $asked = @([pscustomobject]@{ name = 'n1'; method = 'Ztp'; methodSource = 'declared'; transport = 'WinRM'; changes = @(); pendingChanges = 0; blocked = 0; status = 'planned'; converged = $true; restarted = $false; errors = @(); plan = @([pscustomobject]@{ Step = 'Sbe'; Item = 'C:\SBE\x.zip'; Action = 'Ok'; Note = '' }) })
-        (Format-AzlOsConfigurationSummary -Record $asked -Mode Plan) | Should -Not -Match 'SBE: opt-in'
+        (Format-AzlOsConfigurationSummary -Record $asked -Mode Plan) | Should -Not -Match 'SBE: no SBE side-loading'
     }
 }
 
