@@ -752,17 +752,12 @@
           "additionalProperties": false,
           "properties": {
             "method": {
-              "description": "oidc: a federated credential per repository and environment, no secret. client_secret: a legacy route, not recommended (a client secret, stored only in Key Vault (devops.authentication.client_secret) and in the platform as a masked variable). Every toolkit pipeline follows it: task 05 sets AZL_AUTH_METHOD (GitHub, GitLab, the Azure DevOps variable group), and the sign-in steps choose OIDC or the secret by it (schema 5.6.28). A managed identity of the runner is not a method of the pipelines.",
+              "description": "oidc: a federated credential per repository and environment, no secret. It is the only method: the toolkit uses no client secret, so a file with the method client_secret, or with the key devops.authentication.client_secret, is refused by tasks 01 and 05 with exit code 2 before anything is created or read (schema 5.6.43). Every toolkit pipeline follows it: task 05 sets AZL_AUTH_METHOD (GitHub, GitLab, the Azure DevOps variable group). A managed identity of the runner is not a method of the pipelines.",
               "type": "string",
               "default": "oidc",
               "enum": [
-                "oidc",
-                "client_secret"
+                "oidc"
               ]
-            },
-            "client_secret": {
-              "$ref": "#/$defs/kv_ref",
-              "description": "Legacy, not recommended: Key Vault reference where task 01 stores the generated client secret (method client_secret). Use method oidc instead."
             },
             "roles": {
               "description": "Roles the service principal gets on each subscription. Default: Contributor and User Access Administrator, as the automation docs say. Narrow them when you can.",

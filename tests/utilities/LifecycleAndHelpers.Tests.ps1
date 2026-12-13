@@ -86,26 +86,40 @@ Describe 'Connect-AzureSession.ps1 and Connect-AzureCliSession.ps1' {
 
     It 'Connect-AzureSession.ps1 -AsAutomationIdentity signs in as the service principal with its certificate first' {
         $copy = New-ScriptCopy $script:AzSession
-        $file = New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333'; certificate_thumbprint = ('A' * 40); client_secret = 'env://AZL_TEST_SP_SECRET' })
+        $file = New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333'; certificate_thumbprint = ('A' * 40) })
         $null = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1
         Should -Invoke Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $ServicePrincipal -and $ApplicationId -eq '33333333-3333-3333-3333-333333333333' -and $CertificateThumbprint -eq ('A' * 40) -and -not $Credential }
     }
 
-    It 'Connect-AzureSession.ps1 -AsAutomationIdentity signs in as the service principal with the secret its reference names' {
+    It 'Connect-AzureSession.ps1 -AsAutomationIdentity signs in as the service principal with a federated token when there is no certificate' {
+        $copy = New-ScriptCopy $script:AzSession
+        $tokenFile = Join-Path $TestDrive 'federated-token.txt'
+        Set-Content -LiteralPath $tokenFile -Value 'not-a-real-token' -NoNewline
+        $env:AZURE_FEDERATED_TOKEN_FILE = $tokenFile
+        try {
+            $file = New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333' })
+            $out = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1 | Out-String
+            Should -Invoke Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $ServicePrincipal -and $ApplicationId -eq '33333333-3333-3333-3333-333333333333' -and $FederatedToken -eq 'not-a-real-token' -and -not $Credential }
+            $out | Should -Not -Match 'not-a-real-token'
+        }
+        finally { Remove-Item Env:AZURE_FEDERATED_TOKEN_FILE -ErrorAction SilentlyContinue }
+    }
+
+    It 'Connect-AzureSession.ps1 -AsAutomationIdentity refuses a file that has a client secret and signs in to nothing' {
         $copy = New-ScriptCopy $script:AzSession
         $env:AZL_TEST_SP_SECRET = 'not-a-real-secret'
         try {
             $file = New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333'; client_secret = 'env://AZL_TEST_SP_SECRET' })
-            $out = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1 | Out-String
-            Should -Invoke Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $ServicePrincipal -and $Credential.UserName -eq '33333333-3333-3333-3333-333333333333' -and $Credential.GetNetworkCredential().Password -eq 'not-a-real-secret' }
-            $out | Should -Not -Match 'not-a-real-secret'
+            $null = & $copy -InfrastructureFile $file -AsAutomationIdentity 6>&1 2>&1
+            $LASTEXITCODE | Should -Not -Be 0
+            Should -Invoke Connect-AzAccount -Times 0 -Exactly -ParameterFilter { $Credential }
         }
         finally { Remove-Item Env:AZL_TEST_SP_SECRET -ErrorAction SilentlyContinue }
     }
 
     It 'Connect-AzureSession.ps1 -AsAutomationIdentity ends with exit code 2 and signs in to nothing when the service principal has no client ID or no credential' {
         $copy = New-ScriptCopy $script:AzSession
-        $null = & $copy -InfrastructureFile (New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_secret = 'env://X' })) -AsAutomationIdentity 6>&1 2>&1
+        $null = & $copy -InfrastructureFile (New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; certificate_thumbprint = ('A' * 40) })) -AsAutomationIdentity 6>&1 2>&1
         $LASTEXITCODE | Should -Be 2
         $null = & $copy -InfrastructureFile (New-InfraFile -Automation ([ordered]@{ type = 'service_principal'; name = 'sp-iic'; client_id = '33333333-3333-3333-3333-333333333333' })) -AsAutomationIdentity 6>&1 2>&1
         $LASTEXITCODE | Should -Be 2

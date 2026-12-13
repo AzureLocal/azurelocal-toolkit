@@ -334,7 +334,6 @@ function ConvertTo-AzlCicdSetting {
         Pipelines            = $pipelines
         Authentication       = [pscustomobject]@{
             Method                  = [string](Get-AzlValue $auth 'method' 'oidc')
-            ClientSecretReference   = [string](Get-AzlValue $auth 'client_secret')
             Roles                   = @(Get-AzlList (Get-AzlValue $auth 'roles' @('Contributor', 'User Access Administrator')) | Where-Object { $_ })
             GrantGraphRoleManagement = [bool](Get-AzlValue $auth 'grant_graph_role_management' $false)
             RegisterEncryptionAtHost = [bool](Get-AzlValue $auth 'register_encryption_at_host' $true)
@@ -357,8 +356,29 @@ function Get-AzlCicdSetting {
     param([Parameter(Mandatory)][string]$InfrastructureFile, [string]$Platform = '')
     $modulePath = Join-Path $PSScriptRoot '../infrastructure/AzlInfrastructure.psm1'
     Import-Module $modulePath -Force
+    # A file that asks for a client secret is refused first, before validation, before anything is read from Key Vault or created.
+    $raw = Import-AzlInfrastructure -Path $InfrastructureFile -SkipValidation
+    Assert-AzlCicdNoClientSecret -Infrastructure $raw
     $infra = Import-AzlInfrastructure -Path $InfrastructureFile
     return ConvertTo-AzlCicdSetting -Infrastructure $infra -Platform $Platform
+}
+
+function Assert-AzlCicdNoClientSecret {
+    <#
+    .SYNOPSIS
+        Throws when infrastructure.yml asks for a client secret. The toolkit signs in with a federated credential (OIDC) only; it never creates, stores or reads a client secret.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Infrastructure)
+    $auth = Get-AzlValue $Infrastructure 'devops.authentication' @{}
+    $method = [string](Get-AzlValue $auth 'method')
+    $hasSecretKey = ($auth -is [System.Collections.IDictionary]) -and $auth.Contains('client_secret')
+    if ($method -eq 'client_secret' -or $hasSecretKey) {
+        throw 'devops.authentication.method client_secret and the key devops.authentication.client_secret are not supported. The toolkit uses no client secret: set devops.authentication.method to oidc (a federated credential) and remove devops.authentication.client_secret.'
+    }
+    if ($method -and $method -ne 'oidc') {
+        throw "devops.authentication.method '$method' is not supported. The only method is oidc (a federated credential, no secret)."
+    }
 }
 
 function Resolve-AzlCicdInput {
@@ -548,7 +568,7 @@ function Invoke-AzlCicdBootstrap {
             }
         }
 
-        # Sign-in: federated credentials, or a client secret that goes to Key Vault only
+        # Sign-in: federated credentials only (no client secret)
         if ($Settings.Authentication.Method -eq 'oidc') {
             $existing = @()
             if ($appId) {
@@ -572,30 +592,6 @@ function Invoke-AzlCicdBootstrap {
                 else {
                     $results.Add((Format-AzlResult $task 'Federated credential' $credential.Name 'Planned' $credential.Subject))
                 }
-            }
-        }
-        else {
-            $reference = $Settings.Authentication.ClientSecretReference
-            if (-not $reference) { throw 'devops.authentication.method is client_secret, so devops.authentication.client_secret must be a keyvault:// reference.' }
-            $vault, $secretName = ($reference -replace '^keyvault://', '').Split('/', 2)
-            # Is it there? The resolver proves it (the value is read into memory and dropped). Any failure counts as "not there", as before.
-            $present = Test-AzlSecretReference -Reference $reference -Infrastructure $Settings.Infrastructure
-            if ($present) {
-                $results.Add((Format-AzlResult $task 'Client secret' $reference 'Exists' 'Not rotated. Delete the Key Vault secret to issue a new one.'))
-            }
-            elseif ($appId -and $PSCmdlet.ShouldProcess($reference, 'Create a client secret and store it in Key Vault')) {
-                $file = Join-Path ([IO.Path]::GetTempPath()) ("azl-sec-{0}.txt" -f [guid]::NewGuid())
-                try {
-                    $value = (Invoke-AzlNative -FilePath az -ArgumentList @('ad', 'app', 'credential', 'reset', '--id', $appId, '--append', '--years', '2', '--query', 'password', '-o', 'tsv')).Output
-                    Set-Content -LiteralPath $file -Value $value -NoNewline -Encoding utf8
-                    $value = $null
-                    Invoke-AzlNative -FilePath az -ArgumentList @('keyvault', 'secret', 'set', '--vault-name', $vault, '--name', $secretName, '--file', $file, '--encoding', 'utf-8', '--output', 'none') | Out-Null
-                }
-                finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
-                $results.Add((Format-AzlResult $task 'Client secret' $reference 'Created' 'Stored in Key Vault. Never printed.'))
-            }
-            else {
-                $results.Add((Format-AzlResult $task 'Client secret' $reference 'Planned'))
             }
         }
 
@@ -1031,23 +1027,16 @@ function New-AzlCicdEnvironment {
 
 function Get-AzlCicdVariablePlan {
     <#
-    The sign-in and state variables for one environment: name, value, secret. The client secret, if used, is read from Key Vault only here.
-    The tenant, subscription and client IDs are identifiers, not secrets: they are plain variables, so the pipelines read them as
+    The sign-in and state variables for one environment: name, value, secret. The tenant, subscription and client IDs are identifiers, not secrets: they are plain variables, so the pipelines read them as
     vars.ARM_* (GitHub), $ARM_* (GitLab) or $(ARM_*) (Azure DevOps), the names Terraform and the toolkit's pipelines use.
     #>
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Settings, [string]$ClientId, [switch]$IncludeSecretValue)
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Settings, [string]$ClientId)
     $plan = [System.Collections.Generic.List[object]]::new()
     $plan.Add([pscustomobject]@{ Name = 'ARM_TENANT_ID'; Value = $Settings.TenantId; Secret = $false; Sensitive = $false })
     $plan.Add([pscustomobject]@{ Name = 'ARM_SUBSCRIPTION_ID'; Value = $Settings.AzureSubscriptionId; Secret = $false; Sensitive = $false })
     $plan.Add([pscustomobject]@{ Name = 'ARM_CLIENT_ID'; Value = $ClientId; Secret = $false; Sensitive = $false })
     if ($Settings.Authentication.Method -eq 'oidc') {
         $plan.Add([pscustomobject]@{ Name = 'ARM_USE_OIDC'; Value = 'true'; Secret = $false; Sensitive = $false })
-    }
-    elseif ($IncludeSecretValue) {
-        $plan.Add([pscustomobject]@{ Name = 'ARM_CLIENT_SECRET'; Value = (Get-AzlCicdSecretValue -Reference $Settings.Authentication.ClientSecretReference -Infrastructure $Settings.Infrastructure); Secret = $true; Sensitive = $true })
-    }
-    else {
-        $plan.Add([pscustomobject]@{ Name = 'ARM_CLIENT_SECRET'; Value = $null; Secret = $true; Sensitive = $true })
     }
     $state = $Settings.State
     foreach ($pair in @(@('TF_BACKEND_RG', 'resource_group'), @('TF_BACKEND_SA', 'storage_account'))) {
@@ -1075,7 +1064,7 @@ function Get-AzlCicdVariablePlan {
 # pipeline files; tests/pipelines/PipelineSettings.Tests.ps1 and
 # tests/variables/PipelineValues.Tests.ps1 check both sides.
 $script:AzlPipelineVariable = @(
-    [pscustomobject]@{ Name = 'AZL_RUNNER_LABEL'; Role = 'runner label'; Key = 'devops.pipelines.runner_label'; Platforms = @('github', 'gitlab'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_RUNNER_LABEL'; Role = 'runner label'; Key = 'devops.pipelines.runner_label'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Group' }
     # Schema 5.6.28: GitHub selects a self-hosted runner by its OS label too (runs-on: [self-hosted, <os>, <label>]).
     [pscustomobject]@{ Name = 'AZL_RUNNER_OS'; Role = 'runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_OS_CONFIGURATION'; Role = 'OS configuration approval environment'; Key = 'devops.pipelines.environments.os_configuration'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
@@ -1095,7 +1084,7 @@ $script:AzlPipelineVariable = @(
     # Schema 5.6.28: the infrastructure file and the ZTP handoff path the pipelines pass to the scripts (Azure DevOps: variables of pipeline-settings.yml).
     [pscustomobject]@{ Name = 'AZL_INFRASTRUCTURE_FILE'; Role = 'infrastructure file'; Key = 'devops.pipelines.infrastructure_file'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Settings' }
     [pscustomobject]@{ Name = 'AZL_HANDOFF_PATH'; Role = 'handoff path'; Key = 'devops.pipelines.handoff_path'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Settings' }
-    # The sign-in method every pipeline follows (oidc or client_secret).
+    # The sign-in method every pipeline follows (oidc).
     [pscustomobject]@{ Name = 'AZL_AUTH_METHOD'; Role = 'sign-in method'; Key = 'devops.authentication.method'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Group' }
     # Azure DevOps has no predefined variable with the default branch of the repository (GitHub: github.event.repository.default_branch;
     # GitLab: CI_DEFAULT_BRANCH).
@@ -1226,8 +1215,7 @@ function Set-AzlCicdVariable {
     $scopes = @('') + $environmentScopes
     Use-AzlCicdSession -Settings $Settings
     try {
-        $withSecret = ($Settings.Authentication.Method -eq 'client_secret') -and $PSCmdlet.ShouldProcess('Key Vault', 'Read the client secret to store it as a masked variable')
-        $variables = Get-AzlCicdVariablePlan -Settings $Settings -ClientId $ClientId -IncludeSecretValue:$withSecret
+        $variables = Get-AzlCicdVariablePlan -Settings $Settings -ClientId $ClientId
         foreach ($scope in $scopes) {
             $label = if ($scope) { $scope } else { 'repository' }
             foreach ($variable in $variables) {

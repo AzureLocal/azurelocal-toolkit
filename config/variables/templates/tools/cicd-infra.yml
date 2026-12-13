@@ -1,13 +1,13 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for the part of infrastructure.yml that CI/CD infrastructure ('cicd_infra') reads (a strict subset of the master file). Schema 5.6.44.
+# Template for the part of infrastructure.yml that CI/CD infrastructure ('cicd_infra') reads (a strict subset of the master file). Schema 5.6.45.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.44"
+  schema_version: "5.6.45"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
   # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman; default: "full"; used by: ztp, trailwright
   scope: "cicd_infra"
@@ -378,12 +378,9 @@ devops:
   # (since 5.5) How the pipelines sign in to Azure (tasks 01 and 05).
   # used by: cicd_infra
   authentication:
-    # oidc: a federated credential per repository and environment, no secret. client_secret: a legacy route, not recommended (a client secret, st...
-    # one of: oidc | client_secret; default: "oidc"; used by: cicd_infra
+    # oidc: a federated credential per repository and environment, no secret.
+    # one of: oidc; default: "oidc"; used by: cicd_infra
     method: "oidc"
-    # Legacy, not recommended: Key Vault reference where task 01 stores the generated client secret (method client_secret).
-    # used by: cicd_infra, ansible
-    client_secret: "keyvault://kv-example-01/client-secret"
     # Roles the service principal gets on each subscription.
     # used by: cicd_infra, terraform
     roles: ["Contributor", "User Access Administrator"]

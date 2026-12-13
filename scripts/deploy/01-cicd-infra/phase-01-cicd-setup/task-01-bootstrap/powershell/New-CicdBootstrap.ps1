@@ -4,7 +4,7 @@
     Task 01. Creates the CI/CD service principal and its Azure access.
 
 .DESCRIPTION
-    Creates the app registration and service principal (azure.automation_identity.name), its federated credentials for the platform (or, with devops.authentication.method client_secret, a client secret stored only in Key Vault), the role assignments on each subscription, and the Microsoft.Compute and EncryptionAtHost registrations. Needs az login as someone who can create app registrations and assign roles.
+    Creates the app registration and service principal (azure.automation_identity.name), its federated credentials for the platform (no client secret, ever; a file that asks for one is refused with exit code 2), the role assignments on each subscription, and the Microsoft.Compute and EncryptionAtHost registrations. Needs az login as someone who can create app registrations and assign roles.
 
     Reads the devops, azure, key_vaults and landing_zone sections of infrastructure.yml (schema 5).
     Idempotent: it creates what is missing and leaves the rest. -WhatIf reads what exists and

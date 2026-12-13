@@ -27,12 +27,8 @@ Describe 'All three pipelines' {
     }
     It '<Name> holds no client secret, no password and no real identifier' -ForEach @(@{ Name = 'github' }, @{ Name = 'gitlab' }, @{ Name = 'ado' }) {
         $t = $script:Text[$Name]
-        # devops.authentication.method client_secret: the secret is only ever the platform's secret ARM_CLIENT_SECRET, chosen by AZL_AUTH_METHOD
-        foreach ($m in [regex]::Matches($t, '(?m)^.*(ARM_CLIENT_SECRET|clientSecret).*$')) {
-            $line = $m.Value
-            if ($line.TrimStart().StartsWith('#')) { continue }
-            $line | Should -Match 'secrets\.ARM_CLIENT_SECRET|\$env:ARM_CLIENT_SECRET' -Because 'the secret is read from the platform, never written'
-        }
+        # The toolkit uses no client secret: no pipeline names one.
+        $t | Should -Not -Match 'ARM_CLIENT_SECRET|clientSecret|servicePrincipalKey'
         $t | Should -Not -Match 'AZURE_CLIENT_SECRET'
         $t | Should -Not -Match '(?i)password\s*[:=]\s*[''"][^''"<]'
         $t | Should -Not -Match '(?<![0-9a-fA-F-])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F-])'
@@ -73,15 +69,14 @@ Describe 'GitHub Actions' {
         $script:G.jobs.deploy.if | Should -Match "'Deploy'"
         $script:G.jobs.deploy.'timeout-minutes' | Should -Be '${{ fromJSON(vars.AZL_DEPLOY_JOB_TIMEOUT_MINUTES) }}'
     }
-    It 'signs in by devops.authentication.method (AZL_AUTH_METHOD): OIDC with id-token write, or the client secret of the platform' {
+    It 'signs in by devops.authentication.method (AZL_AUTH_METHOD): OIDC with id-token write, no client secret' {
         $script:G.permissions.'id-token' | Should -Be 'write'
         $script:Text['github'] | Should -Match 'azure/login@v2'
         foreach ($job in 'preconditions', 'validate', 'deploy') {
             $logins = @($script:G.jobs[$job].steps | Where-Object { $_.uses -like 'azure/login@*' })
-            $logins.Count | Should -Be 2
+            $logins.Count | Should -Be 1
             $logins[0].if | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'oidc' }}"
             $logins[0].with.Contains('creds') | Should -BeFalse
-            $logins[1].if | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'client_secret' }}"
         }
     }
     It 'every action is pinned to a major version' {

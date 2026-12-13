@@ -5,8 +5,7 @@
 
 .DESCRIPTION
     Writes the Azure sign-in and state values for the repository and for each environment: ARM_TENANT_ID, ARM_SUBSCRIPTION_ID and ARM_CLIENT_ID
-    (identifiers, plain variables), ARM_USE_OIDC (devops.authentication.method oidc) or ARM_CLIENT_SECRET (client_secret: read from Key Vault and
-    set as a masked value or secret), and TF_BACKEND_RG, TF_BACKEND_SA, TF_BACKEND_CONTAINER and TF_BACKEND_KEY (devops.state.resource_group,
+    (identifiers, plain variables), ARM_USE_OIDC (devops.authentication.method oidc; no client secret is read or set, and a file that asks for one is refused with exit code 2), and TF_BACKEND_RG, TF_BACKEND_SA, TF_BACKEND_CONTAINER and TF_BACKEND_KEY (devops.state.resource_group,
     storage_account, container and azure_local_key). GitHub: repository and environment variables and secrets; GitLab: project CI/CD variables
     (scope * and per environment); Azure DevOps: the repository variable group devops.pipelines.variable_group and one per environment
     (<name>-<environment>), and, for Azure DevOps with OIDC, the workload identity federation service connection devops.pipelines.service_connection.

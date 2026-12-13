@@ -109,13 +109,11 @@ Describe 'GitHub Actions workflow' {
         $script:GitHub['permissions']['id-token'] | Should -Be 'write'
         foreach ($job in 'plan', 'apply') {
             $login = @($script:GitHub['jobs'][$job]['steps'] | Where-Object { $_['uses'] -like 'azure/login@*' })
-            $login.Count | Should -Be 2
+            $login.Count | Should -Be 1
             $login[0]['if'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'oidc' }}"
             $login[0]['with']['client-id'] | Should -Be '${{ vars.ARM_CLIENT_ID }}'
             $login[0]['with']['tenant-id'] | Should -Be '${{ vars.ARM_TENANT_ID }}'
             $login[0]['with']['subscription-id'] | Should -Be '${{ vars.ARM_SUBSCRIPTION_ID }}'
-            $login[1]['if'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'client_secret' }}"
-            $login[1]['with']['creds'] | Should -Match 'secrets\.ARM_CLIENT_SECRET'
         }
     }
     It 'allows one run at a time' {
@@ -151,14 +149,14 @@ Describe 'GitLab CI pipeline' {
             @($script:GitLab[$job]['artifacts']['paths']).Count | Should -BeGreaterThan 0
         }
     }
-    It 'signs in by devops.authentication.method (AZL_AUTH_METHOD): the OIDC id_token or the masked client secret; no ID is in the file' {
+    It 'signs in by devops.authentication.method (AZL_AUTH_METHOD): the OIDC id_token, no client secret; no ID is in the file' {
         $script:GitLab['.os-configuration']['id_tokens']['ARM_OIDC_TOKEN']['aud'] | Should -Be 'api://AzureADTokenExchange'
         $v = $script:GitLab['variables']
         foreach ($k in 'AZURE_AUTH', 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID', 'ARM_CLIENT_ID', 'INFRASTRUCTURE_FILE', 'HANDOFF_PATH') { $v.Contains($k) | Should -BeFalse -Because "$k comes from the project variables task 05 sets" }
         $before = $script:GitLab['.os-configuration']['before_script'] -join "`n"
         $before | Should -Match 'AZL_AUTH_METHOD -eq "oidc"'
         $before | Should -Match '-FederatedToken \$env:ARM_OIDC_TOKEN'
-        $before | Should -Match 'ARM_CLIENT_SECRET'
+        $before | Should -Not -Match 'ARM_CLIENT_SECRET'
         $before | Should -Not -Match 'Connect-AzAccount -Identity'
     }
     It 'extends the shared job in both jobs' {
