@@ -316,15 +316,31 @@ Describe 'NW-013 physical ports against the file (found by MAC, name-agnostic)' 
         $ip = $nics[0].ips; $nics[0].ips = @(); $nics[1].ips = $ip
         (@(Invoke-VerRun 'NW-013' $f.World $f.Infra | Where-Object Node -EQ 'lab-n01')[0]).Message | Should -Match 'is on .Port2., but the file puts it on port .Port1.'
     }
-    It 'is Skipped, with the reason, for a port with no MAC in the file and when no OS configuration report is given' {
+    It 'is Skipped, with the reason, for a port with no MAC in the file' {
         $f = New-Lab; $f.Infra.nodes[0].network_adapters[2].Remove('mac_address')
         $r = @(Invoke-VerRun 'NW-013' $f.World $f.Infra | Where-Object Node -EQ 'lab-n01')[0]
         $r.Status | Should -Be 'Skipped'; $r.Message | Should -Match "file port 'Port3' has no mac_address"
+    }
+    It 'reads the ports from the node when no OS configuration report is given: Passed, not Skipped (#201)' {
         $g = New-Lab
         $ctx = New-VerContext -Module $script:Mod -Infra $g.Infra -World $g.World
         $ctx.OsReport = $null
-        $x = @(Invoke-VerCheck -Module $script:Mod -Id 'NW-013' -Context $ctx | Where-Object Node -EQ 'lab-n01')[0]
-        $x.Status | Should -Be 'Skipped'; $x.Message | Should -Match 'no OS configuration report was given'
+        $x = @(Invoke-VerCheck -Module $script:Mod -Id 'NW-013' -Context $ctx)
+        ($x | ForEach-Object Status | Select-Object -Unique) | Should -Be 'Passed'
+    }
+    It 'reads the ports from the node when the report has nodes but no ports (the report the OS configuration writes): Passed (#201)' {
+        $g = New-Lab
+        $ctx = New-VerContext -Module $script:Mod -Infra $g.Infra -World $g.World
+        $ctx.OsReport = [pscustomobject]@{ nodes = @($g.Infra.nodes | ForEach-Object { [pscustomobject]@{ name = $_.name; converged = $true } }) }
+        $x = @(Invoke-VerCheck -Module $script:Mod -Id 'NW-013' -Context $ctx)
+        ($x | ForEach-Object Status | Select-Object -Unique) | Should -Be 'Passed'
+    }
+    It 'still Fails a port that is not on the node when no report is given (the comparison does not depend on the report)' {
+        $g = New-Lab
+        (Get-VerNic $g.World 'lab-n02' 'Port2').mac = 'ffeeddccbbaa'
+        $ctx = New-VerContext -Module $script:Mod -Infra $g.Infra -World $g.World
+        $ctx.OsReport = $null
+        (@(Invoke-VerCheck -Module $script:Mod -Id 'NW-013' -Context $ctx | Where-Object Node -EQ 'lab-n02')[0]).Status | Should -Be 'Failed'
     }
     It 'fails when the OS configuration report names the NIC differently from the node' {
         $f = New-Alien

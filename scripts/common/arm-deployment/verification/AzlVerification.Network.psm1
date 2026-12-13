@@ -564,7 +564,8 @@ function Get-AzlVerificationCheckDefinition {
                             if ($reportMap.ContainsKey($Name) -and $reportMap[$Name].ContainsKey($p.Mac)) {
                                 if ([string]$reportMap[$Name][$p.Mac] -cne $os) { $failed.Add("file port '$($p.Name)': the node calls the NIC '$os' but the OS configuration report says '$($reportMap[$Name][$p.Mac])' (the deployment uses the report's name; run the OS configuration again or read the node again)") }
                             }
-                            else { $unread.Add("the OS configuration report has no port with MAC $(Format-AzlVerMac $p.Mac) for $Name, so the name the deployment will use was not compared") }
+                            elseif ($reportMap.ContainsKey($Name) -and $reportMap[$Name].Count -gt 0) { $unread.Add("the OS configuration report has no port with MAC $(Format-AzlVerMac $p.Mac) for $Name, so the name the deployment will use was not compared") }
+                            # A report that lists no ports for the node (the OS configuration report does not write them) is not a reason to skip: the ports are read from the node.
                         }
                         $mine = $inIntent[$p.Name.ToLowerInvariant()]
                         $g = [math]::Round([double](Get-AzlProp $nic 'speed' 0) / 1e9, 1)
@@ -581,7 +582,7 @@ function Get-AzlVerificationCheckDefinition {
                         $vlan = Get-AzlProp $nic 'vlan' $null
                         $rows.Add("file '$($p.Name)' | MAC $(Format-AzlVerMac $p.Mac) | OS '$os' | $($nic.st) | ${g}G | roles $($p.Roles -join '+') | intent $(if ($mine) { $mine.Name } else { '-' })$(if ($null -ne $vlan -and "$vlan" -ne '') { " | VLAN $vlan" })")
                     }
-                    if (-not $reportMap) { $unread.Add('no OS configuration report was given, so the names the deployment will use were not compared with the node') }
+                    # The ports are read from the node itself (by MAC, from the file), never from a report. The report's names are compared only when it carries them (#201).
                     # Speed of the ports of one intent is one speed.
                     foreach ($i in $intents) {
                         $sp = @($i.Adapters | Where-Object { $resolved.ContainsKey($_) -or ($byName.ContainsKey($_.ToLowerInvariant()) -and $resolved.ContainsKey($byName[$_.ToLowerInvariant()].Name)) } | ForEach-Object { $key = if ($resolved.ContainsKey($_)) { $_ } else { $byName[$_.ToLowerInvariant()].Name }; [math]::Round([double](Get-AzlProp $resolved[$key] 'speed' 0) / 1e9, 1) })

@@ -1295,6 +1295,9 @@ function Resolve-AzlArmSolutionVersion {
     # build that maps unambiguously). Returns Version, Derived, Source; or Version $null with Source holding the reason.
     param($Ctx)
     if ($Ctx.Settings.solutionVersion) { return [pscustomobject]@{ Version = $Ctx.Settings.solutionVersion; Derived = $false; Source = 'run setting solutionVersion' } }
+    # The version the Arc registration is given (TargetSolutionVersion) is the one the deployment installs (#207).
+    $pinned = [string](Get-AzlProp $Ctx.Infra 'deployment.solution_version' '')
+    if ($pinned -match '^\d+\.\d+\.\d+\.\d+$') { return [pscustomobject]@{ Version = $pinned; Derived = $false; Source = 'deployment.solution_version in the file' } }
     if ([string]$Ctx.Build -match '^\d+\.\d+\.\d+\.\d+$') { return [pscustomobject]@{ Version = [string]$Ctx.Build; Derived = $false; Source = "the ZTP handoff's solution version" } }
     $builds = [ordered]@{}
     $problem = ''

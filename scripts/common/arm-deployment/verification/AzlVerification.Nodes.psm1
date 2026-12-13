@@ -39,7 +39,7 @@ function Get-AzlVerBootDisk {
 function Get-AzlVerificationCheckDefinition {
     <#
     .SYNOPSIS
-        The check definitions of the NODES and READINESS categories (ND-001 to ND-012, RD-001 to RD-007).
+        The check definitions of the NODES and READINESS categories (ND-001 to ND-013, RD-001 to RD-007).
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'The per node script blocks take the one signature (Name, Data, NodeInfo) whether a check needs all three or not.')]
     [CmdletBinding()]
@@ -101,8 +101,9 @@ function Get-AzlVerificationCheckDefinition {
     $defs.Add((New-AzlVerDefinition -Id 'ND-004' -Category nodes -Title 'The OS build is the one the target solution version ships with' `
                 -Source "https://learn.microsoft.com/en-us/azure/azure-local/whats-new?view=azloc-2611; config/known-issues/arm-deployment.json (unsupported-os-version)" -Run {
                 param($Context)
-                $target = Get-AzlVerTargetSolution $Context
-                if (-not $target) { return New-AzlVerResult NotApplicable 'No target solution version is declared (Settings.solutionVersion, the ZTP handoff or provisioning.os_version), so the OS build is not compared with one.' }
+                $info = Get-AzlVerTargetSolutionInfo -Context $Context
+                $target = [string]$info.Version
+                if (-not $target) { return New-AzlVerResult Warning 'No solution version is declared (Settings.solutionVersion, deployment.solution_version, the ZTP handoff or provisioning.os_version), so the OS build is not compared with one. The deployment installs the solution version that was chosen at Arc registration (TargetSolutionVersion, or the answer to its prompt), which is not read from the OS image: it can be another line than the image ships with (lab 2026-11-27: the image was 12.2701, the deployment installed 12.2610.1004.55).' 'Set deployment.solution_version (four numeric parts, for example the version in the name of the installed ISO) so the Arc registration is given it and this check compares it with the OS build of every node.' }
                 $line = (($target.Split('.') | Select-Object -First 3) -join '.')
                 Invoke-AzlVerPerNode -Context $Context -Section 'GetOsBuild' -Body {
                     param($Name, $D, $N)
@@ -110,7 +111,7 @@ function Get-AzlVerificationCheckDefinition {
                     $map = ConvertFrom-AzlVerOsBuild $build
                     $lines = @($map | Where-Object { $_ } | ForEach-Object { if ($_.PSObject.Properties['Versions'] -and @($_.Versions).Count) { $_.Versions } else { $_.Version } })
                     if (-not $map) { New-AzlVerResult Skipped "$Name runs OS build $build, which is not in the table of builds seen with a solution version, so it cannot be compared with the target $target. Azure refuses an OS build it does not accept for new deployments (Unsupported OS version)." "Install the OS build of solution $target (Learn, Azure Local release information: 12.2611.1004.9 is OS build 26100.33822)." -Node $Name -Evidence "os.build=$build" }
-                    elseif ($line -in $lines) { New-AzlVerResult Passed "$Name's OS build $build ships with solution $($lines -join ' or '), the line of the target $target." -Node $Name -Evidence "os.build=$build target=$target" }
+                    elseif ($line -in $lines) { New-AzlVerResult Passed "$Name's OS build $build ships with solution $($lines -join ' or '), the line of the target $target ($($info.Source)): the solution version the deployment installs." -Node $Name -Evidence "os.build=$build target=$target" }
                     else { New-AzlVerResult Failed "$Name's OS build $build ships with solution $($lines -join ' or '), but the deployment targets $target." "Install the OS build of solution $target on $Name, or change provisioning.os_version." -Node $Name -Evidence "os.build=$build target=$target" }
                 }
             }))
@@ -284,6 +285,20 @@ function Get-AzlVerificationCheckDefinition {
                     $svc = [string](Get-AzlProp $c 'svc' ''); $cn = [string](Get-AzlProp $c 'name' '')
                     if ($svc -eq 'Running' -and $cn) { New-AzlVerResult Failed "$Name is already a member of the cluster '$cn' (the cluster service is running). A deployment needs clean machines." 'On the node: Clear-ClusterNode -Force, then clean the drives (the OS configuration ClearStorage step); or reinstall the OS.' -Node $Name -Evidence "ClusSvc=$svc cluster=$cn" }
                     else { New-AzlVerResult Passed "$Name is not part of a running cluster." -Node $Name -Evidence "ClusSvc=$svc" }
+                }
+            }))
+
+    $defs.Add((New-AzlVerDefinition -Id 'ND-013' -Category nodes -Title 'Each node answers a WinRM request to its own name on every address the name resolves to (cluster Validate: PowerShell Session Connectivity)' `
+                -Source "Azure ARM Validate step AzureLocal_Remote_Management / PowerShell Session Connectivity (lab 2026-12-12: the check failed on a node whose WinRM listener was bound to the management IP while its own name resolved to more addresses); the guide's winrm quickconfig listens on Address=*; config/remoting-profiles.json (listener.bind)" -Run {
+                param($Context)
+                Invoke-AzlVerPerNode -Context $Context -Section 'GetSelfSession' -Body {
+                    param($Name, $D, $N)
+                    $rows = @(ConvertTo-AzlVerList (Get-AzlProp $D 'self' @()))
+                    if (-not $rows.Count) { return New-AzlVerResult Skipped "$Name did not report whether it answers WinRM on its own name, so the self session was not checked." 'Run the verification again from the host that reaches the node.' -Node $Name }
+                    $bad = @($rows | Where-Object { -not [bool](Get-AzlProp $_ 'ok' $false) })
+                    $table = (($rows | ForEach-Object { "$(Get-AzlProp $_ 'n' '?') -> $(@(ConvertTo-AzlVerList (Get-AzlProp $_ 'a' @())) -join ', ') : $(if (Get-AzlProp $_ 'ok' $false) { "answers over $(Get-AzlProp $_ 'via' '')" } else { 'no answer' })" }) -join "`n")
+                    if ($bad.Count) { New-AzlVerResult Failed "${Name} does not answer WinRM on its own name ($(($bad | ForEach-Object { Get-AzlProp $_ 'n' '?' }) -join ', ')); cluster Validate fails 'PowerShell Session Connectivity' on this.`n$table" "The WinRM listener is probably bound to one address while the name resolves to others (link-local addresses of unused ports, a second address). Remove DHCP and link-local addresses from the unused adapters (the UnusedAdapters step), or add a listener for all addresses: winrm quickconfig (Address=*), then run the verification again. The production and dmz classes bind to the management IP on purpose; see 'Fresh nodes: the first contact' in docs/os-configuration-and-arm-deployment.md." -Node $Name -Evidence (($bad | ForEach-Object { Get-AzlProp $_ 'err' '' }) -join ' | ') }
+                    else { New-AzlVerResult Passed "$Name answers WinRM on its own name.`n$table" -Node $Name }
                 }
             }))
 
