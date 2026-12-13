@@ -281,7 +281,7 @@
           "additionalProperties": false,
           "properties": {
             "type": {
-              "description": "The kind of identity that runs the automation: a managed identity (preferred, no secret to keep) or a service principal.",
+              "description": "The kind of identity that runs the automation: a service principal or, for other automation, a managed identity. Azure Local deployment does not support a managed identity: the identity that deploys is a user or a service principal, with a federated credential first, a certificate second, never a client secret.",
               "type": "string",
               "enum": [
                 "managed_identity",
@@ -298,7 +298,7 @@
             },
             "client_secret": {
               "$ref": "#/$defs/kv_ref",
-              "description": "Schema 5.6.39. Service principal only: a secret reference to the client secret (keyvault://<vault>/<secret>, the vault listed in key_vaults; env://<name>, file://<name> or command://<name>). Never the value. Connect-AzureSession.ps1 -AsAutomationIdentity reads it through the toolkit resolver, in memory; a keyvault:// reference is read with a sign-in that already exists for the tenant. Prefer certificate_thumbprint, which needs no secret. Leave it out for a managed identity."
+              "description": "Schema 5.6.39. Service principal only: a secret reference to the client secret (keyvault://<vault>/<secret>, the vault listed in key_vaults; env://<name>, file://<name> or command://<name>). Never the value. Connect-AzureSession.ps1 -AsAutomationIdentity reads it through the toolkit resolver, in memory; a keyvault:// reference is read with a sign-in that already exists for the tenant. Not recommended: use federated_credential first and certificate_thumbprint second, which need no client secret. Leave it out for a managed identity."
             },
             "certificate_thumbprint": {
               "description": "Schema 5.6.39. Service principal only: thumbprint (40 hex characters) of the service principal certificate in the certificate store of the machine that runs the automation (CurrentUser or LocalMachine My). Connect-AzureSession.ps1 -AsAutomationIdentity signs in with it before it considers client_secret. Not a secret.",
@@ -2686,7 +2686,7 @@
               "default": false
             },
             "create_parent_ous": {
-              "description": "Schema 5.6.28. Whether Set-ADConfiguration.ps1 creates the parent OUs of ou_path that are missing, from the domain down, before it runs New-HciAdObjectsPreCreation. Microsoft's cmdlet creates only the OU itself and stops when its parent does not exist; Microsoft Learn (Prepare Active Directory for Azure Local deployment, Considerations for large scale deployments) recommends one OU per instance under a single parent OU. A parent that exists is never changed, and no group policy setting is made on a parent it creates. Default false: a missing parent stops the script with exit code 1 and nothing is created.",
+              "description": "Schema 5.6.28. Whether Set-ADConfiguration.ps1 creates the parent OUs of ou_path that are missing, from the domain down, before it runs New-HciAdObjectsPreCreation. Microsoft's cmdlet creates only the OU itself and stops when its parent does not exist; Microsoft Learn (Prepare Active Directory for Azure Local deployment, Considerations for large scale deployments) recommends one OU per instance under a single parent OU. A parent that exists is never changed, and Block Inheritance (gPOptions 1) is set on a parent it creates, as Learn recommends for the parent and the instance OU, and nothing else is set on it. Default false: a missing parent stops the script with exit code 1 and nothing is created.",
               "type": "boolean",
               "default": false
             },
@@ -5861,7 +5861,7 @@
           "additionalProperties": false,
           "properties": {
             "method": {
-              "description": "oidc: a federated credential per repository and environment, no secret. client_secret: a secret, stored only in Key Vault (devops.authentication.client_secret) and in the platform as a masked variable. Every toolkit pipeline follows it: task 05 sets AZL_AUTH_METHOD (GitHub, GitLab, the Azure DevOps variable group), and the sign-in steps choose OIDC or the secret by it (schema 5.6.28). A managed identity of the runner is not a method of the pipelines.",
+              "description": "oidc: a federated credential per repository and environment, no secret. client_secret: a legacy route, not recommended (a client secret, stored only in Key Vault (devops.authentication.client_secret) and in the platform as a masked variable). Every toolkit pipeline follows it: task 05 sets AZL_AUTH_METHOD (GitHub, GitLab, the Azure DevOps variable group), and the sign-in steps choose OIDC or the secret by it (schema 5.6.28). A managed identity of the runner is not a method of the pipelines.",
               "type": "string",
               "default": "oidc",
               "enum": [
@@ -5871,7 +5871,7 @@
             },
             "client_secret": {
               "$ref": "#/$defs/kv_ref",
-              "description": "Key Vault reference where task 01 stores the generated client secret (method client_secret)."
+              "description": "Legacy, not recommended: Key Vault reference where task 01 stores the generated client secret (method client_secret). Use method oidc instead."
             },
             "roles": {
               "description": "Roles the service principal gets on each subscription. Default: Contributor and User Access Administrator, as the automation docs say. Narrow them when you can.",

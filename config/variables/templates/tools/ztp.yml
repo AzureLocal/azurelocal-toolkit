@@ -68,7 +68,7 @@ azure:
   # The identity that runs automation with no one signed in (pipelines, ZTP, the ARM deployment).
   # used by: deployment, cicd_infra, terraform
   automation_identity:
-    # The kind of identity that runs the automation: a managed identity (preferred, no secret to keep) or a service principal.
+    # The kind of identity that runs the automation: a service principal or, for other automation, a managed identity.
     # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
