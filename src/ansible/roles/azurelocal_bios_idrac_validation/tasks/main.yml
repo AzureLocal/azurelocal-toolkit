@@ -1,0 +1,97 @@
+---
+# Front end for Test-BiosIdracSettings.ps1 (Part 4, Phase 1, task 04). The script decides everything: it reads
+# infrastructure.yml, signs in to each BMC with the login the file references (Key Vault or another reference), compares the
+# settings with the baseline and exits 0 (every setting compliant), 1 (a setting differs or a BMC could not be read) or 2 (the
+# file is not usable). This role starts it with pwsh on the runner and fails with that exit code. It is read only, so it runs
+# the same way in check mode.
+
+- name: Resolve the paths of this run
+  ansible.builtin.set_fact:
+    azurelocal_bios_idrac_validation__root: "{{ azurelocal_bios_idrac_validation_toolkit_root | default(playbook_dir | dirname | dirname | dirname, true) }}"
+    azurelocal_bios_idrac_validation__pwsh: "{{ azurelocal_bios_idrac_validation_pwsh | default('pwsh', true) }}"
+    azurelocal_bios_idrac_validation__report: >-
+      {{ azurelocal_bios_idrac_validation_report_root | default('/var/tmp/azurelocal-bios-idrac-validation', true) }}/bios-validation-report.json
+
+- name: Check that the infrastructure file is given
+  ansible.builtin.assert:
+    that:
+      - azurelocal_bios_idrac_validation_infrastructure_file is defined
+      - azurelocal_bios_idrac_validation_infrastructure_file | length > 0
+    fail_msg: "Pass azurelocal_bios_idrac_validation_infrastructure_file: the path of infrastructure.yml on this machine."
+    quiet: true
+
+- name: Read the PowerShell version on the runner
+  ansible.builtin.command:
+    argv:
+      - "{{ azurelocal_bios_idrac_validation__pwsh }}"
+      - -NoProfile
+      - -NonInteractive
+      - -Command
+      - "$PSVersionTable.PSVersion.Major"
+  register: azurelocal_bios_idrac_validation__pwsh_major
+  changed_when: false
+  check_mode: false
+
+- name: Check PowerShell 7
+  ansible.builtin.assert:
+    that:
+      - azurelocal_bios_idrac_validation__pwsh_major.stdout | trim | int >= 7
+    fail_msg: "The script needs PowerShell 7 or later; '{{ azurelocal_bios_idrac_validation__pwsh }}' is version {{ azurelocal_bios_idrac_validation__pwsh_major.stdout | trim }}."
+    quiet: true
+
+- name: Look for the script and the infrastructure file
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ azurelocal_bios_idrac_validation__root }}/scripts/deploy/04-cluster-deployment/phase-01-hardware-provisioning/task-04-bios-and-idrac-settings-validation/powershell/Test-BiosIdracSettings.ps1"
+    - "{{ azurelocal_bios_idrac_validation_infrastructure_file }}"
+  register: azurelocal_bios_idrac_validation__inputs
+
+- name: Check that the script and the infrastructure file exist on the runner
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: "Not found on the runner: {{ item.item }}"
+    quiet: true
+  loop: "{{ azurelocal_bios_idrac_validation__inputs.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Create the report folder
+  ansible.builtin.file:
+    path: "{{ azurelocal_bios_idrac_validation__report | dirname }}"
+    state: directory
+    mode: "0700"
+  check_mode: false
+
+- name: Check the BIOS and BMC settings of the nodes (read only)
+  ansible.builtin.command:
+    argv:
+      - "{{ azurelocal_bios_idrac_validation__pwsh }}"
+      - -NoProfile
+      - -NonInteractive
+      - -File
+      - "{{ azurelocal_bios_idrac_validation__inputs.results[0].item }}"
+      - -InfrastructureFile
+      - "{{ azurelocal_bios_idrac_validation_infrastructure_file }}"
+      - -OutputPath
+      - "{{ azurelocal_bios_idrac_validation__report }}"
+  register: azurelocal_bios_idrac_validation__run
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Show the result of the check
+  ansible.builtin.debug:
+    msg: "{{ azurelocal_bios_idrac_validation__run.stdout_lines | default([]) | last(10) }}"
+
+- name: Fail unless every setting of every node is compliant
+  ansible.builtin.assert:
+    that:
+      - azurelocal_bios_idrac_validation__run.rc == 0
+    fail_msg: >-
+      Test-BiosIdracSettings.ps1 exited {{ azurelocal_bios_idrac_validation__run.rc }}
+      (1: a setting differs or a BMC could not be read; 2: the infrastructure file is not usable).
+      The report is {{ azurelocal_bios_idrac_validation__report }} on the runner.
+      Remediate with Set-BiosIdracSettings.ps1 (task 05), then run this check again.
+    success_msg: "Every BIOS and BMC setting is compliant. Report: {{ azurelocal_bios_idrac_validation__report }}"

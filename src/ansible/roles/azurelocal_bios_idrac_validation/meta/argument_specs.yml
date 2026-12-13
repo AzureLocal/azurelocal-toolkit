@@ -1,0 +1,24 @@
+---
+argument_specs:
+  main:
+    short_description: Check the BIOS and BMC settings of the nodes against the baseline (read only).
+    description:
+      - Runs Test-BiosIdracSettings.ps1 on the runner. The script reads the BMC addresses, the BMC login reference and the desired settings from infrastructure.yml.
+      - Nothing is written to a BMC. Remediation (Set-BiosIdracSettings.ps1) is not part of this role.
+    options:
+      azurelocal_bios_idrac_validation_infrastructure_file:
+        type: str
+        required: true
+        description: Path of the master infrastructure.yml on the runner.
+      azurelocal_bios_idrac_validation_toolkit_root:
+        type: str
+        required: false
+        description: Root of the toolkit checkout on the runner. Default is the checkout the playbook runs from.
+      azurelocal_bios_idrac_validation_pwsh:
+        type: str
+        required: false
+        description: The PowerShell 7 executable on the runner. Default is pwsh.
+      azurelocal_bios_idrac_validation_report_root:
+        type: str
+        required: false
+        description: Folder on the runner for the report. Default is a folder under the temporary directory.

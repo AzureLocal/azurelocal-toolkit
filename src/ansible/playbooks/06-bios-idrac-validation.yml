@@ -1,0 +1,20 @@
+# =============================================================================
+# Playbook 06: BIOS and iDRAC settings check
+# =============================================================================
+# Part 4 — Cluster Deployment, Phase 1: Hardware Provisioning, task 04 (BIOS and iDRAC settings validation)
+# Run on: the controller (localhost). The BMCs are not Ansible hosts: the script reads their addresses from infrastructure.yml.
+#
+# Read only. It never changes a BMC; remediation (task 05, Set-BiosIdracSettings.ps1) stays a PowerShell step because it
+# resets hardware and needs an operator decision. Not part of site.yml: it runs before the operating system is installed.
+#   ansible-playbook playbooks/06-bios-idrac-validation.yml -e azurelocal_bios_idrac_validation_infrastructure_file=/path/infrastructure.yml
+# =============================================================================
+---
+- name: "Part 4 | Phase 1 — BIOS and iDRAC settings check (Test-BiosIdracSettings.ps1)"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags:
+    - bios-idrac-validation
+    - hardware-provisioning
+  roles:
+    - role: azurelocal_bios_idrac_validation
