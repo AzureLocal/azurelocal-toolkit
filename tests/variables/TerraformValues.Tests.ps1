@@ -56,6 +56,16 @@ BeforeAll {
         @{ Argument = 'principal_type'; Pattern = '^ServicePrincipal$'; Reason = 'A managed identity is a service principal in Entra ID.' }
         @{ Argument = 'skip_service_principal_aad_check'; Pattern = '^true$'; Reason = 'The identity is created in the same run and may not have replicated yet; its type is known.' }
         @{ Argument = 'name'; Pattern = '^default$'; Reason = 'A subscription has one Defender for Cloud security contact and its name is always default (Microsoft Learn: Microsoft.Security securityContacts).' }
+        @{ Argument = 'use_oidc|use_azuread_auth'; Pattern = '^true$'; Reason = 'Sign-in is by OpenID Connect or the Azure CLI session and Entra ID, never a client secret, an access key or a SAS token (the toolkit forbids a secret).' }
+        @{ Argument = 'type'; Pattern = '^Microsoft\.HybridCompute/gateways@\d{4}-\d{2}-\d{2}$'; Reason = 'The Azure resource type and API version of the Arc gateway (Microsoft Learn: Microsoft.HybridCompute gateways); azurerm has no resource for it.' }
+        @{ Argument = 'gatewayType'; Pattern = '^Public$'; Reason = 'The one Arc gateway type Microsoft offers.' }
+        @{ Argument = 'threshold_type'; Pattern = '^(Actual|Forecasted)$'; Reason = 'The two budget notification kinds (Microsoft Learn: Microsoft.Consumption budgets).' }
+        @{ Argument = 'operator'; Pattern = '^GreaterThan$'; Reason = 'The operator Learn recommends for budget alerts (the rule of Deploy-CostBudgets.ps1).' }
+        @{ Argument = 'security_enabled'; Pattern = '^true$'; Reason = 'The groups are Entra security groups (the rule of New-EntraSecurityGroups.ps1).' }
+        @{ Argument = 'create|delete'; Pattern = '^\d+m$'; Reason = 'Terraform timeout of the Arc gateway: Azure takes 10 to 30 minutes to create it.' }
+        @{ Argument = 'registered'; Pattern = '^true$'; Reason = 'The module exists to register the feature.' }
+        @{ Argument = 'response_export_values'; Pattern = '^properties\.(gatewayId|gatewayEndpoint)$'; Reason = 'The two properties of the Arc gateway the module outputs.' }
+        @{ Argument = 'start_date|end_date'; Pattern = '^T00:00:00Z$'; Reason = 'A budget period starts and ends at midnight UTC; Azure takes the date as a timestamp.' }
         @{ Argument = 'enabled'; Pattern = '^true$'; Reason = 'The action group exists to send notifications; a disabled one sends none.' }
         @{ Argument = '*'; Pattern = '^(MicrosoftWindowsServer|WindowsServer)$'; Reason = 'Publisher and offer of the Windows Server Marketplace images (Microsoft Learn: Find and use Azure Marketplace VM images).' }
         @{ Argument = 'create_option'; Pattern = '^Empty$'; Reason = 'A new, empty data disk; the bootstrap initialises it.' }
