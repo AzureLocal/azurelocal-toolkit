@@ -521,6 +521,33 @@ Order in the pre-check: probe 5985/5986 from the profile; if closed and the clas
 
 In **production** and **dmz** the bootstrap needs `bootstrap_transport` (arc, smb or auto) **and** the pipeline approval `-ApprovedBootstrap` of `Invoke-AzureLocalOsConfiguration.ps1` (dmz: on every run; an approval kept in a settings file does not count there). In `dmz` HTTP is never opened, so the bootstrap works only with `certificate` set to the thumbprint of a certificate already on the node. After a bootstrap, the classes that allow it open an HTTP window (HTTPS first, then HTTP 5985) so the run can create the HTTPS listener; then HTTP is removed once HTTPS is verified.
 
+### Fresh nodes: the first contact and the order of the first runs
+
+A node straight from the OS install (ISO route) or from ZTP has WinRM on over HTTP 5985 with a firewall rule that lets only its own subnet in, no HTTPS 5986 listener, no named local administrator, and none of this tool's rules. This is the sequence that works, per class, and why.
+
+**1. Which account signs in first.** The run signs in as `identity.local_admin` (its password from Key Vault). That named account does not exist on a fresh node until the `LocalAdmin` step has run, and the deployment never uses the built-in Administrator. So the pre-check of the ISO path tries the configured account first; if the node refuses it (Access is denied) and the credential came from the master file (not `-Credential`, which is never replaced), it tries the built-in `Administrator` **once, with the same password**, the account the `smb` bootstrap uses too. If that one is accepted the run goes on with it, and the node's record carries the warning *first contact: the configured local administrator ... was refused ... the built-in Administrator with the same password was accepted*. Set the provisioning administrator's password to the value of `identity.local_admin.password` when you install, or pass `-Credential` for the first run. Nothing is retried beyond that one fallback (no lockout).
+
+**2. Who creates the HTTPS listener, per class.** Nothing creates 5986 before the first session; the `RemoteManagement` step creates it over that first session.
+
+| Class | First contact | The 5986 listener |
+| --- | --- | --- |
+| `lab`, `test` | HTTP 5985 straight away (the class allows it). | Created by `RemoteManagement` when the profile uses HTTPS (`use_https`); otherwise 5985 stays. |
+| `dev` | HTTPS first, HTTP as a fallback (`httpsPolicy: warn`). | Created by `RemoteManagement` over the first HTTP session, with a self-signed certificate (or the one in `os_configuration.remoting.certificate`). |
+| `production` | A fresh node does not answer on 5986 and the class does not use 5985, so the run bootstraps it once (`bootstrap_transport` and `-ApprovedBootstrap`), which opens a **bootstrap window**: HTTP 5985 is used for that run only. | `RemoteManagement` creates it over that HTTP session (self-signed before the join, the enterprise certificate after), verifies it from this host with a full name check, and only then removes the HTTP listener and rules. Without the approval the run stops with the diagnosis; it never opens HTTP by itself. |
+| `dmz` | HTTP is never used, not even in a window. | The bootstrap script itself creates it, for a certificate **already on the node** (`os_configuration.remoting.certificate` is its thumbprint), and removes the HTTP listener. Without that thumbprint open WinRM from the console or the BMC. |
+
+**3. Order of the first runs on a fresh node.** A Plan reads each node over WinRM; before WinRM is open to this host the first Plan reads nothing and says so (*a freshly provisioned node's firewall allows WinRM from its own subnet only*). So:
+
+1. `Invoke-AzureLocalOsConfiguration.ps1 -Mode Apply -Step RemoteManagement` (with `-ApprovedBootstrap` in `production` and `dmz`). This is the only step that changes the node before you have reviewed a plan: it opens WinRM for the sources of the class and nothing else.
+2. `-Mode Plan` for all steps. Now every node can be read; review the plan, including the wipe list.
+3. `-Mode Apply` for all steps (with `-ApprovedWipeList` when storage is cleared). Finished steps are not repeated.
+
+**4. Where the listener binds.** `lab`, `test` and `dev` bind the WinRM listener to any address (`Address=*`), as the guide's `winrm quickconfig` does. `production` and `dmz` bind to the management IP, once the node holds it (until the Network step has set the address the listener stays on `*`, so the run never loses the node). A listener bound to one address does not answer a request to the node's own name when that name resolves to other addresses (link-local addresses on unused ports, a second address), and the cluster Validate step *PowerShell Session Connectivity* then fails. Protection: the pre-cluster verification check **ND-013** asks each node to open a WinRM request to its own name and FQDN and lists the addresses the name resolves to. Removing DHCP and link-local addresses from the unused adapters is not done by the `UnusedAdapters` step yet (open task). Whether `production` and `dmz` should bind to any address as well (the scope then comes from the firewall rules only) conflicts with the baseline *a listener never bound to `*` in production and dmz* and is an open owner decision.
+
+**5. The state the run leaves matches the guide.** The built-in Remote Desktop rules (`RemoteDesktop-UserMode-In-TCP` and `-UDP`, Phase 03 Task 02) and the ICMP echo rules (`FPS-ICMP4-ERQ-In`, `FPS-ICMP6-ERQ-In`, Task 08) are **enabled on every profile with the scope of the class** when the class has RDP or ICMP (the class table keeps RDP off in `dmz`: its rules stay disabled). Task 16 looks for exactly these rules. The WinRM rules are enabled with the class scope (Task 01). The other built-in rules of those groups (the *Shadow*, the `NoScope` variants, the HTTP compatibility rules) stay switched off outside `lab` and `test`.
+
+**6. After the join.** The run waits for a node it restarted, and the final verification is repeated (three tries, each after another wait for the node) when the node answers the wait but still times out its first read while its services start; a refused credential or any other error is not retried.
+
 ### The pre-join certificate trust procedure
 
 A node that is not yet in the domain has no enterprise certificate. The step then creates a **self-signed Server Authentication certificate per node, with the node's DNS names and management IP as subject alternative names only**, non-exportable, valid 365 days, and records its thumbprint in the report and the `RemotingListenerChange` event. To use it with a full name and chain check (never `SkipCACheck` or `SkipCNCheck`):
