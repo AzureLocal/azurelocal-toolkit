@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- AZL-016 no longer refuses the Arc gateway paths (`arc_gateway`, `proxy_arc_gateway`, `private_path`) with simplified machine provisioning: Azure Local supports the Arc gateway from 2506 (Learn: Register Azure Local with Azure Arc using Arc gateway) and azurelocal-ztp sends it. The rule now errors for a missing `networking.outbound.arc_gateway.name` (`arc_gateway`, `proxy_arc_gateway`), a missing proxy `url` or `bypass` (`proxy_arc_gateway`), a missing `firewall_private_ip`, `firewall_port` or `proxy_bypass` (`private_path`), and still for Azure Government. The stale description text 'not supported with simplified machine provisioning in the preview' of `networking.outbound.arc_gateway.name` is left in the registry for the next registry change.
 - Remoting class `dev` binds the WinRM listener to any address (`Address=*`), as the guide's `winrm quickconfig` does, so cluster Validate's Remote Management check passes; `production` and `dmz` still bind to the management address (#197).
 - AZ-016 / ArcMachineNaming: an Arc machine named by device ID is informational (a Passed result carrying the note), not a Warning.
 - The node check no longer advises the FS-Data-Deduplication feature; the variable map and templates are regenerated.
