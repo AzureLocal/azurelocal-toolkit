@@ -124,6 +124,8 @@ foreach ($f in $candidates) {
     }
     catch { Write-Warning "$($f.Name) cannot be read ($($_.Exception.Message)): skipped."; continue }
     if ($null -eq $d) { continue }
+    # the per-machine file of Get-HardwareInventory.ps1: its node is also in the merged inventory, so it is not read twice
+    if ([string](Get-RfProp $d 'kind') -eq 'hardware-inventory-node') { continue }
     if ([string](Get-RfProp $d 'kind') -eq 'hardware-inventory' -and $null -ne (Get-RfProp $d 'nodes')) {
         $inventories.Add([pscustomobject]@{ File = $f; Report = $d; CollectedAt = [string](Get-RfProp $d 'collectedAt' '') })
         continue

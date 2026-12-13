@@ -58,9 +58,12 @@ BeforeAll {
             Text     = (@($all | Where-Object { $_ -is [Management.Automation.InformationRecord] -or $_ -is [Management.Automation.WarningRecord] -or $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n")
         }
     }
+    # Files: the merged inventory files (kind hardware-inventory); Machine: the per-machine files (kind hardware-inventory-node); All: every file.
     function Read-InventoryFile([string]$Directory) {
-        $files = @(Get-ChildItem -LiteralPath $Directory -File -ErrorAction SilentlyContinue)
-        [pscustomobject]@{ Files = $files; Json = $(if ($files.Count -eq 1 -and $files[0].Extension -eq '.json') { Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json -Depth 40 }) }
+        $all = @(Get-ChildItem -LiteralPath $Directory -File -ErrorAction SilentlyContinue)
+        $merged = @($all | Where-Object { $_.Name -match '-\d{8}T\d{6}Z(-\d+)?\.(json|yml)$' -and (Get-Content -LiteralPath $_.FullName -Raw) -match '"?kind"?:\s*"?hardware-inventory"?[,\s]' })
+        $machine = @($all | Where-Object { $_.FullName -notin $merged.FullName })
+        [pscustomobject]@{ All = $all; Files = $merged; Machine = $machine; Json = $(if ($merged.Count -eq 1 -and $merged[0].Extension -eq '.json') { Get-Content -LiteralPath $merged[0].FullName -Raw | ConvertFrom-Json -Depth 40 }) }
     }
 }
 
@@ -179,7 +182,7 @@ Describe 'Get-HardwareInventory.ps1' {
             $i = New-InfraFile
             $global:LASTEXITCODE = $null
             $all = & $script:Script -InfrastructureFile $i.File -LogPath $log 6>&1 3>&1 2>&1
-            $content = (Get-Content -LiteralPath (Get-ChildItem -LiteralPath $i.Directory).FullName -Raw) + (Get-Content -LiteralPath $log -Raw) + (($all | Out-String))
+            $content = ((Get-ChildItem -LiteralPath $i.Directory | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n") + (Get-Content -LiteralPath $log -Raw) + (($all | Out-String))
             $content | Should -Not -Match $script:Password
             $content | Should -Not -Match '(?i)authorization'
         }
@@ -200,7 +203,7 @@ Describe 'Get-HardwareInventory.ps1' {
             $i = New-InfraFile -Inventory @{ format = 'yaml' }
             $r = Invoke-Inventory $i.File
             $r.ExitCode | Should -Be 0 -Because $r.Text
-            $f = @(Get-ChildItem -LiteralPath $i.Directory -File)
+            $f = @((Read-InventoryFile $i.Directory).Files)
             $f.Count | Should -Be 1
             $f[0].Name | Should -Match '^iic-hw-\d{8}T\d{6}Z\.yml$'
             $y = Get-Content -LiteralPath $f[0].FullName -Raw | ConvertFrom-Yaml
@@ -211,14 +214,43 @@ Describe 'Get-HardwareInventory.ps1' {
         It 'uses the file name prefix and the directory of the file' {
             $i = New-InfraFile -Inventory @{ file_name_prefix = 'iic-inventory' }
             $null = Invoke-Inventory $i.File
-            (Get-ChildItem -LiteralPath $i.Directory -File)[0].Name | Should -Match '^iic-inventory-'
+            @(Get-ChildItem -LiteralPath $i.Directory -File).Name | Should -Not -Match '^(?!iic-inventory-)'
         }
 
         It 'writes one new file on every run and keeps the old one' {
             $i = New-InfraFile
             $null = Invoke-Inventory $i.File
             $null = Invoke-Inventory $i.File
-            @(Get-ChildItem -LiteralPath $i.Directory -File).Count | Should -Be 2
+            @((Read-InventoryFile $i.Directory).Files).Count | Should -Be 2
+        }
+
+        It 'writes one file per machine named by its service tag, and a merged file that indexes them' {
+            $i = New-InfraFile -Nodes @(
+                [ordered]@{ name = 'iic-azl-n01'; serial_number = 'TAG0001'; bmc = [ordered]@{ ip_address = '192.0.2.11' } }
+                [ordered]@{ name = 'iic-azl-n02'; bmc = [ordered]@{ ip_address = '192.0.2.12' } }
+                [ordered]@{ name = 'iic-azl-n03'; bmc = [ordered]@{ ip_address = '192.0.2.13' } })
+            $r = Invoke-Inventory $i.File
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $out = Read-InventoryFile $i.Directory
+            $out.Files.Count | Should -Be 1
+            $out.Machine.Count | Should -Be 3
+            @($out.Machine.Name) | ForEach-Object { $_ | Should -Match '^iic-hw-[A-Za-z0-9._-]+-\d{8}T\d{6}Z\.json$' }
+            @($out.Machine.Name) | Should -Contain ($out.Machine.Name -match '^iic-hw-TAG0001-')[0]
+            $byTag = $out.Json.nodesByServiceTag
+            @($byTag.PSObject.Properties.Name).Count | Should -Be 3
+            $byTag.TAG0001.name | Should -Be 'iic-azl-n01'
+            foreach ($p in $byTag.PSObject.Properties) { $out.Machine.Name | Should -Contain $p.Value.file }
+            $one = Get-Content -LiteralPath (Join-Path $i.Directory $byTag.TAG0001.file) -Raw | ConvertFrom-Json -Depth 40
+            $one.kind | Should -Be 'hardware-inventory-node'
+            $one.serviceTag | Should -Be 'TAG0001'
+            $one.node.name | Should -Be 'iic-azl-n01'
+        }
+
+        It 'writes no machine file for a BMC that could not be read' {
+            $global:AzlHwBmc.Tree.Remove('192.0.2.12')
+            $i = New-InfraFile
+            $null = Invoke-Inventory $i.File
+            (Read-InventoryFile $i.Directory).Machine.Count | Should -Be 2
         }
     }
 

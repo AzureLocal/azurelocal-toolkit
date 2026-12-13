@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
-    Reads the hardware of every node from its baseboard management controller (BMC) over the standard Redfish API and writes one inventory file.
+    Reads the hardware of every node from its baseboard management controller (BMC) over the standard Redfish API and writes one file per machine and one merged inventory file.
 
 .DESCRIPTION
     Phase 01 (hardware provisioning), Task 02 (hardware discovery). It runs before the operating system is installed. For every node of
-    nodes[] that has a BMC address, the script reads the BMC (read only) and writes one inventory file for the whole run.
+    nodes[] that has a BMC address, the script reads the BMC (read only). It then writes one file per machine, <prefix>-<ServiceTag>-<UTC time>,
+    and, once every node has been read, the merged file <prefix>-<UTC time> of the whole run with an index of the machine files by service tag
+    (nodesByServiceTag). The service tag is nodes[].serial_number when the file sets it, else the SKU the BMC reports (Dell: the service tag).
 
     The same script works for Dell, DataON, Lenovo, HPE and any other BMC that offers the DMTF Redfish standard. It reads standard
     resources only: Systems, Processors, Memory, Storage and Drives, NetworkAdapters and Ports, Chassis, Managers, UpdateService
@@ -48,12 +50,13 @@
 .EXAMPLE
     ./Get-HardwareInventory.ps1 -InfrastructureFile ./infrastructure.yml -WhatIf
 
-    Shows which nodes would be read and which file would be written. Nothing is contacted.
+    Shows which nodes would be read and which merged file would be written. Nothing is contacted.
 
 .EXAMPLE
     ./Get-HardwareInventory.ps1 -InfrastructureFile ./infrastructure.yml
 
-    Reads every BMC and writes hardware-inventory-<time>.json (or .yml) in hardware.inventory.output_directory.
+    Reads every BMC and writes hardware-inventory-<ServiceTag>-<time>.json per machine and hardware-inventory-<time>.json (or .yml)
+    in hardware.inventory.output_directory.
 #>
 #Requires -Version 7.0
 [CmdletBinding(SupportsShouldProcess)]
@@ -147,7 +150,7 @@ if (-not $PSCmdlet.ShouldProcess($outputFile, "Read $($toRead.Count) BMC(s) over
         $row = [ordered]@{ Node = $p.Name; BmcAddress = $p.Address; Result = $(if ($p.Skipped) { 'Skipped' } else { 'WouldRead' }); Detail = $(if ($p.Skipped) { 'No bmc.ip_address.' } else { "Login from $($p.LoginFrom)." }) }
         [pscustomobject]$row
     }
-    Write-Line "The inventory would be written to $outputFile ($format)."
+    Write-Line "The merged inventory would be written to $outputFile ($format), after one file per machine named $prefix-<ServiceTag>-$stamp.$extension."
     exit 0
 }
 
@@ -217,13 +220,51 @@ $inventory = [ordered]@{
     planComparison = $comparison.ToArray()
 }
 
-# ---- write the one file of this run
+# ---- write the files of this run: one per machine first (named by its service tag), then the merged file once every node has been read
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
-$suffix = 1
-while (Test-Path -LiteralPath $outputFile) { $suffix++; $outputFile = [IO.Path]::Combine($outputDirectory, "$prefix-$stamp-$suffix.$extension") }
-$json = $inventory | ConvertTo-Json -Depth 30
-if ($format -eq 'yaml') { $content = ($json | ConvertFrom-Json -Depth 30 | ConvertTo-Yaml) } else { $content = $json }
-Set-Content -LiteralPath $outputFile -Value $content -Encoding utf8 -WhatIf:$false
+function ConvertTo-Content($Object) {
+    $text = $Object | ConvertTo-Json -Depth 30
+    if ($format -eq 'yaml') { return ($text | ConvertFrom-Json -Depth 30 | ConvertTo-Yaml) }
+    $text
+}
+function Get-FreeFileName([string]$Stem) {
+    $candidate = [IO.Path]::Combine($outputDirectory, "$Stem.$extension")
+    $suffix = 1
+    while (Test-Path -LiteralPath $candidate) { $suffix++; $candidate = [IO.Path]::Combine($outputDirectory, "$Stem-$suffix.$extension") }
+    $candidate
+}
+# The service tag names the machine's file: nodes[].serial_number when the file sets it, else the SKU the BMC reports (Dell: the service tag),
+# else the serial number; a machine that reports none is named by nodes[].name. Only letters, digits, dot, underscore and hyphen are kept.
+function Get-ServiceTag($Node, $Entry) {
+    $notReported = 'not reported'
+    $planned = if ($Entry -is [System.Collections.IDictionary] -and $Entry.Contains('serial_number')) { ([string]$Entry['serial_number']).Trim() } else { '' }
+    $found = @($Node['identity']['sku'], $Node['identity']['serialNumber']) | Where-Object { $_ -and $_ -ne $notReported -and "$_".Trim() }
+    $tag = if ($planned) { $planned } elseif (@($found).Count -gt 0) { ([string]@($found)[0]).Trim() } else { [string]$Node['name'] }
+    $tag = [regex]::Replace($tag, '[^A-Za-z0-9._-]', '-')
+    if (-not $tag) { $tag = 'unknown' }
+    $tag
+}
+$byServiceTag = [ordered]@{}
+$machineFiles = [System.Collections.Generic.List[string]]::new()
+foreach ($n in $readNodes) {
+    $entry = ($plans | Where-Object { $_.Name -eq $n['name'] } | Select-Object -First 1).Entry
+    $tag = Get-ServiceTag $n $entry
+    $machineFile = Get-FreeFileName "$prefix-$tag-$stamp"
+    $machine = [ordered]@{
+        schemaVersion = '1.0'
+        kind          = 'hardware-inventory-node'
+        collectedAt   = $started.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        serviceTag    = $tag
+        node          = $n
+    }
+    Set-Content -LiteralPath $machineFile -Value (ConvertTo-Content $machine) -Encoding utf8 -WhatIf:$false
+    $machineFiles.Add($machineFile)
+    $byServiceTag[$tag] = [ordered]@{ name = $n['name']; file = [IO.Path]::GetFileName($machineFile) }
+    Write-Line "Machine file written: $machineFile"
+}
+$inventory['nodesByServiceTag'] = $byServiceTag
+$outputFile = Get-FreeFileName "$prefix-$stamp"
+Set-Content -LiteralPath $outputFile -Value (ConvertTo-Content $inventory) -Encoding utf8 -WhatIf:$false
 Write-Line "Inventory written: $outputFile (keep it out of git: it holds serial numbers and MAC addresses)."
 $differs = @($comparison | Where-Object { $_['result'] -eq 'differs' }).Count
 $symmetryDiffers = @($symmetry | Where-Object { $_['result'] -eq 'differs' -and $_['requirement'] -eq 'required' }).Count
