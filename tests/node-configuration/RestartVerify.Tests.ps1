@@ -51,6 +51,11 @@ BeforeAll {
         if ($phase -ne 'Apply' -and $rs.Active) {
             return [pscustomobject]@{ ExitCode = 1; Error = "$phase of ${name} failed: ADDRESS IDENTITY: The address you gave for $name answered, but its identity could not be proven: the local administrator was refused at 192.0.2.11 (override): Opening a session to $name at 192.0.2.11:5985 failed after 0.1 s (open timeout 30 s): $($rs.DeniedText)"; Unknown = $false; Report = $null }
         }
+        # The node answers the wait and still times out the first read of the verify while its services start (#200).
+        if ($phase -eq 'Verify' -and $rs.VerifyTimeouts -gt 0) {
+            $rs.VerifyTimeouts--
+            return [pscustomobject]@{ ExitCode = 1; Error = "Verify of ${name} failed: Opening a session to $name at 192.0.2.11:5985 failed after 30 s: the operation has timed out."; Unknown = $false; Report = $null }
+        }
         if ($phase -eq 'Apply') { $rs.Applied = $true; if ($rs.Restart) { $rs.Active = $true } }
         $plan = @([pscustomobject]@{ step = 'Dns'; item = 'DNS servers'; current = 'x'; desired = 'y'; action = $(if ($rs.Applied) { 'Ok' } else { 'Change' }); note = '' })
         $entry = [pscustomobject]@{
@@ -61,7 +66,7 @@ BeforeAll {
     }
     function Reset-RestartFake {
         $global:AzlRs = @{
-            Restart = $true; RestartRequiredOnly = $false; Active = $false; Applied = $false; DeniedText = $script:DeniedText
+            Restart = $true; VerifyTimeouts = 0; RestartRequiredOnly = $false; Active = $false; Applied = $false; DeniedText = $script:DeniedText
             PortDown = 3        # port probes that find the port closed while the node restarts
             Denied = 2          # session opens that are refused ("Access is denied") once the port is open again
             Now = [datetime]::SpecifyKind([datetime]'2026-11-08T10:00:00', [DateTimeKind]::Utc)
@@ -192,6 +197,24 @@ Describe 'The final verify waits for a node that was asked to restart' {
         (@($r.Records[0].warnings) -join ' ') | Should -Match 'a restart is required.*NOT done'
         $report = Get-Content -LiteralPath (Join-Path $r.Out 'report.json') -Raw | ConvertFrom-Json
         $report.nodes[0].restartRequired | Should -BeTrue
+    }
+
+    It 'a verify that times out right after the restart is repeated after another wait, and the run converges (#200)' {
+        $global:AzlRs.VerifyTimeouts = 2
+        $r = Invoke-Run
+        $r.ExitCode | Should -Be 0
+        $r.Records[0].converged | Should -BeTrue
+        $r.Records[0].errors | Should -BeNullOrEmpty
+        @($global:AzlRs.Calls | Where-Object Phase -eq 'Verify').Count | Should -Be 3
+    }
+
+    It 'a verify that keeps timing out ends not verified after 3 tries, with the timeout in the message (#200)' {
+        $global:AzlRs.VerifyTimeouts = 10
+        $r = Invoke-Run
+        $r.ExitCode | Should -Be 1
+        $r.Records[0].converged | Should -BeFalse
+        ($r.Records[0].errors -join ' ') | Should -Match 'timed out'
+        @($global:AzlRs.Calls | Where-Object Phase -eq 'Verify').Count | Should -Be 3
     }
 
     It 'a node that was not asked to restart is verified at once: no wait, no NodeWaiting' {
