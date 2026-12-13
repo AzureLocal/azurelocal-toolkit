@@ -285,7 +285,7 @@ The Environment Checker is chosen with the switches `-InstallEnvironmentChecker`
 
 ## The SBE package is a requirement (schema 5.6.4)
 
-The OEM Solution Builder Extension (SBE) package is **downloaded and available on a share the automation can read**. You need it for the first cluster update anyway (a vendor whose SBE has no download connector for the cluster leaves the update in `AdditionalContentRequired`; Dell's download is behind a support login), and the build can use it too. The toolkit still never side-loads it at build time unless the file says so (`hardware.sbe.delivery`, default `skip`).
+The OEM Solution Builder Extension (SBE) package is **downloaded and available on a share the automation can read**. You need it for the first cluster update anyway (a vendor whose SBE has no download connector for the cluster leaves the update in `AdditionalContentRequired`; Dell's download is behind a support login), and the build can use it too. At build time the toolkit side-loads it with `hardware.sbe.delivery`, which defaults to `winrm_copy` when `source_path` or `bundle_path` is set (and `requirement` is not `not_applicable`); set `node_pull` or `skip` to choose differently.
 
 | Key | Default | Meaning |
 | --- | --- | --- |

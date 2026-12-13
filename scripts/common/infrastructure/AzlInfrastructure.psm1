@@ -1901,7 +1901,7 @@ function Get-SbeDeliveryFinding {
         if (-not $url) { New-Finding 'AZL-030' error 'hardware.sbe.node_pull_url' 'delivery is node_pull: give the folder the nodes download the SBE files from (https://host/sbe/dell, or a UNC folder \\server\share\sbe).' }
     }
     elseif ($url) {
-        New-Finding 'AZL-030' warning 'hardware.sbe.node_pull_url' "node_pull_url is set but delivery is '$(if ($delivery) { $delivery } else { 'skip' })', so it is not used. Set delivery to node_pull, or remove the address."
+        New-Finding 'AZL-030' warning 'hardware.sbe.node_pull_url' "node_pull_url is set but delivery is '$(if ($delivery) { $delivery } elseif ($sbe['bundle_path'] -or $sbe['source_path']) { 'winrm_copy (the default)' } else { 'none' })', so it is not used. Set delivery to node_pull, or remove the address."
     }
     if ($url) {
         if ($url -notmatch '^(https?://|\\\\)\S+$') {

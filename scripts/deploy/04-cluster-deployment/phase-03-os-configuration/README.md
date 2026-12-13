@@ -22,9 +22,9 @@ Prerequisites, roles and the keys it reads: [docs/os-configuration-and-arm-deplo
 ./Invoke-AzureLocalOsConfiguration.ps1 -InfrastructureFile ./infrastructure.yml -HandoffPath ./ztp-state -Mode Apply -ReportDirectory ./out
 ```
 
-The SBE package is side-loaded **only when you ask for it** (opt-in). `hardware.sbe.delivery` in `infrastructure.yml` has no default: unset, `none` or `skip`
-means nothing is side-loaded, the Sbe step is Skipped ("no SBE side-loading requested") and so is the Drivers step ("no SBE configured"). Ask for it only if your
-hardware partner provides an SBE: `winrm_copy` (copied over WinRM from the host that runs the script; add `-Credential`) or `node_pull` (each node downloads it from
+The SBE package is side-loaded when a package path is set. `hardware.sbe.delivery` in `infrastructure.yml` defaults to `winrm_copy` when `source_path` or `bundle_path` is set and `requirement` is not `not_applicable`;
+`none` or `skip`, or no package path, means nothing is side-loaded, the Sbe step is Skipped ("no SBE side-loading requested") and so is the Drivers step ("no SBE configured"). Keep the
+`hardware.sbe` block only if your hardware partner provides an SBE: `winrm_copy` (the default; copied over WinRM from the host that runs the script; add `-Credential`) or `node_pull` (each node downloads it from
 `hardware.sbe.node_pull_url` and checks the SHA-256); it is delivered last. Azure Arc Run Command cannot carry a file and there is no storage account route.
 
 The modules are in `scripts/common/node-configuration` (spec, comparison, transports, the node scripts) and

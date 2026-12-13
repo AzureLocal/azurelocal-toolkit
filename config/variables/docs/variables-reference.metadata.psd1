@@ -42,7 +42,7 @@
         @{ Pattern = '^nodes\[\]\.san'; Text = 'The SAN administrator: the HBA utility or the fabric switch''s name server (WWPNs), the initiator name from the OS (IQN).' }
         @{ Pattern = '^nodes\[\]\.'; Text = 'Your machine inventory and addressing plan.' }
         @{ Pattern = '^hardware\.sbe\.bundle_path$'; Text = 'A folder you create on the management host (see Folders), holding the OEM''s Solution Builder Extension as downloaded.' }
-        @{ Pattern = '^hardware\.sbe\.delivery$'; Text = 'Your decision, with the network: winrm_copy needs the host that runs the toolkit to reach the nodes'' management subnet on TCP 5985; node_pull needs a read-only location the nodes can reach; skip (default) delivers nothing.' }
+        @{ Pattern = '^hardware\.sbe\.delivery$'; Text = 'Your decision, with the network: winrm_copy needs the host that runs the toolkit to reach the nodes'' management subnet on TCP 5985; node_pull needs a read-only location the nodes can reach; skip delivers nothing. Left out, it is winrm_copy when a package path is set.' }
         @{ Pattern = '^hardware\.sbe\.node_pull_url$'; Text = 'The read-only web or file server you put the SBE files on, at an address the nodes (not necessarily the operator host) can reach.' }
         @{ Pattern = '^hardware\.sbe\.'; Text = 'The OEM''s Solution Builder Extension release notes.' }
         @{ Pattern = '^hardware\.bmc\.(rfs_write_attribute|verify_certificate)$'; Text = 'Your BMC: the vendor''s default is right unless the BMC firmware differs.' }

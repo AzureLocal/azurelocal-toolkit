@@ -37,7 +37,7 @@ Describe 'Pipelines and the Ansible role do not enable an SBE' {
         $ado | Should -Match 'hardware\.sbe\.delivery'
     }
     It 'says in the Ansible README that the SBE is opt-in' {
-        (Get-Content -LiteralPath (Join-Path $script:Repo 'src/ansible/roles/azurelocal_os_configuration/README.md') -Raw) | Should -Match 'opt-in'
+        (Get-Content -LiteralPath (Join-Path $script:Repo 'src/ansible/roles/azurelocal_os_configuration/README.md') -Raw) | Should -Match 'optional'
     }
 }
 

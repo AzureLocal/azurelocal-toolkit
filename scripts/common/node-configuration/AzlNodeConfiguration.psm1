@@ -8,7 +8,7 @@
     Get-AzlSbeBundle        The OEM's SBE package from hardware.sbe.bundle_path: the three files, the SHA-256 checked against
                             the OEM's manifest, and the SBE values the ARM deployment takes.
     Get-AzlNodeSpec         What one node should look like, from infrastructure.yml and the ZTP handoff.
-    Get-AzlSbeDeliveryRoute The SBE is opt-in: winrm_copy or node_pull when a person set hardware.sbe.delivery, else '' (no SBE side-loading).
+    Get-AzlSbeDeliveryRoute winrm_copy or node_pull when the value says so, else '' (no SBE side-loading). Resolve-AzlSbeDeliveryRoute adds the default.
     Compare-AzlNodeState    The spec against a node's state (what the Read script returned): one item per thing, each Ok,
                             Change, Blocked, Info or Skipped. Pure; no node is touched.
     Invoke-AzlNodeConfiguration  The loop: read, compare, and with -Execute apply, restart if needed, read again.
@@ -173,10 +173,11 @@ function Get-AzlSbeBundle {
 function Get-AzlSbeDeliveryRoute {
     <#
     .SYNOPSIS
-        The route a person asked for to side-load the SBE: winrm_copy or node_pull, else '' (no SBE side-loading requested). Pure.
+        The route a delivery VALUE names: winrm_copy or node_pull, else '' (no SBE side-loading). Pure. The default for an unset value is Resolve-AzlSbeDeliveryRoute.
     .DESCRIPTION
-        The SBE is opt-in only. Microsoft: perform the driver and firmware step only if the hardware partner provides an SBE.
-        hardware.sbe.delivery has no default: unset, empty, none, skip or any other value is not a request, and nothing is delivered.
+        Microsoft: perform the driver and firmware step only if the hardware partner provides an SBE.
+        This function maps one value only: unset, empty, none, skip or any other value is not a route here. The default (winrm_copy when a
+        package path is set) is applied by Resolve-AzlSbeDeliveryRoute, which callers use for the infrastructure file.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -302,8 +303,8 @@ function Get-AzlNodeSpec {
         What the SBE source (hardware.sbe.source_path, else bundle_path) holds, read without hashing (Get-AzlSbeShareInfo), for the Sbe step to report when nothing is side-loaded:
         the package is available on the share but not delivered (the switch hardware.sbe.delivery is off). Optional; nothing is read from a node for it.
     .PARAMETER SbeBundle
-        The result of Get-AzlSbeBundle. Without it, or when hardware.sbe.delivery is not winrm_copy or node_pull (the SBE is opt-in
-        only), the spec carries no SBE and the SBE and driver steps are reported as not configured.
+        The result of Get-AzlSbeBundle. Without it, or when the resolved hardware.sbe.delivery route is empty (skip, none, or no package path),
+        the spec carries no SBE and the SBE and driver steps are reported as not configured.
     .EXAMPLE
         Get-AzlNodeSpec -Infrastructure $infra -Node $infra.nodes[0] -Handoff (Read-AzlHandoff ./ztp-handoff.json)
     #>
@@ -418,8 +419,8 @@ function Get-AzlNodeSpec {
         }
     }
 
-    # The SBE is opt-in: it is side-loaded only when hardware.sbe.delivery is winrm_copy or node_pull, which a person sets. The key has
-    # no default; unset, none, skip (or anything else) means no SBE is configured, and then the spec carries no package at all,
+    # The SBE is side-loaded when the resolved route is winrm_copy or node_pull: hardware.sbe.delivery, else winrm_copy when a package path is set
+    # (Resolve-AzlSbeDeliveryRoute). none, skip, no package path (or anything else) means no SBE is configured, and then the spec carries no package at all,
     # so the node is never asked to hash, read or open C:\SBE.
     $sbeDelivery = Resolve-AzlSbeDeliveryRoute -Infrastructure $Infrastructure
     $sbe = $null
@@ -653,7 +654,7 @@ function Compare-AzlNodeState {
             $sbeItems.Add((New-AzlPlanItem $n 'Sbe' 'package' 'no package loaded' 'hardware.sbe.bundle_path' Blocked "hardware.sbe.delivery is $asked (SBE side-loading was requested) but no SBE package was loaded: set hardware.sbe.bundle_path to the folder with the OEM's SBE files."))
         }
         else {
-            $sbeItems.Add((New-AzlPlanItem $n 'Sbe' 'package' 'not requested' 'hardware.sbe.delivery winrm_copy or node_pull (opt-in)' Skipped 'no SBE side-loading requested'))
+            $sbeItems.Add((New-AzlPlanItem $n 'Sbe' 'package' 'not requested' 'hardware.sbe.delivery winrm_copy or node_pull' Skipped 'no SBE side-loading requested'))
             # The package is a requirement even when the build does not side-load it: when a source is configured the step says what is on the share, as information.
             $share = Get-AzlProp $Spec 'SbeShare' $null
             if ($share) {
@@ -1198,7 +1199,7 @@ function Wait-AzlNodeRestart {
 function Send-AzlSbePackage {
     <#
     .SYNOPSIS
-        Delivers the SBE files the plan marked Change to one node, by the route a person asked for in hardware.sbe.delivery (opt-in: the plan marks nothing Change without one). Never throws: a
+        Delivers the SBE files the plan marked Change to one node, by the route of hardware.sbe.delivery (default winrm_copy when a package path is set; the plan marks nothing Change without a route). Never throws: a
         failure comes back as a result with Status 'failed', so the other steps of the run are not stopped by it.
     .DESCRIPTION
         node_pull   one Apply call; the node downloads each file from the address in the action and checks its SHA-256.

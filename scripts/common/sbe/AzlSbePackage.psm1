@@ -5,8 +5,9 @@
     it, is it the right one for the hardware and the solution version, and how it is imported into the cluster later.
 
 .DESCRIPTION
-    Requirement (owner, 9 Nov): the SBE package is downloaded and available on a share the automation can read. The toolkit still never
-    side-loads it at build time unless the file says so (hardware.sbe.delivery, default skip, rule D46). This module holds the logic that
+    Requirement (owner, 9 Nov): the SBE package is downloaded and available on a share the automation can read. Whether the toolkit
+    also side-loads it at build time is hardware.sbe.delivery (default winrm_copy when a package path is set; node_pull or skip are explicit, rule D46;
+    Resolve-AzlSbeDeliveryRoute decides). This module holds the logic that
     the pre-cluster verification (SB- checks), the OS configuration Sbe step and the post-deployment import helper share. It is pure
     except for the default share reader (Get-AzlSbeDefaultReader), which only lists, reads and hashes files, read only.
 
