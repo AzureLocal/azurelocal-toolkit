@@ -1,4 +1,5 @@
 // Network security groups with their rules.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview
 // Scripts: New-LandingZoneNsg.ps1 (phase 04, task 06). Terraform: modules/networking (azurerm_network_security_group, azurerm_network_security_rule).
 // Uses the Azure Verified Module (AVM) avm/res/network/network-security-group, version 0.5.4 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/network-security-group

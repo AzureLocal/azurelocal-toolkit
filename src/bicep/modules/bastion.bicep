@@ -1,4 +1,5 @@
 // Azure Bastion host and its public IP address (landing_zone.connectivity.bastion).
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/bastion/bastion-overview
 // Scripts: New-AzureBastion.ps1 (phase 04, task 05). Terraform: modules/networking (azurerm_bastion_host).
 // Uses the Azure Verified Module (AVM) avm/res/network/bastion-host, version 0.8.2 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/bastion-host

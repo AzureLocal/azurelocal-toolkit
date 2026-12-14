@@ -1,4 +1,5 @@
 // Role assignments of one principal, by built-in role name, at the scope this module is deployed to (a resource group; see
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/role-based-access-control/overview
 // role-assignments-subscription.bicep for a subscription). Scripts: Set-DeploymentRoleAssignments.ps1, Set-EntraGroupRoleAssignments.ps1
 // (phase 03, task 02). Terraform: modules/identity (azurerm_role_assignment).
 // Uses the Azure Verified Module (AVM) avm/res/authorization/role-assignment/rg-scope, version 0.1.1 (exact pin, telemetry off):

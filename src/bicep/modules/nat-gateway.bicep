@@ -1,4 +1,5 @@
 // NAT gateway and its public IP address, for the outbound traffic of subnets (landing_zone.connectivity.nat_gateway).
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/nat-gateway/nat-overview
 // Scripts: New-NatGateway.ps1 (phase 04, task 07). Terraform: modules/networking (azurerm_nat_gateway).
 // Uses the Azure Verified Module (AVM) avm/res/network/nat-gateway, version 2.1.1 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/nat-gateway

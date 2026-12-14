@@ -1,4 +1,5 @@
 // Azure Local logical networks: how the network interfaces of Azure Local virtual machines connect to the physical network.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/azure-local/manage/create-logical-networks
 // Scripts: New-LogicalNetwork.ps1 and New-LogicalNetwork.azcli.ps1 (phase 06 post deployment, task 08).
 // Uses the Azure Verified Module (AVM) avm/res/azure-stack-hci/logical-network, version 0.3.1 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/azure-stack-hci/logical-network

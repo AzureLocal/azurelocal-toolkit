@@ -1,4 +1,5 @@
 // Scenario: Azure Local instance in one resource group - the instance (cluster) deployed from machines that are already registered with Azure Arc,
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/azure-local/deploy/deployment-azure-resource-manager-template
 // then, when the file lists them, the logical networks and the Azure Marketplace VM images of the instance.
 // Implementation guide: Part 4 (cluster deployment) and phase 06 post deployment (tasks 06 and 08).
 // This is the Bicep alternative. The documented route of the toolkit for the instance is still Microsoft's ARM quickstart template

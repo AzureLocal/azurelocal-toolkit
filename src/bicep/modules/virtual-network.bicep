@@ -1,4 +1,5 @@
 // Virtual network (the hub) with its subnets, network security group associations and NAT gateway association.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/virtual-network/concepts-and-best-practices
 // Scripts: Deploy-VirtualNetworks.ps1 (phase 04, task 01). Terraform: modules/networking (azurerm_virtual_network, azurerm_subnet).
 // Uses the Azure Verified Module (AVM) avm/res/network/virtual-network, version 0.10.2 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/virtual-network

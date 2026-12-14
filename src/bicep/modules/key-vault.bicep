@@ -1,4 +1,5 @@
 // Key Vault: a Standard vault that authorizes data access with Azure RBAC (no access policies), with soft delete, optional purge
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/key-vault/general/overview
 // protection, optional network rules and diagnostics, and the role assignments of the deployment principal on it.
 // Scripts: Deploy-KeyVaults.ps1 (phase 04, task 10). Terraform: modules/identity (azurerm_key_vault).
 // Uses the Azure Verified Module (AVM) avm/res/key-vault/vault, version 0.15.0 (exact pin, telemetry off):

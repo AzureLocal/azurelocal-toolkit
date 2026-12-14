@@ -1,4 +1,5 @@
 // Azure built-in role definitions the Azure foundation assigns, by name.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/role-based-access-control/built-in-roles
 // The names are the ones infrastructure.yml and the PowerShell scripts use; the IDs are the fixed GUIDs of Microsoft's built-in roles
 // (Microsoft Learn: Azure built-in roles). Import with:  import { builtInRoleIds } from './builtin-roles.bicep'
 

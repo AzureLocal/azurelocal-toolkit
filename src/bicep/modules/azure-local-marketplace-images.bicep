@@ -1,4 +1,5 @@
 // Azure Local marketplace images: Azure Marketplace VM images downloaded to the storage of the instance, for Azure Local virtual machines.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/azure-local/manage/virtual-machine-image-azure-marketplace
 // Scripts: New-VmImage.ps1 and New-VmImage.azcli.ps1 (phase 06 post deployment, task 06).
 // Uses the Azure Verified Module (AVM) avm/res/azure-stack-hci/marketplace-gallery-image, version 0.1.0 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/azure-stack-hci/marketplace-gallery-image

@@ -1,4 +1,5 @@
 // Role assignments of one principal, by built-in role name, on the subscription of the deployment (devops.authentication.roles).
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/role-based-access-control/overview
 // Scripts: Set-DeploymentRoleAssignments.ps1 (phase 03, task 02). Terraform: modules/identity (spn_subscription).
 // Uses the Azure Verified Module (AVM) avm/res/authorization/role-assignment/sub-scope, version 0.1.1 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/authorization/role-assignment/sub-scope
