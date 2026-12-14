@@ -36,6 +36,16 @@ argument_specs:
         default: []
         choices: [RemoteManagement, Sbe, Drivers, NicNames, Network, Dns, Time, Hostname, UnusedAdapters, DomainJoin, LocalAdmin, Mpio, SanVerify, ClearStorage, ArcRegistration]
         description: Wrapper -Step.
+      azurelocal_os_configuration_storage_architecture:
+        type: str
+        default: s2d
+        choices: [s2d, san, hybrid]
+        description: Storage architecture from scenario.storage_architecture.
+      azurelocal_identity_provider:
+        type: str
+        default: ''
+        choices: ['', active_directory, local_identity]
+        description: Identity model from scenario.identity; empty means unknown.
       azurelocal_os_configuration_continue_on_node_failure:
         type: bool
         default: true

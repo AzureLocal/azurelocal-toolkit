@@ -25,7 +25,7 @@ _metadata:
 # The design choices.
 scenario:
   # active_directory: machines join an AD domain (needs identity.active_directory). local_identity: no AD, secrets in Key Vault (needs identity...
-  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon
+  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon, ansible
   identity: "active_directory"
   # Azure public cloud or Azure Government.
   # one of: public | government; used by: os_configuration, deployment, trailwright, ansible, beacon

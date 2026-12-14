@@ -37,6 +37,7 @@ azure_cloud_endpoints:
 azure_subscription_azure_local: 00000000-0000-0000-0000-000000000000
 cluster_name: iic-azl-01
 cluster_resource_group: rg-iic-azl-01
+azurelocal_identity_provider: active_directory
 ad_domain_fqdn: improbability.cloud
 ad_netbios_name: IIC
 lcm_username: lcm-iic-azl-01
@@ -56,6 +57,7 @@ ad_precreate_computer_objects: false
 arc_proxy: ""
 arc_gateway_id: ""
 cicd_runner_scm_url: https://github.com/improbability-cloud
+azurelocal_os_configuration_storage_architecture: s2d
 
 # lcm_password: not written. The file holds the reference at identity.active_directory.lcm_user.password. The AD preparation role reads it from Key Vault (lcm_password_key_vault_name, lcm_password_secret_name). Pass it with -e @vault.yml (Ansible Vault) only when the file holds another kind of reference than a Key Vault one.
 # domain_admin_password: not written. The file holds the reference at identity.active_directory.domain_join_account.password or identity.active_directory.lcm_user.password. Pass it with -e @vault.yml (Ansible Vault) at run time.

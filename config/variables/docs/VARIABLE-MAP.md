@@ -17,9 +17,9 @@ Registry version 5.0.91. Sources of the scan: toolkit (this repository), sonar d
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Keys of infrastructure.yml | 818 | 550 | 77 | 10 | 179 | 2 |
-| Owned by a tool (`tools.*`) | 5192 | 4989 | 0 | 0 | 203 | 0 |
+| Owned by a tool (`tools.*`) | 5194 | 4991 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7383 | 5541 | 88 | 10 | 1732 | 12 |
+| All registry leaves | 7385 | 5543 | 88 | 10 | 1732 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -96,7 +96,7 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
 | arm-deployment | ARM Validate/Deploy | 98 | 0 | 1168 |
 | sonar | Sonar | 19 | 0 | 268 |
-| cicd-infra | Outside the flow | 90 | 0 | 971 |
+| cicd-infra | Outside the flow | 90 | 0 | 972 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
 | validator | Outside the flow | 133 | 0 | 0 |
 | toolkit-legacy-scripts | Outside the flow | 293 | 0 | 0 |
@@ -1811,8 +1811,8 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `scenario.identity` | string, one of `active_directory`, `local_identity` | operator; Trailwright | os_configuration; deployment; monitoring; trailwright; ranger; beacon | arm-deployment; discovery; os-configuration; pre-cluster-verification; sonar; toolkit-legacy-scripts | OS DomainJoin; Sonar identityModel; Gate RD-006 | read |
-| `scenario.storage_architecture` | string, default `s2d`, one of `s2d`, `san`, `hybrid` | operator; Trailwright; default | os_configuration; deployment; trailwright | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS ClearStorage; Mpio; SanVerify; Gate NW-013; ST-004; ST-008 | read |
+| `scenario.identity` | string, one of `active_directory`, `local_identity` | operator; Trailwright | os_configuration; deployment; monitoring; trailwright; ranger; beacon; ansible | arm-deployment; discovery; os-configuration; pre-cluster-verification; sonar; toolkit-legacy-scripts | OS DomainJoin; Sonar identityModel; Gate RD-006 | read |
+| `scenario.storage_architecture` | string, default `s2d`, one of `s2d`, `san`, `hybrid` | operator; Trailwright; default | os_configuration; deployment; trailwright; ansible | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS ClearStorage; Mpio; SanVerify; Gate NW-013; ST-004; ST-008 | read |
 | `scenario.storage_connectivity` | string, default `switched`, one of `switched`, `switchless` | operator; Trailwright; default | deployment; trailwright; draftsman | arm-deployment; toolkit-legacy-scripts | ARM networkingType; storageConnectivitySwitchless | read |
 | `scenario.topology` | string, one of `standard`, `rack_aware` | operator; Trailwright | deployment; trailwright; draftsman; surveyor | arm-deployment; toolkit-legacy-scripts |  | read |
 | `scenario.connectivity` | string, one of `connected`, `disconnected` | operator; Trailwright | deployment; trailwright | arm-deployment; pre-cluster-verification; toolkit-legacy-scripts | Gate NW-005 | read |
@@ -1952,7 +1952,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | Tool | Kind | Variables | read | placeholder |
 | --- | --- | ---: | ---: | ---: |
 | ansible | config_keys | 14 | 14 | 0 |
-| ansible | variables | 118 | 118 | 0 |
+| ansible | variables | 119 | 119 | 0 |
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
@@ -1962,7 +1962,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | secret_names | 2 | 2 | 0 |
 | beacon | config_keys | 30 | 30 | 0 |
 | beacon | parameters | 52 | 52 | 0 |
-| cicd_infra | ansible_variables | 27 | 27 | 0 |
+| cicd_infra | ansible_variables | 28 | 28 | 0 |
 | cicd_infra | env_vars | 168 | 168 | 0 |
 | cicd_infra | parameters | 31 | 31 | 0 |
 | cicd_infra | pipeline_inputs | 387 | 387 | 0 |

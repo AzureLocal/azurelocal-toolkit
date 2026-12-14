@@ -189,7 +189,8 @@ Describe 'The parameters match Invoke-AzureLocalOsConfiguration.ps1' {
             foreach ($key in $d.Keys) {
                 if ($key -in 'Mode', 'ReportDirectory') { continue }
                 $snake = if ($special.ContainsKey($key)) { $special[$key] } else { ([regex]::Replace($key, '(?<!^)([A-Z])', '_$1')).ToLowerInvariant() }
-                $d[$key] | Should -Match "azurelocal_os_configuration_$snake\b" -Because $key
+                $pattern = if ($key -eq 'Step') { 'azurelocal_os_configuration__steps_effective' } else { "azurelocal_os_configuration_$snake\b" }
+                $d[$key] | Should -Match $pattern -Because $key
                 $script:Defaults.Keys | Should -Contain "azurelocal_os_configuration_$snake"
             }
         }

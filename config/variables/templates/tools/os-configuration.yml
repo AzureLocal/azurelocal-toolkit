@@ -25,10 +25,10 @@ _metadata:
 # The design choices.
 scenario:
   # active_directory: machines join an AD domain (needs identity.active_directory). local_identity: no AD, secrets in Key Vault (needs identity...
-  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon
+  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon, ansible
   identity: "active_directory"
   # s2d: Storage Spaces Direct (hyperconverged). san: external SAN only (disaggregated; needs storage.san). hybrid: both (S2D plus a SAN). san...
-  # one of: s2d | san | hybrid; default: "s2d"; used by: os_configuration, deployment, trailwright
+  # one of: s2d | san | hybrid; default: "s2d"; used by: os_configuration, deployment, trailwright, ansible
   storage_architecture: "s2d"
   # Azure public cloud or Azure Government.
   # one of: public | government; used by: os_configuration, deployment, trailwright, ansible, beacon

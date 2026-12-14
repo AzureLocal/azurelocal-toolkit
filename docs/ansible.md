@@ -113,6 +113,8 @@ Parts 3 and 4, Phases 1 to 6. "PowerShell" means the script under `scripts/deplo
 | P4 Ph5 cluster deployment (portal, ARM, validate) | PowerShell and ARM | An Azure Resource Manager deployment, not a remote configuration of the nodes |
 | P4 Ph6 post-deployment (t01 to t11) | PowerShell `Invoke-AzureLocalPostDeployment.ps1` | One orchestrated script with its own step file (`PostDeploymentSteps.psd1`) that works through the cluster and Azure; no role yet |
 
+The identity and storage models control which tasks run: local identity skips the AD stages and domain join, while the storage model can remove the Mpio and SanVerify steps from an explicit OS configuration step list. Ansible does not deploy the cluster; `site.yml` runs only the stages listed in the `src/ansible` README. That README also lists the management VM prerequisites.
+
 ## Gaps
 
 - No role for P3 Ph1 t03 (DNS node A records), P3 Ph1 t04 and P4 Ph6. They stay PowerShell.
