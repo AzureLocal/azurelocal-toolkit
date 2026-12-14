@@ -13,6 +13,7 @@ src/bicep/
 |-- README.md                          This file: layout and the parameter-to-key mapping
 |-- main.management-groups.bicep       Scenario, tenant scope: management groups, new subscriptions, subscription placement
 |-- main.foundation.bicep              Scenario, subscription scope: resource groups, budgets, RBAC, hub network, Arc gateway, monitoring, Key Vault
+|-- main.azure-local.bicep             Scenario, resource group scope (Bicep alternative, Part 4 and phase 06): Azure Local instance, logical networks, Marketplace images
 |-- modules/                           One module for each part (the mains call them)
 |   |-- builtin-roles.bicep            Built-in role names to role definition IDs (exported variable)
 |   |-- management-groups.bicep        Management group tree (six levels), new subscription aliases, subscription placement
@@ -28,11 +29,15 @@ src/bicep/
 |   |-- vpn-gateway.bicep              VPN gateway, local network gateway, site-to-site connection, point-to-site
 |   |-- bastion.bicep
 |   |-- arc-gateway.bicep
+|   |-- azure-local-cluster.bicep      Azure Local instance (AVM avm/res/azure-stack-hci/cluster) from machines already registered with Azure Arc
+|   |-- azure-local-logical-networks.bicep   Logical networks of the instance (AVM avm/res/azure-stack-hci/logical-network)
+|   |-- azure-local-marketplace-images.bicep Marketplace VM images of the instance (AVM avm/res/azure-stack-hci/marketplace-gallery-image)
 |   |-- log-analytics.bicep            Workspace and action group
 |   `-- key-vault.bicep
 `-- parameters/                        Example parameter files (.bicepparam), fictional Contoso names, documentation address ranges
     |-- management-groups.example.bicepparam
-    `-- foundation.example.bicepparam
+    |-- foundation.example.bicepparam
+    `-- azure-local.example.bicepparam
 ```
 
 ## Build
@@ -62,7 +67,7 @@ A secret is never in a parameter file. The VPN shared key (`vpnSharedKey`) and t
 | Create the deployment service principal, Entra security groups (phase 03) | They are Entra ID objects, not Azure resources. The user-assigned managed identity variant is covered (`user-assigned-identity.bicep`) | `New-AzureLocalDeploymentServicePrincipal.ps1`, `New-EntraSecurityGroups.ps1` |
 | Entra group role assignments (phase 03, task 02) | The group object IDs are created by the Entra script; pass an object ID to the role assignment modules | `Set-EntraGroupRoleAssignments.ps1` |
 | Management VMs (phase 04, task 11), virtual network peering, route tables, Azure Policy, PIM and Conditional Access | Not written | the scripts and the Terraform modules `compute` and `security` |
-| The Azure Local cluster deployment (Part 4) | The toolkit deploys with Microsoft's quickstart ARM template; it keeps no template of its own | [config/azure/arm-templates](../../config/azure/arm-templates/README.md) |
+| The Azure Local cluster deployment (Part 4) | The documented route is Microsoft's quickstart ARM template. `main.azure-local.bicep` is a Bicep alternative built on the Azure Verified Module of the instance; it was not deployed or validated against Azure, and it does not register the machines with Azure Arc | [config/azure/arm-templates](../../config/azure/arm-templates/README.md) |
 
 ## Parameter mapping
 
@@ -112,11 +117,91 @@ The table of each file lists every `param` of it. Keys with a `[]` are entries o
 | `alertEmailAddresses` | `array` | `operations.notifications.emails`, `operations.monitoring.alert_email` |
 | `keyVaults` | `keyVaultType[]` | `key_vaults[]` (name, subscription_id, resource_group, soft_delete_retention_days, allowed_ip_ranges) |
 
+### `main.azure-local.bicep`
+
+The parameters that feed the instance module have the same keys as the table of `modules/azure-local-cluster.bicep` below; the two lists feed the other two modules.
+
+| Parameter | Type | infrastructure.yml key |
+|---|---|---|
+| `clusterName` | `string` | `cluster.name` |
+| `arcNodeResourceIds` | `array` | `compute.cluster_arm_deployment.arc_node_resource_ids` |
+| `namingPrefix` | `string` | `compute.cluster_arm_deployment.arm_naming_prefix` |
+| `customLocationName` | `string` | `azure.custom_location` |
+| `domainFqdn` | `string` | `compute.cluster_arm_deployment.arm_domain_fqdn` |
+| `domainOuPath` | `string` | `compute.cluster_arm_deployment.arm_ou_path` |
+| `dnsServers` | `array` | `compute.cluster_arm_deployment.arm_dns_servers` |
+| `defaultGateway` | `string` | `compute.cluster_arm_deployment.arm_default_gateway` |
+| `subnetMask` | `string` | `compute.cluster_arm_deployment.arm_subnet_mask` |
+| `startingIpAddress` | `string` | `compute.cluster_arm_deployment.arm_starting_ip` |
+| `endingIpAddress` | `string` | `compute.cluster_arm_deployment.arm_ending_ip` |
+| `keyVaultName` | `string` | `compute.cluster_arm_deployment.arm_key_vault_name` |
+| `witnessStorageAccountName` | `string` | `cluster.witness.storage_account` |
+| `networkIntents` | `array` | `compute.cluster_arm_deployment.arm_intent_list` |
+| `storageNetworks` | `array` | `compute.cluster_arm_deployment.arm_storage_network_list` |
+| `storageConnectivitySwitchless` | `bool` | `compute.cluster_arm_deployment.arm_storage_connectivity_switchless` |
+| `hciResourceProviderObjectId` | `string` | `azure.hci_resource_provider_object_id` |
+| `deploymentOperations` | `array` | setting of the template (Validate only is the safe first run) |
+| `deploymentUser` | `string` | a secret reference: resolved at run time |
+| `deploymentUserPassword` | `string` | a secret: pass it from the environment |
+| `localAdminUser` | `string` | a secret reference: resolved at run time |
+| `localAdminPassword` | `string` | a secret: pass it from the environment |
+| `logicalNetworks` | `logicalNetworkType[]` | `networking.logical_networks[]` (left out when empty) |
+| `vmImages` | `vmImageType[]` | `storage.vm_images[]` (left out when empty) |
+| `location` | `string` | `azure.location` |
+| `tags` | `object` | `tags` |
+
 ### `modules/arc-gateway.bicep`
 
 | Parameter | Type | infrastructure.yml key |
 |---|---|---|
 | `name` | `string` | `networking.outbound.arc_gateway.name` |
+| `location` | `string` | `azure.location` |
+| `tags` | `object` | `tags` |
+
+### `modules/azure-local-cluster.bicep`
+
+| Parameter | Type | infrastructure.yml key |
+|---|---|---|
+| `clusterName` | `string` | `cluster.name` |
+| `arcNodeResourceIds` | `array` | `compute.cluster_arm_deployment.arc_node_resource_ids` |
+| `namingPrefix` | `string` | `compute.cluster_arm_deployment.arm_naming_prefix` |
+| `customLocationName` | `string` | `compute.cluster_arm_deployment.arm_custom_location`, `azure.custom_location` |
+| `domainFqdn` | `string` | `compute.cluster_arm_deployment.arm_domain_fqdn` |
+| `domainOuPath` | `string` | `compute.cluster_arm_deployment.arm_ou_path` |
+| `dnsServers` | `array` | `compute.cluster_arm_deployment.arm_dns_servers` |
+| `defaultGateway` | `string` | `compute.cluster_arm_deployment.arm_default_gateway` |
+| `subnetMask` | `string` | `compute.cluster_arm_deployment.arm_subnet_mask` |
+| `startingIpAddress` | `string` | `compute.cluster_arm_deployment.arm_starting_ip` |
+| `endingIpAddress` | `string` | `compute.cluster_arm_deployment.arm_ending_ip` |
+| `keyVaultName` | `string` | `compute.cluster_arm_deployment.arm_key_vault_name` |
+| `witnessStorageAccountName` | `string` | `cluster.witness.storage_account` |
+| `networkIntents` | `array` | `compute.cluster_arm_deployment.arm_intent_list` |
+| `storageNetworks` | `array` | `compute.cluster_arm_deployment.arm_storage_network_list` |
+| `storageConnectivitySwitchless` | `bool` | `compute.cluster_arm_deployment.arm_storage_connectivity_switchless` |
+| `hciResourceProviderObjectId` | `string` | `azure.hci_resource_provider_object_id` |
+| `deploymentOperations` | `array` | setting of the template (Validate only is the safe first run) |
+| `deploymentUser` | `string` | a secret reference: resolved at run time (the lifecycle management user of the Active Directory preparation) |
+| `deploymentUserPassword` | `string` | a secret: pass it from the environment |
+| `localAdminUser` | `string` | a secret reference: resolved at run time |
+| `localAdminPassword` | `string` | a secret: pass it from the environment |
+| `location` | `string` | `azure.location` |
+| `tags` | `object` | `tags` |
+
+### `modules/azure-local-logical-networks.bicep`
+
+| Parameter | Type | infrastructure.yml key |
+|---|---|---|
+| `logicalNetworks` | `logicalNetworkType[]` | `networking.logical_networks[]` (name, enabled, ip_allocation_method, vlan_id, address_prefix, gateway, dns_servers, ip_pool.start, ip_pool.end, vm_switch_name) |
+| `customLocationName` | `string` | `azure.custom_location` |
+| `location` | `string` | `azure.location` |
+| `tags` | `object` | `tags` |
+
+### `modules/azure-local-marketplace-images.bicep`
+
+| Parameter | Type | infrastructure.yml key |
+|---|---|---|
+| `vmImages` | `vmImageType[]` | `storage.vm_images[]` (name, publisher, offer, sku, version, os_type, storage_path) |
+| `customLocationName` | `string` | `azure.custom_location` |
 | `location` | `string` | `azure.location` |
 | `tags` | `object` | `tags` |
 

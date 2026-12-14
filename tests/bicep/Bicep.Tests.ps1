@@ -156,6 +156,7 @@ Describe 'No facts and no secrets in the templates' {
         foreach ($f in @(Get-ChildItem -LiteralPath $script:BicepRoot -Recurse -File -Filter '*.bicepparam')) {
             $text = Get-Content -LiteralPath $f.FullName -Raw
             foreach ($m in [regex]::Matches($text, '\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}\b')) {
+                if ($m.Value -match '^255\.(255|254|252|248|240|224|192|128|0)\.(255|254|252|248|240|224|192|128|0)\.(255|254|252|248|240|224|192|128|0)$') { continue } # a subnet mask is not an address
                 "$($m.Groups[1].Value).$($m.Groups[2].Value).$($m.Groups[3].Value)" | Should -BeIn @('192.0.2', '198.51.100', '203.0.113') -Because "$($f.Name): $($m.Value) is not a documentation address"
             }
         }

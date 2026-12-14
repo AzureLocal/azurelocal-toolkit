@@ -12,11 +12,12 @@ Nothing in the repository deploys these templates: no script, no test and no pip
 |---|---|
 | `src/bicep/main.management-groups.bicep` | Scenario at tenant scope: management groups, new subscriptions, placement of subscriptions |
 | `src/bicep/main.foundation.bicep` | Scenario at subscription scope: resource groups, budgets, role assignments, hub network, Arc gateway, Log Analytics, Key Vault |
+| `src/bicep/main.azure-local.bicep` | Scenario at resource group scope (Bicep alternative to the quickstart ARM template): Azure Local instance, then logical networks and Marketplace images |
 | `src/bicep/modules/` | One module for each part. A scenario calls them; you can also deploy one on its own |
 | `src/bicep/parameters/` | Example parameter files (`.bicepparam`) with fictional Contoso names and the documentation ranges 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 |
 | `tests/bicep/Bicep.Tests.ps1` | Pester test: builds and lints every file, checks the parameter documentation and the registry keys |
 
-The layout of the existing ARM material is unchanged: the Azure Local cluster deployment uses Microsoft's quickstart template, and the toolkit keeps only its parameter map and examples ([`config/azure/arm-templates`](../config/azure/arm-templates/README.md)). The copy of that template in `tests/fixtures/arm/microsoft-create-cluster` is a test fixture.
+The layout of the existing ARM material is unchanged: the documented Azure Local cluster deployment uses Microsoft's quickstart template (`main.azure-local.bicep` is a Bicep alternative that was not deployed against Azure), and the toolkit keeps only its parameter map and examples ([`config/azure/arm-templates`](../config/azure/arm-templates/README.md)). The copy of that template in `tests/fixtures/arm/microsoft-create-cluster` is a test fixture.
 
 ## Build
 
@@ -95,7 +96,7 @@ Notes:
 | Phase 04, task 10: Key Vault | `modules/key-vault.bicep` | `Deploy-KeyVaults.ps1` | `modules/identity` |
 | Phase 04, task 11: management VMs | Not written | `Deploy-ManagementVMs.ps1` | `modules/compute` |
 | Phase 05: PIM and Conditional Access | Not covered (Entra) | deferred scripts | none |
-| Part 4: Azure Local cluster (ARM) | Microsoft's quickstart template; no Bicep of its own | `Invoke-AzureLocalArmDeployment.ps1` | none |
+| Part 4: Azure Local cluster (ARM) | Microsoft's quickstart template is the documented route; `main.azure-local.bicep` (`modules/azure-local-cluster.bicep`) is a Bicep alternative, not deployed or validated against Azure | `Invoke-AzureLocalArmDeployment.ps1` | none |
 
 ## Parameter mapping
 
