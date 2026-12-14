@@ -1,0 +1,253 @@
+# Azure Local operational foundations (Part 5), Azure DevOps.
+#
+# Copy to your pipeline repository or point a pipeline at this file. It runs the scripts an operator runs by hand, one after the other, and nothing else; the
+# logic is in the scripts, not here. Part 5, operational foundations: SDN prerequisites and network security groups, HCI Insights, Defender for Cloud, security baselines, security logging, Azure Hybrid Benefit, Windows Server Subscription and enhanced telemetry.
+#
+# The tasks, in the order of the guide (the parameter only runs a subset, by id, comma-separated):
+#   sdn-prerequisites            scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-01-validate-sdn-prerequisites/powershell/Invoke-SdnPrerequisites-Orchestrated.ps1  (read only: runs in the plan)
+#   network-security-groups      scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-02-configure-network-security-groups/powershell/Invoke-SdnIntegration-Orchestrated.ps1  (changes something: -WhatIf in the plan)
+#   hci-insights                 scripts/deploy/05-operational-foundations/phase-02-monitoring-observability/task-03-enable-hci-insights/powershell/Enable-HciInsights.ps1  (changes something: -WhatIf in the plan)
+#   defender-for-cloud           scripts/deploy/05-operational-foundations/phase-04-security-governance/task-01-enable-defender-for-cloud/powershell/Enable-DefenderForCloud.ps1  (changes something: -WhatIf in the plan)
+#   security-baselines           scripts/deploy/05-operational-foundations/phase-04-security-governance/task-03-configure-security-baselines/powershell/Set-SecurityBaselines.ps1  (changes something: -WhatIf in the plan)
+#   security-logging             scripts/deploy/05-operational-foundations/phase-04-security-governance/task-04-enable-security-logging/powershell/Invoke-SecurityLogging-Orchestrated.ps1  (changes something: -WhatIf in the plan)
+#   azure-hybrid-benefit         scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-01-enable-azure-hybrid-benefit/powershell/Enable-AzureHybridBenefit.ps1  (changes something: -WhatIf in the plan)
+#   windows-server-subscription  scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-02-activate-windows-server-subscription/powershell/Invoke-WindowsServerSubscription-Orchestrated.ps1  (changes something: -WhatIf in the plan)
+#   enhanced-telemetry           scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-03-configure-enhanced-telemetry/powershell/Invoke-TelemetryConfiguration-Orchestrated.ps1  (changes something: -WhatIf in the plan)
+#
+# Stages
+#   Plan   Read only, and always before an apply. Every task that changes something runs with -WhatIf, the read-only tasks run as they are. The approver reads
+#          this stage's summary. A task that fails stops the run, and the evidence is published even then.
+#   Apply  The tasks that change something, for real, only for the parameter mode Apply, a deployment job in the approval environment (the variable
+#          AZL_ENVIRONMENT_OPERATIONS of variables/approval-environments.yml, bound when the pipeline is compiled, never a run parameter): add an Approvals check to that
+#          environment, and an Exclusive lock so two changes never run on the cluster at once (lockBehavior below). While the variable is empty, the stage
+#          ApprovalEnvironmentNotSet fails instead and nothing is changed.
+# Evidence: summary.md and the log or the report of each task are the pipeline artifacts (operational-foundations-plan, operational-foundations-report).
+#
+# Setup (names only, no value is in this file; task 05 of the CI/CD setup writes every value into variables/pipeline-settings.yml and variables/approval-environments.yml).
+#   Service connection  an Azure Resource Manager service connection with workload identity federation (no secret), named by AZL_SERVICE_CONNECTION
+#   Agent pool          a self-hosted pool (AZL_AGENT_POOL) with PowerShell 7 (pwsh) and a route to the cluster (WinRM, TCP 5985 or 5986)
+#   Variable group      AZL_VARIABLE_GROUP: this file reads AZL_POWERSHELL_YAML_VERSION, AZL_AZ_POWERSHELL_VERSION and AZL_AZ_KEYVAULT_VERSION from it
+#
+# Sources checked against the vendors' documentation:
+#   workload identity federation for the service connection (no secret): https://learn.microsoft.com/azure/devops/pipelines/library/connect-to-azure
+#   environments, approvals and checks, exclusive lock, lockBehavior: https://learn.microsoft.com/azure/devops/pipelines/process/approvals
+#   deployment job environment: https://learn.microsoft.com/azure/devops/pipelines/yaml-schema/jobs-deployment-environment
+#   PublishPipelineArtifact@1: https://learn.microsoft.com/azure/devops/pipelines/tasks/reference/publish-pipeline-artifact-v1
+name: operational-foundations-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger: none
+pr: none
+
+# Runs queue one after the other (with the Exclusive lock check on the environment), as GitHub's concurrency group and GitLab's resource_group.
+lockBehavior: sequential
+
+parameters:
+  - name: mode
+    displayName: 'Plan: read only, the tasks that change something with -WhatIf. Apply: the plan first, then the tasks that change something for real after approval'
+    type: string
+    default: Plan
+    values:
+      - Plan
+      - Apply
+  - name: only
+    displayName: 'Run only these task ids, comma-separated. none: every task'
+    type: string
+    default: none
+
+variables:
+  # AZL_AGENT_POOL, AZL_SERVICE_CONNECTION, AZL_INFRASTRUCTURE_FILE, AZL_HANDOFF_PATH and the variable group: generated from infrastructure.yml, bound at compile time.
+  - template: variables/pipeline-settings.yml
+  # AZL_ENVIRONMENT_OPERATIONS: the approval environment of the Apply stage, bound at compile time (not a run parameter).
+  - template: variables/approval-environments.yml
+
+stages:
+  - stage: Plan
+    displayName: 'Plan (read only)'
+    jobs:
+      - job: Plan
+        displayName: 'Plan (nothing is changed)'
+        pool:
+          name: ${{ variables.AZL_AGENT_POOL }}
+          demands:
+            - pwsh
+        # Reads Azure and the cluster and changes nothing: the toolkit's limit for a read-only run, not a figure from Microsoft.
+        timeoutInMinutes: 120
+        steps:
+          - checkout: self
+
+          - task: AzurePowerShell@5
+            displayName: 'Plan (nothing is changed)'
+            inputs:
+              azureSubscription: ${{ variables.AZL_SERVICE_CONNECTION }}
+              azurePowerShellVersion: OtherVersion
+              preferredAzurePowerShellVersion: $(AZL_AZ_POWERSHELL_VERSION)
+              pwsh: true
+              ScriptType: InlineScript
+              Inline: |
+                $modules = [ordered]@{ 'powershell-yaml' = $env:AZL_POWERSHELL_YAML_VERSION; 'Az.KeyVault' = $env:AZL_AZ_KEYVAULT_VERSION }
+                foreach ($m in $modules.GetEnumerator()) { if (-not (Get-Module -ListAvailable $m.Key | Where-Object Version -EQ $m.Value)) { Install-Module $m.Key -RequiredVersion $m.Value -Scope CurrentUser -Force -Repository PSGallery } }
+                Set-StrictMode -Version Latest
+                $ErrorActionPreference = "Stop"
+                $mode = "Plan"
+                $dir = "$(Agent.TempDirectory)/operational-foundations-plan"
+                $tasks = @(
+                  @{ Id = "sdn-prerequisites"; Script = "scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-01-validate-sdn-prerequisites/powershell/Invoke-SdnPrerequisites-Orchestrated.ps1"; Change = $false; Output = "LogPath" }
+                  @{ Id = "network-security-groups"; Script = "scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-02-configure-network-security-groups/powershell/Invoke-SdnIntegration-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "hci-insights"; Script = "scripts/deploy/05-operational-foundations/phase-02-monitoring-observability/task-03-enable-hci-insights/powershell/Enable-HciInsights.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "defender-for-cloud"; Script = "scripts/deploy/05-operational-foundations/phase-04-security-governance/task-01-enable-defender-for-cloud/powershell/Enable-DefenderForCloud.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "security-baselines"; Script = "scripts/deploy/05-operational-foundations/phase-04-security-governance/task-03-configure-security-baselines/powershell/Set-SecurityBaselines.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "security-logging"; Script = "scripts/deploy/05-operational-foundations/phase-04-security-governance/task-04-enable-security-logging/powershell/Invoke-SecurityLogging-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "azure-hybrid-benefit"; Script = "scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-01-enable-azure-hybrid-benefit/powershell/Enable-AzureHybridBenefit.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "windows-server-subscription"; Script = "scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-02-activate-windows-server-subscription/powershell/Invoke-WindowsServerSubscription-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                  @{ Id = "enhanced-telemetry"; Script = "scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-03-configure-enhanced-telemetry/powershell/Invoke-TelemetryConfiguration-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                )
+                $only = @($env:RUN_ONLY -split "\s*,\s*" | Where-Object { $_ -and $_ -ne "none" })
+                $unknown = @($only | Where-Object { $_ -notin $tasks.Id })
+                if ($unknown.Count) { throw ("Unknown task id: {0}. Known: {1}." -f ($unknown -join ", "), ($tasks.Id -join ", ")) }
+                New-Item -ItemType Directory -Path $dir -Force | Out-Null
+                $rows = [System.Collections.Generic.List[string]]::new()
+                $exit = 0
+                foreach ($t in $tasks) {
+                  if ($only.Count -and $t.Id -notin $only) { continue }
+                  if ($t.ContainsKey("OnlyWhenNamed") -and $t.Id -notin $only) { continue }
+                  if ($mode -eq "Apply" -and -not $t.Change) { continue }
+                  $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE }
+                  if ($t.Output -eq "LogPath") { $p.LogPath = Join-Path $dir ($t.Id + ".log") } else { $p.OutputPath = Join-Path $dir $t.Id }
+                  if ($t.ContainsKey("Env")) { foreach ($k in $t.Env.Keys) { $v = [Environment]::GetEnvironmentVariable($t.Env[$k]); if (-not $v -or $v -eq "none") { throw ("{0} needs the input {1}." -f $t.Id, $t.Env[$k]) }; $p[$k] = $v } }
+                  $how = "run"
+                  if ($mode -eq "Plan" -and $t.Change) { $p.WhatIf = $true; $how = "WhatIf" }
+                  $global:LASTEXITCODE = 0
+                  try { & $t.Script @p; $code = $LASTEXITCODE } catch { Write-Host $_.Exception.Message; $code = 1 }
+                  $rows.Add(("| {0} | {1} | {2} |" -f $t.Id, $how, $code))
+                  if ($code) { $exit = $code; break }
+                }
+                $lines = @("# Azure Local operational foundations (Part 5) ($mode)", "", "| Task | How | Exit code |", "| --- | --- | --- |") + $rows
+                Set-Content -LiteralPath (Join-Path $dir "summary.md") -Value $lines
+                exit $exit
+            env:
+              RUN_ONLY: ${{ parameters.only }}
+              AZL_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}
+
+          - pwsh: |
+              $s = "$(Agent.TempDirectory)/operational-foundations-plan/summary.md"
+              if (Test-Path $s) { Write-Host "##vso[task.uploadsummary]$s" }
+            displayName: 'Summary (the approver reads this)'
+            condition: always()
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish the plan evidence'
+            condition: always()
+            inputs:
+              targetPath: $(Agent.TempDirectory)/operational-foundations-plan
+              artifact: operational-foundations-plan
+              publishLocation: pipeline
+
+  # A change was asked for, but no approval environment is set in variables/approval-environments.yml: nothing is changed, and the run says why.
+  - ${{ if and(eq(parameters.mode, 'Apply'), eq(variables.AZL_ENVIRONMENT_OPERATIONS, '')) }}:
+      - stage: ApprovalEnvironmentNotSet
+        displayName: 'Apply: no approval environment is set'
+        dependsOn: Plan
+        jobs:
+          - job: Refuse
+            displayName: 'Refuse: no approval environment is set'
+            pool:
+              name: ${{ variables.AZL_AGENT_POOL }}
+              demands:
+                - pwsh
+            # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
+            timeoutInMinutes: 5
+            steps:
+              - pwsh: |
+                  Write-Error 'The Apply stage changes the cluster, so it runs only behind the approval environment. Set AZL_ENVIRONMENT_OPERATIONS (devops.pipelines.environments.operations) in pipelines/azure-devops/variables/approval-environments.yml, then run again. Nothing was changed.'
+                  exit 1
+                displayName: 'No approval environment is set: nothing is changed'
+
+  - ${{ if and(eq(parameters.mode, 'Apply'), ne(variables.AZL_ENVIRONMENT_OPERATIONS, '')) }}:
+      - stage: Apply
+        displayName: 'Apply (needs approval)'
+        dependsOn: Plan
+        lockBehavior: sequential
+        jobs:
+          # A deployment job: the environment's Approvals check is the gate.
+          - deployment: Apply
+            displayName: 'Apply'
+            # The name is a variable of a YAML file of the repository, so the queuer cannot choose it.
+            environment: ${{ variables.AZL_ENVIRONMENT_OPERATIONS }}
+            pool:
+              name: ${{ variables.AZL_AGENT_POOL }}
+              demands:
+                - pwsh
+            # The storage and high availability tests wait for the cluster: the toolkit's limit, not a figure from Microsoft.
+            timeoutInMinutes: 480
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - checkout: self
+
+                    - task: AzurePowerShell@5
+                      displayName: 'Change the system'
+                      inputs:
+                        azureSubscription: ${{ variables.AZL_SERVICE_CONNECTION }}
+                        azurePowerShellVersion: OtherVersion
+                        preferredAzurePowerShellVersion: $(AZL_AZ_POWERSHELL_VERSION)
+                        pwsh: true
+                        ScriptType: InlineScript
+                        Inline: |
+                          $modules = [ordered]@{ 'powershell-yaml' = $env:AZL_POWERSHELL_YAML_VERSION; 'Az.KeyVault' = $env:AZL_AZ_KEYVAULT_VERSION }
+                          foreach ($m in $modules.GetEnumerator()) { if (-not (Get-Module -ListAvailable $m.Key | Where-Object Version -EQ $m.Value)) { Install-Module $m.Key -RequiredVersion $m.Value -Scope CurrentUser -Force -Repository PSGallery } }
+                          Set-StrictMode -Version Latest
+                          $ErrorActionPreference = "Stop"
+                          $mode = "Apply"
+                          $dir = "$(Agent.TempDirectory)/operational-foundations-apply"
+                          $tasks = @(
+                            @{ Id = "sdn-prerequisites"; Script = "scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-01-validate-sdn-prerequisites/powershell/Invoke-SdnPrerequisites-Orchestrated.ps1"; Change = $false; Output = "LogPath" }
+                            @{ Id = "network-security-groups"; Script = "scripts/deploy/05-operational-foundations/phase-01-sdn-deployment/task-02-configure-network-security-groups/powershell/Invoke-SdnIntegration-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "hci-insights"; Script = "scripts/deploy/05-operational-foundations/phase-02-monitoring-observability/task-03-enable-hci-insights/powershell/Enable-HciInsights.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "defender-for-cloud"; Script = "scripts/deploy/05-operational-foundations/phase-04-security-governance/task-01-enable-defender-for-cloud/powershell/Enable-DefenderForCloud.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "security-baselines"; Script = "scripts/deploy/05-operational-foundations/phase-04-security-governance/task-03-configure-security-baselines/powershell/Set-SecurityBaselines.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "security-logging"; Script = "scripts/deploy/05-operational-foundations/phase-04-security-governance/task-04-enable-security-logging/powershell/Invoke-SecurityLogging-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "azure-hybrid-benefit"; Script = "scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-01-enable-azure-hybrid-benefit/powershell/Enable-AzureHybridBenefit.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "windows-server-subscription"; Script = "scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-02-activate-windows-server-subscription/powershell/Invoke-WindowsServerSubscription-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                            @{ Id = "enhanced-telemetry"; Script = "scripts/deploy/05-operational-foundations/phase-05-licensing-telemetry/task-03-configure-enhanced-telemetry/powershell/Invoke-TelemetryConfiguration-Orchestrated.ps1"; Change = $true; Output = "LogPath" }
+                          )
+                          $only = @($env:RUN_ONLY -split "\s*,\s*" | Where-Object { $_ -and $_ -ne "none" })
+                          $unknown = @($only | Where-Object { $_ -notin $tasks.Id })
+                          if ($unknown.Count) { throw ("Unknown task id: {0}. Known: {1}." -f ($unknown -join ", "), ($tasks.Id -join ", ")) }
+                          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+                          $rows = [System.Collections.Generic.List[string]]::new()
+                          $exit = 0
+                          foreach ($t in $tasks) {
+                            if ($only.Count -and $t.Id -notin $only) { continue }
+                            if ($t.ContainsKey("OnlyWhenNamed") -and $t.Id -notin $only) { continue }
+                            if ($mode -eq "Apply" -and -not $t.Change) { continue }
+                            $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE }
+                            if ($t.Output -eq "LogPath") { $p.LogPath = Join-Path $dir ($t.Id + ".log") } else { $p.OutputPath = Join-Path $dir $t.Id }
+                            if ($t.ContainsKey("Env")) { foreach ($k in $t.Env.Keys) { $v = [Environment]::GetEnvironmentVariable($t.Env[$k]); if (-not $v -or $v -eq "none") { throw ("{0} needs the input {1}." -f $t.Id, $t.Env[$k]) }; $p[$k] = $v } }
+                            $how = "run"
+                            if ($mode -eq "Plan" -and $t.Change) { $p.WhatIf = $true; $how = "WhatIf" }
+                            $global:LASTEXITCODE = 0
+                            try { & $t.Script @p; $code = $LASTEXITCODE } catch { Write-Host $_.Exception.Message; $code = 1 }
+                            $rows.Add(("| {0} | {1} | {2} |" -f $t.Id, $how, $code))
+                            if ($code) { $exit = $code; break }
+                          }
+                          $lines = @("# Azure Local operational foundations (Part 5) ($mode)", "", "| Task | How | Exit code |", "| --- | --- | --- |") + $rows
+                          Set-Content -LiteralPath (Join-Path $dir "summary.md") -Value $lines
+                          exit $exit
+                      env:
+                        RUN_ONLY: ${{ parameters.only }}
+                        AZL_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}
+
+                    - pwsh: |
+                        $s = "$(Agent.TempDirectory)/operational-foundations-apply/summary.md"
+                        if (Test-Path $s) { Write-Host "##vso[task.uploadsummary]$s" }
+                      displayName: 'Summary'
+                      condition: always()
+
+                    - task: PublishPipelineArtifact@1
+                      displayName: 'Publish the evidence'
+                      condition: always()
+                      inputs:
+                        targetPath: $(Agent.TempDirectory)/operational-foundations-apply
+                        artifact: operational-foundations-report
+                        publishLocation: pipeline

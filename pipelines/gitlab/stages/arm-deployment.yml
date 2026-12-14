@@ -44,7 +44,7 @@
 # a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
 
 stages:
   - arm-plan
@@ -62,6 +62,11 @@ variables:
   # The directory the OS configuration pipeline's report artifact lands in when it is fetched (the toolkit's artifact name); not used when missing.
   OS_CONFIGURATION_REPORT: os-configuration-report
   HANDOFF_FILE: ''
+  # true: download the artifact of the latest successful pre-cluster-verify job on PRECLUSTER_REF (the Jobs API, authenticated with the job token) and read the gate
+  # result from it; false: read it from the report folder of the master file, on the same runner. The API call is documented for Premium and Ultimate
+  # (https://docs.gitlab.com/api/job_artifacts/), where the other cross-pipeline route, needs:project, is documented for Premium and Ultimate too.
+  PRECLUSTER_FETCH: 'false'
+  PRECLUSTER_REF: $CI_DEFAULT_BRANCH
   REPORT_DIRECTORY: arm-deployment-report
 
 .arm-deployment:
@@ -88,6 +93,15 @@ variables:
         $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = $env:ARM_STEP_MODE; ReportDirectory = "$env:REPORT_DIRECTORY/$env:ARM_STEP_DIRECTORY" }
         if ($env:OS_CONFIGURATION_REPORT -and (Test-Path -LiteralPath $env:OS_CONFIGURATION_REPORT)) { $p.OsConfigurationReport = $env:OS_CONFIGURATION_REPORT }
         if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
+        if ($env:PRECLUSTER_FETCH -eq "true") {
+          $uri = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/jobs/artifacts/$env:PRECLUSTER_REF/download?job=pre-cluster-verify&job_token=$env:CI_JOB_TOKEN"
+          Invoke-WebRequest -Uri $uri -OutFile pre-cluster-verification.zip -ErrorAction Stop
+          Expand-Archive -LiteralPath pre-cluster-verification.zip -DestinationPath pre-cluster-verification -Force
+          $gate = Get-ChildItem -LiteralPath pre-cluster-verification -Recurse -Filter report.json | Select-Object -First 1
+          if (-not $gate) { throw "The pre-cluster verification artifact has no report.json." }
+          @{ preClusterVerificationReportDirectory = $gate.DirectoryName } | ConvertTo-Json | Set-Content -LiteralPath arm-settings.json
+          $p.SettingsFile = (Resolve-Path -LiteralPath arm-settings.json).Path
+        }
         if ($env:ARM_STEP_MODE -eq "Deploy" -and $env:ARM_RESUME -eq "true") { $p.Resume = $true }
         if ($env:ARM_STEP_MODE -eq "Deploy" -and $env:ARM_ACKNOWLEDGE) { $p.AcknowledgeKnownIssues = $env:ARM_ACKNOWLEDGE }
         & $env:ARM_SCRIPT @p

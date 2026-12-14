@@ -290,10 +290,29 @@ stages:
                           pip install -r (Get-ChildItem -LiteralPath (Join-Path $root 'azure/azcollection') -Filter 'requirements*.txt' | Select-Object -First 1).FullName
                           ansible-playbook -i inventory/hosts.yml playbooks/05-management-vms.yml
                           ansible-playbook -i inventory/hosts.yml playbooks/01-ad-preparation.yml
-                          ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$(Build.SourcesDirectory)/$env:IAC_INFRASTRUCTURE_FILE"
-                          ansible-playbook -i inventory/hosts.yml playbooks/03-arc-registration.yml
+                          # Playbook 02: the role defaults to the phase both with approved false, which stops at an approval prompt no pipeline can answer. The approval is
+                          # explicit: the plan first (a blocked node stops the job), then the apply with approved true, and the approval itself is the Approvals check of the
+                          # environment of this deployment job. The storage wipe and the bootstrap keep their own approvals in the os-configuration pipeline.
+                          ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$(Build.SourcesDirectory)/$env:IAC_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=plan"
+                          ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$(Build.SourcesDirectory)/$env:IAC_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=apply" -e "azurelocal_os_configuration_approved=true"
+                          # Arc registration: the PowerShell script, signed in by the federated service connection (Az context above), not the Ansible role arc-registration,
+                          # which still needs spn_client_secret (playbook 03) and the toolkit uses no client secret. The Ansible route stays blocked until the owner decides how
+                          # the role signs in without a secret; the role and playbook 03 are not changed here.
+                          Set-Location $(Build.SourcesDirectory)
+                          foreach ($mode in 'Plan', 'Apply') {
+                            ./scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1 -InfrastructureFile $env:IAC_INFRASTRUCTURE_FILE -Mode $mode -ReportDirectory "$(Agent.TempDirectory)/arc-registration/$mode"
+                            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                          }
                       env:
                         IAC_INFRASTRUCTURE_FILE: ${{ variables.AZL_INFRASTRUCTURE_FILE }}
+
+                    - task: PublishPipelineArtifact@1
+                      displayName: 'Publish the Arc registration evidence'
+                      condition: always()
+                      inputs:
+                        targetPath: $(Agent.TempDirectory)/arc-registration
+                        artifact: arc-registration-report
+                        publishLocation: pipeline
 
       # =========================================================================
       # Stage: Configure Operations

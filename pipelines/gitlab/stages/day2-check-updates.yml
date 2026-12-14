@@ -36,7 +36,7 @@
 # devops.pipelines.schedules.check_for_updates), the web form or the API, never from a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(schedule|web|api|parent_pipeline)$/'
 
 stages:
   - day2-check-updates
@@ -68,7 +68,7 @@ variables:
 day2-check-updates-azure:
   extends: .day2-check-updates
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && $UPDATECHECK_SOURCE == "azure"'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(schedule|web|api|parent_pipeline)$/ && $UPDATECHECK_SOURCE == "azure"'
   # OIDC: GitLab issues a token the Azure app registration trusts (federated credential, audience api://AzureADTokenExchange).
   id_tokens:
     ARM_OIDC_TOKEN:
@@ -92,7 +92,7 @@ day2-check-updates-azure:
 day2-check-updates-cluster:
   extends: .day2-check-updates
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && $UPDATECHECK_SOURCE == "cluster"'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(schedule|web|api|parent_pipeline)$/ && $UPDATECHECK_SOURCE == "cluster"'
   before_script:
     - pwsh -NoProfile -Command '. ./pipelines/gitlab/Use-AzlGitLabTool.ps1 -Tool Modules -PowerShellYamlVersion $env:AZL_POWERSHELL_YAML_VERSION'
   script:

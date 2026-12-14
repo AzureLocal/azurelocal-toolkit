@@ -25,7 +25,7 @@
 # a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
 
 stages:
   - validate
@@ -33,6 +33,7 @@ stages:
   - deploy-foundation
   - configure-onprem
   - configure-operations
+  - launch-pipelines
 
 variables:
   TF_ROOT: "${CI_PROJECT_DIR}/src/terraform/environments/azure-local"
@@ -58,3 +59,5 @@ include:
   - local: 'pipelines/gitlab/stages/configure-onprem.yml'
   - local: 'pipelines/gitlab/stages/configure-operations.yml'
   - local: 'pipelines/gitlab/stages/deploy-cicd-infra.yml'
+  # Every other pipeline of the toolkit, as a manual job that starts it as a child pipeline.
+  - local: 'pipelines/gitlab/stages/launcher.yml'

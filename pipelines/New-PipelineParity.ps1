@@ -61,9 +61,12 @@ $Catalog = [ordered]@{
     'day2-update'              = @{ GitHub = @('pipelines/github-actions/day2-update.yml'); GitLab = @('pipelines/gitlab/stages/day2-update.yml'); AzureDevOps = @('pipelines/azure-devops/day2-update.yml') }
     'day2-node-maintenance'    = @{ GitHub = @('pipelines/github-actions/day2-node-maintenance.yml'); GitLab = @('pipelines/gitlab/stages/day2-node-maintenance.yml'); AzureDevOps = @('pipelines/azure-devops/day2-node-maintenance.yml') }
     'day2-cluster-operations'  = @{ GitHub = @('pipelines/github-actions/day2-cluster-operations.yml'); GitLab = @('pipelines/gitlab/stages/day2-cluster-operations.yml'); AzureDevOps = @('pipelines/azure-devops/day2-cluster-operations.yml') }
+    'operational-foundations'  = @{ GitHub = @('pipelines/github-actions/operational-foundations.yml'); GitLab = @('pipelines/gitlab/stages/operational-foundations.yml'); AzureDevOps = @('pipelines/azure-devops/operational-foundations.yml') }
+    'testing-validation'       = @{ GitHub = @('pipelines/github-actions/testing-validation.yml'); GitLab = @('pipelines/gitlab/stages/testing-validation.yml'); AzureDevOps = @('pipelines/azure-devops/testing-validation.yml') }
+    'handover'                 = @{ GitHub = @('pipelines/github-actions/handover.yml'); GitLab = @('pipelines/gitlab/stages/handover.yml'); AzureDevOps = @('pipelines/azure-devops/handover.yml') }
 }
-# Files that are not a pipeline of their own: the Azure DevOps compile-time settings and the GitLab tool installer.
-$Support = @('pipelines/azure-devops/variables/approval-environments.yml', 'pipelines/azure-devops/variables/pipeline-settings.yml')
+# Files that are not a pipeline of their own: the Azure DevOps compile-time settings and the GitLab launcher (it only starts the other pipelines as child pipelines).
+$Support = @('pipelines/azure-devops/variables/approval-environments.yml', 'pipelines/azure-devops/variables/pipeline-settings.yml', 'pipelines/gitlab/stages/launcher.yml')
 $Platforms = [ordered]@{ GitHub = 'GitHub Actions'; GitLab = 'GitLab CI'; AzureDevOps = 'Azure DevOps' }
 
 function Get-CodeText([string]$Relative) {
@@ -95,7 +98,7 @@ function Get-PipelineFact([string]$Platform, [string[]]$Files) {
         'GitHub' { ($code -match '(?m)^\s+workflow_dispatch:') -and ($code -notmatch '(?m)^\s+(push|pull_request):') }
         'AzureDevOps' { ($code -match '(?m)^trigger: none') -and ($code -match '(?m)^pr: none') }
         # GitLab: the workflow rule of the pipeline file creates a pipeline only from the web form, the API (or the project schedule).
-        default { $code -match "(?m)^workflow:\n  rules:\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\((schedule\|)?web\|api\)\`$/'" }
+        default { $code -match "(?m)^workflow:\n  rules:\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\((schedule\|)?web\|api\|parent_pipeline\)\`$/'" }
     }
     [pscustomobject]@{
         Files        = $Files
@@ -169,7 +172,7 @@ foreach ($r in $rows) {
 $null = $sb.AppendLine()
 $null = $sb.AppendLine('## Pipeline files that are not in the table')
 $null = $sb.AppendLine()
-if ($unlisted.Count -eq 0) { $null = $sb.AppendLine('None. The support files are `azure-devops/variables/pipeline-settings.yml` and `azure-devops/variables/approval-environments.yml`.') }
+if ($unlisted.Count -eq 0) { $null = $sb.AppendLine('None. The support files are `azure-devops/variables/pipeline-settings.yml`, `azure-devops/variables/approval-environments.yml` and `gitlab/stages/launcher.yml` (the manual jobs that start every other GitLab pipeline as a child pipeline).') }
 else { foreach ($u in $unlisted) { $null = $sb.AppendLine("- ``$u`` (NOT LISTED: add it to the catalog of New-PipelineParity.ps1)") } }
 $text = $sb.ToString().Replace("`r`n", "`n")
 
