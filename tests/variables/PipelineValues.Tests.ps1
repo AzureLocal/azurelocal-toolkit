@@ -99,6 +99,8 @@ BeforeAll {
         POST_DEPLOYMENT_CONTINUE_ON_WARNING = '^false$'; POST_DEPLOYMENT_STEP_MODE = '^(Plan|Apply)$'; POST_DEPLOYMENT_STEP_DIRECTORY = '^(plan|apply)$'
         # stage 05 to 08 and handover pipelines (GitLab): the safe first choice of each run variable, and the pre-cluster artifact fetch left off
         HANDOVER_MODE = '^Plan$'; OPERATIONAL_FOUNDATIONS_MODE = '^Plan$'; TESTING_VALIDATION_MODE = '^Plan$'; PRECLUSTER_FETCH = '^false$'; PRECLUSTER_REF = '^\$CI_DEFAULT_BRANCH$'
+        # ZTP hand-off fetch of os-configuration, left off by default
+        HANDOFF_FETCH = '^false$'; HANDOFF_REF = '^\$CI_DEFAULT_BRANCH$'; HANDOFF_JOB = '^execute$'
         CUSTOMER_TENANT_ID = '^\$HANDOVER_CUSTOMER_TENANT_ID$'; CUSTOMER_ADMIN_UPN = '^\$HANDOVER_CUSTOMER_ADMIN_UPN$'
         RUN_ONLY = '^\$(HANDOVER|OPERATIONAL_FOUNDATIONS|TESTING_VALIDATION)_ONLY$'; HANDOVER_CUSTOMER_TENANT_ID = '^$'; HANDOVER_CUSTOMER_ADMIN_UPN = '^$'; HANDOVER_ONLY = '^$'; OPERATIONAL_FOUNDATIONS_ONLY = '^$'; TESTING_VALIDATION_ONLY = '^$'
         checkAzureScript = '^scripts/'; checkClusterScript = '^scripts/'; updateScript = '^scripts/'; maintenanceScript = '^scripts/'; operationsScript = '^scripts/'

@@ -35,7 +35,7 @@ Where a source page gives a "Who" or "Checked" column, this page keeps its meani
 | **OS configuration** | The signed-in Az context (`Connect-AzAccount`) | Azure Connected Machine Resource Administrator and Reader on the Arc machines' resource group; Key Vault Secrets User on the management vault. No storage account and no storage role: the SBE package does not travel through Azure. (OS/ARM page, Azure roles) | Default (WinRM): a path from the host that runs the script to the nodes' management subnet (TCP 5985, or 5986 with HTTPS). With `-Transport ArcRunCommand` (only when asked for, and once for the firewall bootstrap): HTTPS to Azure only; no path to the nodes. SBE package, by `hardware.sbe.delivery`: `skip` (opt out) none; `winrm_copy` (default when a package path is set) TCP 5985 from the host that runs the script to every node; `node_pull` the nodes reach a read-only HTTPS or SMB location (see SBE delivery below). (OS/ARM page, SBE; Code) |
 | **ARM Validate/Deploy** | The signed-in Az context | Azure Stack HCI Administrator and Reader on the resource group; Key Vault Data Access Administrator, Key Vault Secrets Officer and Key Vault Contributor; Storage Account Contributor. (OS/ARM page, Azure roles) | HTTPS to `management.azure.com`, `login.microsoftonline.com`, `*.vault.azure.net`; on execute `raw.githubusercontent.com`; `aka.ms` for the SBE manifest. (OS/ARM page, Operator host) |
 | **Sonar** | The signed-in Az context on the workstation; a separate log account on the seed node | Reader on the resource group (and on the edge machine's Arc resource group if different); secret get on the vault only with `credential.source: keyvault`. (Sonar README, Requirements) | HTTPS to Azure; for live logs WinRM 5985/5986 or SSH 22 to the seed node. Sonar's page listens on localhost only. (Sonar README, Requirements) |
-| **Pipeline runner** | A service principal with a federated credential (OIDC), or a certificate in Key Vault; never a client secret (pattern below) | Resource-group-scope roles only; never subscription scope. | The VPN to the lab for the BMCs and the provisioning network; HTTPS to Azure. |
+| **Pipeline runner** | A service principal with a federated credential (OIDC); a certificate kept in Key Vault is the documented second choice but is not implemented in the pipelines (see Certificate sign-in design in pipelines/README.md); never a client secret | Resource-group-scope roles only; never subscription scope. | The VPN to the lab for the BMCs and the provisioning network; HTTPS to Azure. |
 
 ## The deployment identity model
 
@@ -44,7 +44,7 @@ One model applies to every tool and every pipeline. A managed identity is **not 
 | Order | Service principal credential | Where it lives |
 | --- | --- | --- |
 | 1 | **Federated credential (OpenID Connect).** The pipeline presents its own short-lived token; there is nothing to store or rotate. | On the app registration: one federated credential per repository and environment (`azure.automation_identity.federated_credential`). |
-| 2 | **Certificate.** Used where a federated credential is not possible (for example a runner outside a supported platform). | The certificate and its private key in Key Vault; the thumbprint in `azure.automation_identity.certificate_thumbprint`. |
+| 2 | **Certificate.** Not implemented in the toolkit pipelines yet; the design and the gaps are in the Certificate sign-in design section of [pipelines/README.md](../pipelines/README.md#certificate-sign-in-design-not-implemented). Used where a federated credential is not possible (for example a runner outside a supported platform). | The certificate and its private key in Key Vault; the thumbprint in `azure.automation_identity.certificate_thumbprint`. |
 | Never | A client secret. Do not create one, and do not store `ARM_CLIENT_SECRET` as a masked or protected variable. | |
 
 Rules that go with it:
@@ -52,7 +52,7 @@ Rules that go with it:
 - **Separate identities for Arc registration and for deployment.** The identity that registers the machines with Azure Arc (Phase 04) is not the identity that runs the cluster deployment (Phase 05) and the pipelines. Each has its own roles and its own credential.
 - **Least privilege.** Roles at resource-group scope wherever Azure allows it; a subscription-scope role only for what Azure requires at that scope (provider and feature registration, done once by someone else). No Owner on the subscription for an identity that runs unattended.
 - **A person who deploys by hand signs in as themselves** (`Connect-AzAccount`, `az login`) and needs the same roles; nothing is stored.
-- The toolkit pipelines still carry a legacy `client_secret` method (`devops.authentication.method`). It is retained only so existing runs keep working; set `oidc` and remove the secret.
+- The toolkit pipelines have no client secret method. `devops.authentication.method` accepts `oidc`; a file that asks for `client_secret` is refused by tasks 01 and 05 with exit code 2.
 
 ## Account access matrix
 
@@ -145,7 +145,7 @@ This section describes a design in generic terms. It is a pattern, not a verifie
 
 ### The pattern
 
-- **The runner:** a Linux VM in a DevOps subscription, signing in as a **service principal** with a federated credential (OIDC) where the platform offers one, or a certificate kept in Key Vault otherwise; no client secret, nothing stored on the VM. Azure Local deployment does not support a managed identity.
+- **The runner:** a Linux VM in a DevOps subscription, signing in as a **service principal** with a federated credential (OIDC) where the platform offers one, or, once it is built, a certificate kept in Key Vault (not implemented yet; see Certificate sign-in design in pipelines/README.md); no client secret, nothing stored on the VM. Azure Local deployment does not support a managed identity.
 - **The network:** the runner's VNet is peered to the hub VNet that holds the VPN gateway. On the spoke side the peering sets `useRemoteGateways`; on the hub side it sets `allowGatewayTransit`.
 - **The service principal holds only resource-group-scope roles.** On the cluster resource group: Contributor and Role Based Access Control Administrator. On the vault: Key Vault Secrets User. It holds **no subscription-scope role**. Provider and feature registration (once per subscription) is done by someone else, as the ZTP prerequisites require.
 - **The Azure Local managed resource group is protected by an Azure deny assignment**, so no role can be granted on it. The identity needs none there.
@@ -207,7 +207,7 @@ Reading the results: step 2 working means the role and the vault's network acces
 | Scan finds no maintenance environment | No DHCP lease on the provisioning network, no path on TCP 20001, or the scan range is wrong | DHCP must answer on the provisioning network; open 20001 from the host; narrow `provisioning_dhcp_range` to the pool, or set `maintenance_address`. The Device stage scans for up to 30 minutes. | ZTP prerequisites, Network and Ports |
 | Bootstrap times out; no voucher written | The machine never reached Azure: no DHCP, or 443/80 blocked, or HTTPS inspection on the path | Open Learn's firewall list; remove HTTPS inspection for those endpoints. | ZTP prerequisites, Network and Ports |
 | Runner can ping the management gateway but not the BMC | The tunnel works but the BMC network isn't routed or allowed: the firewall's return route or tunnel selectors lack the runner's range, or the BMC subnet isn't in the policy | Test TCP 443 to the BMC (check 3). Ask the network team to route the runner's range back over the tunnel and add the prefix to the tunnel policy. | this page |
-| Runner can't sign in as the service principal | The federated credential's issuer, subject or audience doesn't match the token; the certificate is missing or expired; or no role on the resource group | Match the federated credential to the token character for character, or renew the certificate in Key Vault, and assign the resource-group roles. | this page |
+| Runner can't sign in as the service principal | The federated credential's issuer, subject or audience doesn't match the token; the certificate is missing or expired; or no role on the resource group | Match the federated credential to the token character for character, or, where a certificate sign-in has been set up outside the toolkit pipelines (not implemented there), renew that certificate, and assign the resource-group roles. | this page |
 
 ## Azure Policy and Defender during provisioning
 

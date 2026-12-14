@@ -24,8 +24,8 @@
 #   AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE  devops.pipelines.environments.os_configuration_clear_storage (the second approval of a wipe)
 #   AZL_INFRASTRUCTURE_FILE devops.pipelines.infrastructure_file (the master infrastructure.yml in the repository)
 #   AZL_HANDOFF_PATH        devops.pipelines.handoff_path: a handoff file or a directory of *.ztp-handoff.json in the repository (not used
-#                           when missing), or the artifact of the ZTP pipeline (add `needs: [{ pipeline: ..., job: ..., artifacts: true }]`
-#                           or a `dependencies` entry below)
+#                           when missing), or the artifact of the job HANDOFF_JOB of the ZTP pipeline in this project, fetched when
+#                           HANDOFF_FETCH is true (that job must publish the folder ztp-handoff/ as artifacts)
 #   AZL_POWERSHELL_YAML_VERSION, AZL_AZ_POWERSHELL_VERSION, AZL_AZ_KEYVAULT_VERSION  devops.pipelines.tool_versions.*
 # The transport, the storage wipe and the bootstrap route are read by the script from the master file; this file overrides none of them.
 # No secret is stored here. The nodes' local administrator password is read from the Key Vault named by identity.local_admin.password.
@@ -52,6 +52,12 @@ stages:
 variables:
   OSCONFIG_SCRIPT: scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Invoke-AzureLocalOsConfiguration.ps1
   REPORT_DIRECTORY: os-configuration-report
+  # Opt in to the latest successful ZTP job artifact on the selected ref.
+  # Artifacts by ref and job: https://docs.gitlab.com/api/job_artifacts/
+  # The job token needs no allowlist for the same project: https://docs.gitlab.com/ci/jobs/ci_job_token/
+  HANDOFF_FETCH: 'false'
+  HANDOFF_REF: $CI_DEFAULT_BRANCH
+  HANDOFF_JOB: execute
   # Set to 'true' when you play the apply job to approve the one-time WinRM bootstrap (bootstrap_transport arc, smb or auto) for this run.
   # Production and dmz do not bootstrap without it. An smb bootstrap needs a Windows runner.
   APPROVED_BOOTSTRAP: 'false'
@@ -84,6 +90,17 @@ os-configuration-plan:
       pwsh -NoProfile -Command '
         $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = "Plan"; ReportDirectory = "$env:REPORT_DIRECTORY/plan" }
         if ($env:AZL_HANDOFF_PATH -and (Test-Path -LiteralPath $env:AZL_HANDOFF_PATH)) { $p.HandoffPath = $env:AZL_HANDOFF_PATH }
+        if ($env:HANDOFF_FETCH -eq "true") {
+          $ref = [uri]::EscapeDataString($env:HANDOFF_REF)
+          $uri = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/jobs/artifacts/$ref/download?job=$env:HANDOFF_JOB&job_token=$env:CI_JOB_TOKEN"
+          Invoke-WebRequest -Uri $uri -OutFile ztp-handoff.zip -ErrorAction Stop
+          Expand-Archive -LiteralPath ztp-handoff.zip -DestinationPath ztp-handoff-download -Force
+          $files = @(Get-ChildItem -LiteralPath ztp-handoff-download -Filter "*.ztp-handoff.json" -File -Recurse)
+          if ($files.Count -eq 0) { throw "The ZTP artifact has no *.ztp-handoff.json file." }
+          $folders = @($files | ForEach-Object { $_.Directory.FullName } | Sort-Object -Unique)
+          if ($folders.Count -ne 1) { throw "The script reads one folder, not subfolders; the ZTP artifact has hand-off files in multiple folders." }
+          $p.HandoffPath = $folders[0]
+        }
         & $env:OSCONFIG_SCRIPT @p
         exit $LASTEXITCODE
       '
@@ -157,6 +174,17 @@ os-configuration-apply:
       pwsh -NoProfile -Command '
         $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = "Apply"; ReportDirectory = "$env:REPORT_DIRECTORY/apply"; ApprovedWipeList = "$env:REPORT_DIRECTORY/plan/wipe-list.json" }
         if ($env:AZL_HANDOFF_PATH -and (Test-Path -LiteralPath $env:AZL_HANDOFF_PATH)) { $p.HandoffPath = $env:AZL_HANDOFF_PATH }
+        if ($env:HANDOFF_FETCH -eq "true") {
+          $ref = [uri]::EscapeDataString($env:HANDOFF_REF)
+          $uri = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/jobs/artifacts/$ref/download?job=$env:HANDOFF_JOB&job_token=$env:CI_JOB_TOKEN"
+          Invoke-WebRequest -Uri $uri -OutFile ztp-handoff.zip -ErrorAction Stop
+          Expand-Archive -LiteralPath ztp-handoff.zip -DestinationPath ztp-handoff-download -Force
+          $files = @(Get-ChildItem -LiteralPath ztp-handoff-download -Filter "*.ztp-handoff.json" -File -Recurse)
+          if ($files.Count -eq 0) { throw "The ZTP artifact has no *.ztp-handoff.json file." }
+          $folders = @($files | ForEach-Object { $_.Directory.FullName } | Sort-Object -Unique)
+          if ($folders.Count -ne 1) { throw "The script reads one folder, not subfolders; the ZTP artifact has hand-off files in multiple folders." }
+          $p.HandoffPath = $folders[0]
+        }
         if ($env:APPROVED_BOOTSTRAP -eq "true") { $p.ApprovedBootstrap = $true }
         if ($env:CONFIRM_WIPE_DEPLOYED_CLUSTER -eq "true") { $p.ConfirmWipeDeployedCluster = $true }
         & $env:OSCONFIG_SCRIPT @p
