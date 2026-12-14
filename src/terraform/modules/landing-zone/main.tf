@@ -13,8 +13,26 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    # The Azure Verified Module of the resource groups uses AzAPI.
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.12"
+    }
   }
 }
+
+# -----------------------------------------------------------------------------
+# Azure Verified Modules (AVM) in this module, and what stays our own:
+#   - Resource groups: Azure/avm-res-resources-resourcegroup/azurerm 0.5.0 (below).
+#   - Management group tree: our own azurerm_management_group resources. The AVM pattern Azure/avm-ptn-alz/azurerm 0.24.0
+#     (Available) deploys the ALZ architecture of an architecture definition from the ALZ library (fixed group names, policy
+#     assets, the alz provider that reads the library at plan time). It has no input for a list of groups with names and parents of
+#     our own, so it does not fit landing_zone.management_groups[]. There is no AVM resource module for one management group
+#     (Azure/avm-res-management-managementgroup is Proposed, no release).
+#   - Subscription placement: our own association resource. Azure/avm-ptn-alz-sub-vending/azure 0.4.0 (Available) vends one
+#     subscription per call (alias, billing scope, network, budgets, role assignments); the toolkit only places existing
+#     subscriptions and never creates one, so the pattern adds an input surface the toolkit does not use.
+# -----------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
 # Management Group Hierarchy
@@ -140,10 +158,22 @@ resource "azurerm_management_group_subscription_association" "subscriptions" {
 # -----------------------------------------------------------------------------
 # Resource Groups — organized by function
 # -----------------------------------------------------------------------------
-resource "azurerm_resource_group" "groups" {
+# Each resource group is one call of the Azure Verified Module for resource groups.
+#   Module:  Azure/avm-res-resources-resourcegroup/azurerm
+#   Version: 0.5.0 (pinned exactly: a module below 1.0.0 may change in a minor release, AVM SNFR17)
+#   Status:  Available in the AVM Terraform resource module index
+#   Source:  https://registry.terraform.io/modules/Azure/avm-res-resources-resourcegroup/azurerm/0.5.0
+#            https://github.com/Azure/terraform-azurerm-avm-res-resources-resourcegroup
+# The module creates the group with the AzAPI provider in the subscription of the provider configuration; enable_telemetry is off.
+# -----------------------------------------------------------------------------
+module "resource_group" {
+  source  = "Azure/avm-res-resources-resourcegroup/azurerm"
+  version = "0.5.0"
+
   for_each = var.resource_groups
 
-  name     = each.value
-  location = var.location
-  tags     = var.tags
+  name             = each.value
+  location         = var.location
+  tags             = var.tags
+  enable_telemetry = false
 }

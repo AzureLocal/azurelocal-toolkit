@@ -24,10 +24,10 @@ output "azl_key_vault_id" {
 
 output "managed_identity_ids" {
   description = "Map of managed identity key to principal ID."
-  value       = { for k, mi in azurerm_user_assigned_identity.identities : k => mi.principal_id }
+  value       = { for k, mi in module.managed_identity : k => mi.principal_id }
 }
 
 output "managed_identity_client_ids" {
   description = "Map of managed identity key to client ID."
-  value       = { for k, mi in azurerm_user_assigned_identity.identities : k => mi.client_id }
+  value       = { for k, mi in module.managed_identity : k => mi.client_id }
 }
