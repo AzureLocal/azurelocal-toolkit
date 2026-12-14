@@ -60,7 +60,7 @@ BeforeAll {
 
 Describe 'Every Terraform variable is registered' {
     It 'the variables of <_> are registered, and every registered variable is declared' -ForEach @(
-        'src/terraform/environments/azure-local/variables.tf', 'src/terraform/environments/cicd-infra/variables.tf', 'src/terraform/backend/variables.tf',
+        'src/terraform/environments/azure-local/variables.tf', 'src/terraform/environments/azure-local-cluster/variables.tf', 'src/terraform/environments/cicd-infra/variables.tf', 'src/terraform/backend/variables.tf',
         'src/terraform/modules/landing-zone/variables.tf', 'src/terraform/modules/networking/variables.tf', 'src/terraform/modules/identity/variables.tf',
         'src/terraform/modules/monitoring/variables.tf', 'src/terraform/modules/security/variables.tf', 'src/terraform/modules/compute/variables.tf',
         'src/terraform/modules/cicd-runner/variables.tf', 'src/terraform/modules/resource-providers/variables.tf', 'src/terraform/modules/cost-budgets/variables.tf',
@@ -76,7 +76,7 @@ Describe 'Every Terraform variable is registered' {
 
     It 'finds every variables.tf under src/terraform (a new one must be listed above)' {
         $found = @(Get-ChildItem (Join-Path $script:Repo 'src\terraform') -Recurse -Filter variables.tf -File | Where-Object { $_.FullName -notmatch '\\\.terraform\\' } | ForEach-Object { Get-RelativePath $_.FullName })
-        $found.Count | Should -Be 14
+        $found.Count | Should -Be 15
     }
 
     It 'the backend settings of the cicd-infra example are the registered ones' {
@@ -344,10 +344,18 @@ Describe 'The generator, run on the example file' {
         $file = Join-Path $TestDrive 'plain.yml'
         Set-Content -LiteralPath $file -Value $text
         $out = Join-Path $TestDrive 'plain'
-        $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory $out
-        $r.Exit | Should -Be 0 -Because $r.Output
+        # AzureLocalCluster refuses a plain password by design, so it is left out here.
+        foreach ($target in 'AzureLocal', 'Backend', 'CicdInfra', 'Ansible') {
+            $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory $out -Argument @('-Target', $target)
+            $r.Exit | Should -Be 0 -Because $r.Output
+        }
         $all = (Get-ChildItem $out -Recurse -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
         $all | Should -Not -Match 'Plain-Secret-Value'
+
+        $clusterOut = Join-Path $TestDrive 'plain-cluster'
+        $cluster = Invoke-Generator -InfrastructureFile $file -OutputDirectory $clusterOut -Argument @('-Target', 'AzureLocalCluster')
+        $cluster.Exit | Should -Be 2
+        Join-Path $clusterOut 'terraform\azure-local-cluster' | Should -Not -Exist
     }
 
     It 'is idempotent: a second run changes nothing' {
@@ -482,6 +490,105 @@ Describe 'The generator, run on the example file' {
         $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory (Join-Path $TestDrive 'nolanding2') -Argument @('-Target', 'AzureLocal')
         $r.Exit | Should -Be 2 -Because $r.Output
         $r.Output | Should -Match 'landing_zone'
+    }
+
+    It 'writes the azure-local-cluster variables from the example, and skips that target when networking.intents is missing' {
+        $outputDirectory = Join-Path $TestDrive 'cluster-explicit'
+        $r = Invoke-Generator -InfrastructureFile $script:Example -OutputDirectory $outputDirectory -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 0 -Because $r.Output
+
+        $clusterDirectory = Join-Path $outputDirectory 'terraform/azure-local-cluster'
+        $jsonPath = Join-Path $clusterDirectory 'terraform.tfvars.json'
+        $backendPath = Join-Path $clusterDirectory 'backend.hcl'
+        $jsonPath | Should -Exist -Because $r.Output
+        $backendPath | Should -Exist -Because $r.Output
+
+        $jsonText = Get-Content $jsonPath -Raw
+        $tf = ConvertFrom-Json $jsonText -AsHashtable
+        $variablesPath = Join-Path $script:Repo 'src/terraform/environments/azure-local-cluster/variables.tf'
+        $declared = @(Get-TfVariableName $variablesPath)
+        @($tf.Keys | Where-Object { $_ -notin $declared }) | Should -BeNullOrEmpty -Because $r.Output
+        $required = @(
+            'tenant_id', 'subscription_id', 'location', 'resource_group_name',
+            'identity_model', 'storage_architecture', 'cluster_name', 'naming_prefix',
+            'custom_location_name', 'hci_resource_provider_object_id', 'servers',
+            'domain_fqdn', 'adou_path', 'dns_servers', 'default_gateway',
+            'subnet_mask', 'starting_address', 'ending_address', 'network_intents',
+            'storage_networks', 'storage_configuration_mode',
+            'witness_storage_account_name', 'keyvault_name', 'create_key_vault',
+            'deployment_user', 'local_admin_user',
+            'credentials_key_vault_resource_group_name',
+            'deployment_user_password_key_vault_name',
+            'deployment_user_password_secret_name',
+            'local_admin_password_key_vault_name',
+            'local_admin_password_secret_name'
+        )
+        @($required | Where-Object { -not $tf.Contains($_) }) | Should -BeNullOrEmpty -Because $r.Output
+
+        $infra = ConvertFrom-Yaml (Get-Content $script:Example -Raw) -Ordered
+        $tf.naming_prefix | Should -Be $infra.cluster.naming_prefix -Because $r.Output
+        $tf.domain_fqdn | Should -Be $infra.identity.active_directory.domain_fqdn -Because $r.Output
+        $tf.adou_path | Should -Be $infra.identity.active_directory.ou_path -Because $r.Output
+        ($tf.dns_servers -join ',') | Should -Be ($infra.networking.management.dns_servers -join ',') -Because $r.Output
+        $tf.default_gateway | Should -Be $infra.networking.management.gateway -Because $r.Output
+        $tf.starting_address | Should -Be $infra.networking.management.infrastructure_pool.start -Because $r.Output
+        $tf.ending_address | Should -Be $infra.networking.management.infrastructure_pool.end -Because $r.Output
+        $tf.keyvault_name | Should -Be $infra.cluster.key_vault.name -Because $r.Output
+        $tf.subnet_mask | Should -Be '255.255.255.0' -Because $r.Output
+        $tf.storage_connectivity_switchless | Should -BeFalse -Because $r.Output
+
+        $tf.network_intents.Count | Should -Be 2 -Because $r.Output
+        $tf.network_intents[0].name | Should -Be 'management' -Because $r.Output
+        ($tf.network_intents[0].trafficType -join ',') | Should -Be 'Management' -Because $r.Output
+        ($tf.network_intents[0].adapter -join ',') | Should -Be 'Port1,Port2' -Because $r.Output
+        $tf.network_intents[1].name | Should -Be 'compute_storage' -Because $r.Output
+        ($tf.network_intents[1].trafficType -join ',') | Should -Be 'Compute,Storage' -Because $r.Output
+        ($tf.network_intents[1].adapter -join ',') | Should -Be 'Port3,Port4' -Because $r.Output
+
+        $tf.storage_networks.Count | Should -Be 2 -Because $r.Output
+        $tf.storage_networks[0].name | Should -Be 'StorageNetwork1' -Because $r.Output
+        $tf.storage_networks[0].networkAdapterName | Should -Be 'Port3' -Because $r.Output
+        $tf.storage_networks[0].vlanId | Should -Be 711 -Because $r.Output
+        $tf.storage_networks[1].name | Should -Be 'StorageNetwork2' -Because $r.Output
+        $tf.storage_networks[1].networkAdapterName | Should -Be 'Port4' -Because $r.Output
+        $tf.storage_networks[1].vlanId | Should -Be 712 -Because $r.Output
+
+        $tf.servers.Count | Should -Be 2 -Because $r.Output
+        $tf.servers[0].name | Should -Be 'iic-azl-n01' -Because $r.Output
+        $tf.servers[0].ipv4Address | Should -Be '192.0.2.11' -Because $r.Output
+        $tf.servers[1].name | Should -Be 'iic-azl-n02' -Because $r.Output
+        $tf.servers[1].ipv4Address | Should -Be '192.0.2.12' -Because $r.Output
+        $tf.credentials_key_vault_resource_group_name | Should -Be 'rg-iic-mgmt-01' -Because $r.Output
+        $tf.deployment_user_password_key_vault_name | Should -Be 'kv-iic-mgmt-01' -Because $r.Output
+        $tf.local_admin_password_key_vault_name | Should -Be 'kv-iic-mgmt-01' -Because $r.Output
+        $tf.deployment_user_password_secret_name | Should -Be 'lcm-password' -Because $r.Output
+        $tf.local_admin_password_secret_name | Should -Be 'local-admin-password' -Because $r.Output
+        $jsonText | Should -Not -Match 'keyvault://' -Because $r.Output
+        $jsonText | Should -Not -Match '(?i)"[^"]*password"\s*:' -Because $r.Output
+
+        $backend = Get-Content $backendPath -Raw
+        $backend | Should -Match 'key = "azure-local-cluster.tfstate"' -Because $r.Output
+        $backend | Should -Match 'use_azuread_auth = true' -Because $r.Output
+
+        $defaultOutput = Join-Path $TestDrive 'cluster-default'
+        $r = Invoke-Generator -InfrastructureFile $script:Example -OutputDirectory $defaultOutput -Argument @()
+        $r.Exit | Should -Be 0 -Because $r.Output
+        (Join-Path $defaultOutput 'terraform/azure-local-cluster') | Should -Exist -Because $r.Output
+
+        $withoutIntents = (Get-Content $script:Example -Raw) -replace '(?ms)^  intents:\r?\n.*?(?=^  storage:)', ''
+        $withoutIntentsPath = Join-Path $TestDrive 'without-intents.yml'
+        [System.IO.File]::WriteAllText($withoutIntentsPath, $withoutIntents)
+        $skippedOutput = Join-Path $TestDrive 'cluster-skipped'
+        $r = Invoke-Generator -InfrastructureFile $withoutIntentsPath -OutputDirectory $skippedOutput -Argument @()
+        $r.Exit | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'Skipped: AzureLocalCluster' -Because $r.Output
+        $r.Output | Should -Match 'networking\.intents' -Because $r.Output
+        (Join-Path $skippedOutput 'terraform/azure-local-cluster') | Should -Not -Exist -Because $r.Output
+
+        $explicitOutput = Join-Path $TestDrive 'cluster-missing-explicit'
+        $r = Invoke-Generator -InfrastructureFile $withoutIntentsPath -OutputDirectory $explicitOutput -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 2 -Because $r.Output
+        $r.Output | Should -Match 'networking\.intents' -Because $r.Output
     }
 
     It 'exits with 2 when the infrastructure file cannot be read' {

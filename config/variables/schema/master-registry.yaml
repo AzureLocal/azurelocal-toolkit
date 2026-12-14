@@ -1,9 +1,9 @@
 # =============================================================================
 # Master Variable Registry - AzureLocal Cloud Team Cloud Management Platform
 # =============================================================================
-# Version: 5.0.91
+# Version: 5.0.92
 # Schema: infrastructure.schema.json (generated from this file)
-# Last Updated: 2026-12-13
+# Last Updated: 2026-12-14
 #
 # This file defines ALL variable names, types, and descriptions used across
 # the AzureLocal Cloud Team Cloud Management Platform (AzureLocalCloud-CMP) and all
@@ -39,6 +39,8 @@
 # Registry is MASTER — scripts, infra files, schema, docs all conform to it.
 #
 # Change Log (newest first; every bump has one entry here and one in _metadata.change_log below):
+#   v5.0.92 (2026-12-14):
+#     - Bumped the variable registry from 5.0.91 to 5.0.92 on 2026-12-14; no infrastructure key was added or removed, so the infrastructure schema remains 5.6.46. Added two tools.terraform.variables groups for src/terraform/environments/azure-local-cluster: variables.tf defines 33 variables, and backend.hcl defines 5; its backend key is a code setting (class c) defaulting to azure-local-cluster.tfstate, keeping state separate from the azure-local root. The root deploys the Azure Local cluster with the Azure Verified Module avm-res-azurestackhci-cluster, logical networks, and Marketplace VM images, reading cluster.naming_prefix, cluster.key_vault.name, identity.active_directory.domain_fqdn and ou_path, networking.management.dns_servers, gateway, subnet, and infrastructure_pool start and end, networking.intents, networking.storage.networks, scenario.storage_connectivity, as well as nodes, networking.logical_networks, storage.vm_images, and the identity and Key Vault keys; used_by for the infrastructure keys the root reads now names terraform. New-IacVariableFiles.ps1 adds the AzureLocalCluster target and forms cluster_servers, which builds the server list from nodes[], cluster_subnet_mask, which converts CIDR to a dotted mask, cluster_intents, cluster_storage_networks, and cluster_switchless; generation is skipped when the file has no networking.intents. Identity is limited to Active Directory and storage to Storage Spaces Direct because the module supports no other choices; passwords come from Key Vault data sources, never a client secret.
 #   v5.0.91 (2026-12-13):
 #     - The Ansible role arc-registration no longer takes a client secret (owner rule: federated credential first, certificate second, never a client secret). The variable spn_client_secret is removed from tools.ansible.variables (no infrastructure key held it, so the infrastructure schema stays 5.6.46); spn_client_id stays and is optional (AccountID). The role takes a short-lived ARM access token from the sign-in of the Ansible controller (azure/login or az login --federated-token) for each node and passes it to Invoke-AzStackHciArcInitialization -ArmAccessToken in a no_log task; it stops with a message when the controller has no sign-in.
 #   v5.0.90 (2026-12-13):
@@ -295,15 +297,18 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.91"
+  version: "5.0.92"
   schema_version: "5.0.0"
   infrastructure_schema_version: "5.6.46"
-  last_updated: "2026-12-13"
+  last_updated: "2026-12-14"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-14"
+      version: "5.0.92"
+      change: "Bumped the variable registry from 5.0.91 to 5.0.92 on 2026-12-14; no infrastructure key was added or removed, so the infrastructure schema remains 5.6.46. Added two tools.terraform.variables groups for src/terraform/environments/azure-local-cluster: variables.tf defines 33 variables, and backend.hcl defines 5; its backend key is a code setting (class c) defaulting to azure-local-cluster.tfstate, keeping state separate from the azure-local root. The root deploys the Azure Local cluster with the Azure Verified Module avm-res-azurestackhci-cluster, logical networks, and Marketplace VM images, reading cluster.naming_prefix, cluster.key_vault.name, identity.active_directory.domain_fqdn and ou_path, networking.management.dns_servers, gateway, subnet, and infrastructure_pool start and end, networking.intents, networking.storage.networks, scenario.storage_connectivity, as well as nodes, networking.logical_networks, storage.vm_images, and the identity and Key Vault keys; used_by for the infrastructure keys the root reads now names terraform. New-IacVariableFiles.ps1 adds the AzureLocalCluster target and forms cluster_servers, which builds the server list from nodes[], cluster_subnet_mask, which converts CIDR to a dotted mask, cluster_intents, cluster_storage_networks, and cluster_switchless; generation is skipped when the file has no networking.intents. Identity is limited to Active Directory and storage to Storage Spaces Direct because the module supports no other choices; passwords come from Key Vault data sources, never a client secret."
     - date: "2026-12-13"
       version: "5.0.91"
       change: "The Ansible role arc-registration no longer takes a client secret (owner rule: federated credential first, certificate second, never a client secret). The variable spn_client_secret is removed from tools.ansible.variables (no infrastructure key held it, so the infrastructure schema stays 5.6.46); spn_client_id stays and is optional (AccountID). The role takes a short-lived ARM access token from the sign-in of the Ansible controller (azure/login or az login --federated-token) for each node and passes it to Invoke-AzStackHciArcInitialization -ArmAccessToken in a no_log task; it stops with a message when the controller has no sign-in."
@@ -2432,7 +2437,7 @@ identity:
         required: true
         pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"
         example: "improbability.cloud"
-        used_by: [os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools]
+        used_by: [os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform]
       netbios_name:
         description: "Up to 15 letters, digits and hyphens."
         type: string
@@ -2447,7 +2452,7 @@ identity:
         required: true
         pattern: "^[Oo][Uu]=.+,[Dd][Cc]=.+$"
         example: "OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud"
-        used_by: [os_configuration, deployment, trailwright, ansible]
+        used_by: [os_configuration, deployment, trailwright, ansible, terraform]
       lcm_user:
         description: "The LCM deployment user, created in the OU by the AD preparation module. ARM AzureStackLCMAdminUsername and AzureStackLCMAdminPassword."
         type: object
@@ -2456,7 +2461,7 @@ identity:
         additionalProperties: false
         properties:
           username:
-            used_by: [os_configuration, deployment, trailwright, ansible, s2d_cartographer]
+            used_by: [os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform]
             description: "Name only, no domain. Up to 20 characters."
             type: string
             required: true
@@ -2465,7 +2470,7 @@ identity:
             maxLength: 20
             example: "lcm-iic-azl-01"
           password:
-            used_by: [os_configuration, deployment, trailwright, ansible, s2d_cartographer]
+            used_by: [os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform]
             description: "At least 14 characters with lowercase, uppercase, a digit and a special character."
             type: string
             format: kv_ref
@@ -3000,7 +3005,7 @@ identity:
           required: true
           minLength: 1
           example: "azl-admin"
-          used_by: [os_configuration, deployment, monitoring, trailwright, s2d_cartographer]
+          used_by: [os_configuration, deployment, monitoring, trailwright, s2d_cartographer, terraform]
           schema_extra: {"not":{"type":"string","pattern":"^([Aa][Dd][Mm][Ii][Nn][Ii][Ss][Tt][Rr][Aa][Tt][Oo][Rr]|[Gg][Uu][Ee][Ss][Tt])$"}}
         username_secret:
           description: "Optional. The Key Vault secret that holds this user name, as a keyvault://<vault>/<secret> reference, for the tools that read the user name from the vault. The pre-cluster verification (IDN-016) reads it and fails when it differs from username. Default: the secret local-admin-username in the vault of the password reference; a default secret that does not exist is a warning, a secret named here that does not exist is a failure. (since 5.6)"
@@ -3018,7 +3023,7 @@ identity:
           required: true
           pattern: "^(keyvault://[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]/[A-Za-z0-9-]{1,127}|env://[A-Za-z_][A-Za-z0-9_]{0,127}|(file|command)://[A-Za-z0-9][A-Za-z0-9_-]{0,100}([.][A-Za-z0-9]{1,10})?)$"
           example: "keyvault://kv-iic-mgmt-01/local-admin-password"
-          used_by: [os_configuration, deployment, trailwright, ansible, s2d_cartographer]
+          used_by: [os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform]
     local_identity:
       description: "Local identity with Key Vault. The instance's secrets go to cluster.key_vault."
       type: object
@@ -7486,7 +7491,7 @@ networking:
           required: true
           pattern: "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([0-9]|[12][0-9]|3[0-2])$"
           example: "192.0.2.0/24"
-          used_by: [ztp, os_configuration, deployment, trailwright, ansible, beacon]
+          used_by: [ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform]
         gateway:
           description: "The one default gateway. ARM defaultGateway."
           type: string
@@ -7494,7 +7499,7 @@ networking:
           required: true
           pattern: "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"
           example: "192.0.2.1"
-          used_by: [ztp, os_configuration, deployment, trailwright, ansible, beacon]
+          used_by: [ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform]
         vlan_id:
           description: "0 means untagged. Can't be changed after deployment. The VLAN the host tags on the management port: simplified provisioning sets it on that port (edge machine networkAdapters[].vlanId). With nodes[].network_adapters the management port's host VLAN (0 when its vlan_mode is access) must match it."
           type: integer
@@ -7509,7 +7514,7 @@ networking:
           required: true
           minItems: 1
           example: [["192.0.2.4", "192.0.2.5"]]
-          used_by: [ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon]
+          used_by: [ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon, terraform]
           items:
             {"format":"ipv4","type":"string","pattern":"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"}
         ip_assignment:
@@ -7604,7 +7609,7 @@ networking:
               required: true
               pattern: "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"
               example: "192.0.2.20"
-              used_by: [os_configuration, deployment, trailwright, beacon]
+              used_by: [os_configuration, deployment, trailwright, beacon, terraform]
             end:
               description: "Last address of the infrastructure pool (ARM endingIPAddress). The pool holds at least 6 contiguous addresses."
               type: string
@@ -7612,7 +7617,7 @@ networking:
               required: true
               pattern: "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"
               example: "192.0.2.29"
-              used_by: [os_configuration, deployment, trailwright, beacon]
+              used_by: [os_configuration, deployment, trailwright, beacon, terraform]
     oob:
       description: "The out-of-band network of the BMCs and of the switches' management ports. subnet is read by the remote management security profile; New-SwitchConfiguration.ps1 reads subnet (the prefix length of a switch's management address and the source the switch accepts SSH from), gateway (the management route) and vlan_id (a VLAN on the switch trunks)."
       type: object
@@ -7655,7 +7660,7 @@ networking:
       type: array
       required: false
       minItems: 1
-      used_by: [os_configuration, deployment]
+      used_by: [os_configuration, deployment, terraform]
       items:
         type: object
         format: intent
@@ -7810,7 +7815,7 @@ networking:
           description: "The storage networks (SMB), one per storage adapter. The adapter is named by the key nodes[].network_adapters[].name, the same on every machine."
           type: array
           required: false
-          used_by: [os_configuration]
+          used_by: [os_configuration, terraform]
           items:
             type: object
             additionalProperties: false
@@ -7969,7 +7974,7 @@ networking:
       description: "Arc VM logical networks created after deployment (task phase-06 task-08, New-LogicalNetwork.ps1: az stack-hci-vm network lnet create). Also read by the remote management security profile (purpose, address_prefix) and by the pre-cluster verification (name, vlan_id, address_prefix, purpose). The older form networking.onprem.logical_networks[] (default_gateway, ip_pools) is deprecated. A Static network needs address_prefix, gateway, dns_servers, vlan_id and ip_pool (Learn: DNS server, gateway and VLAN ID must be specified for a static logical network). Microsoft Learn: once a logical network exists you cannot change its gateway, IP pool, address space, VLAN ID or virtual switch name, so the script never changes an existing one."
       type: array
       required: false
-      used_by: [os_configuration, deployment]
+      used_by: [os_configuration, deployment, terraform]
       items:
         type: object
         format: logical_network
@@ -15426,14 +15431,14 @@ scenario:
   properties:
     identity:
       type: string
-      used_by: [os_configuration, deployment, monitoring, trailwright, ranger, beacon]
+      used_by: [os_configuration, deployment, monitoring, trailwright, ranger, beacon, terraform]
       description: "active_directory: machines join an AD domain (needs identity.active_directory). local_identity: no AD, secrets in Key Vault (needs identity.local_identity). https://learn.microsoft.com/azure/azure-local/deploy/deployment-local-identity-with-key-vault"
       required: false
       enum: ["active_directory", "local_identity"]
       example: "active_directory"
     storage_architecture:
       type: string
-      used_by: [os_configuration, deployment, trailwright]
+      used_by: [os_configuration, deployment, trailwright, terraform]
       description: "s2d: Storage Spaces Direct (hyperconverged). san: external SAN only (disaggregated; needs storage.san). hybrid: both (S2D plus a SAN). san and hybrid TELL THE SOLUTION THERE IS A SAN: the OS configuration then does the host-side SAN work itself (the Mpio step: MPIO, MSDSM hardware ID, the MPIO claim of the device (mpclaim -n -i -d), load balance policy, vendor MPIO settings; for iSCSI the initiator service, auto-claim, portals and sessions, except for a san design on Azure Local 2610 or later, where the deployment configures iSCSI and Microsoft Learn says not to enable it before) and checks each LUN is seen once (SanVerify). storage.san.type says whether the SAN is fibre_channel or iscsi. On every node the OS configuration also looks, read only, for FC or iSCSI LUNs that are visible while the file declares no SAN, and reports them. https://learn.microsoft.com/azure/azure-local/deploy/enable-external-storage"
       required: false
       enum: ["s2d", "san", "hybrid"]
@@ -15441,7 +15446,7 @@ scenario:
       example: "s2d"
     storage_connectivity:
       type: string
-      used_by: [deployment, trailwright, draftsman]
+      used_by: [deployment, trailwright, draftsman, terraform]
       description: "switched: storage traffic goes through top-of-rack switches. switchless: machines are cabled directly to each other for storage. A single machine uses switched."
       required: false
       enum: ["switched", "switchless"]
@@ -15543,9 +15548,9 @@ azure:
       required: false
       pattern: "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
       example: "00000000-0000-0000-0000-000000000000"
-      used_by: [ztp, deployment, trailwright]
+      used_by: [ztp, deployment, trailwright, terraform]
     custom_location:
-      used_by: [deployment, trailwright, loadtools]
+      used_by: [deployment, trailwright, loadtools, terraform]
       description: "Name of the custom location the deployment creates."
       type: string
       required: false
@@ -15919,7 +15924,7 @@ cluster:
       required: true
       pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,14}$"
       example: "iic-azl-01"
-      used_by: [os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools]
+      used_by: [os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform]
     naming_prefix:
       description: "Prefix of the Azure resources the deployment creates. ARM parameter namingPrefix."
       type: string
@@ -15927,7 +15932,7 @@ cluster:
       pattern: "^[A-Za-z0-9-]{1,16}$"
       default: "hci"
       example: "iicazl01"
-      used_by: [deployment, trailwright]
+      used_by: [deployment, trailwright, terraform]
     deployment_mode:
       type: string
       description: "ARM deploymentMode: validate runs the checks only; deploy deploys."
@@ -15957,7 +15962,7 @@ cluster:
           required: false
           pattern: "^[a-z0-9]{3,24}$"
           example: "stiicazl01wit"
-          used_by: [deployment, trailwright]
+          used_by: [deployment, trailwright, terraform]
         path:
           description: "File share witness UNC path."
           type: string
@@ -15984,7 +15989,7 @@ cluster:
           required: false
           default: true
           example: true
-          used_by: [deployment, trailwright]
+          used_by: [deployment, trailwright, terraform]
         soft_delete_retention_days:
           description: "Days a deleted secret or vault stays recoverable, 7 to 90 (ARM softDeleteRetentionDays). The Terraform identity module gives the cluster vault the same retention."
           used_by: [deployment, trailwright, terraform]
@@ -16191,7 +16196,7 @@ nodes:
   required: false
   minItems: 1
   maxItems: 64
-  used_by: [deployment, monitoring]
+  used_by: [deployment, monitoring, terraform]
   items:
     type: object
     format: node
@@ -17192,7 +17197,7 @@ storage:
       enum: ["express", "infra_only", "keep_storage"]
       default: "infra_only"
       example: "infra_only"
-      used_by: [deployment, trailwright]
+      used_by: [deployment, trailwright, terraform]
     pool:
       description: "Schema 5.6.9. The Storage Spaces Direct pool of the instance. Read by New-StorageVolume.ps1 (phase 06, task 05)."
       type: object
@@ -17379,7 +17384,7 @@ storage:
       type: array
       required: false
       since: "5.6.11"
-      used_by: [deployment]
+      used_by: [deployment, terraform]
       items:
         type: object
         additionalProperties: false
@@ -28021,6 +28026,55 @@ tools:
                 backend_container_name: {"name":"backend.container_name","type":"string","declared_type":"string","default":"tfstate","required":"N","read_at":"src/terraform/environments/azure-local/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Blob container of the state files. Written to backend.hcl.","class":"a","source":"infrastructure","infrastructure_key":"devops.state.container","target":"backend_hcl"}
                 backend_key: {"name":"backend.key","type":"string","declared_type":"string","default":"azure-local.tfstate","required":"N","read_at":"src/terraform/environments/azure-local/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Name of the state file of this environment (devops.state.azure_local_key). Written to backend.hcl.","class":"a","source":"infrastructure","infrastructure_key":"devops.state.azure_local_key","target":"backend_hcl"}
                 backend_use_azuread_auth: {"name":"backend.use_azuread_auth","type":"boolean","declared_type":"bool","default":"true","required":"N","read_at":"src/terraform/environments/azure-local/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Sign in to the state storage with Microsoft Entra ID. Written to backend.hcl.","class":"c","source":"tool","target":"backend_hcl"}
+            src_terraform_environments_azure_local_cluster_variables_tf:
+              type: object
+              area: "src/terraform/environments/azure-local-cluster/variables.tf"
+              properties:
+                tenant_id: {"name":"tenant_id","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:20","description":"Azure tenant ID (azure.tenant_id).","class":"a","source":"infrastructure","infrastructure_key":"azure.tenant_id","target":"tfvars"}
+                subscription_id: {"name":"subscription_id","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:25","description":"Azure subscription ID (azure.subscription_id).","class":"a","source":"infrastructure","infrastructure_key":"azure.subscription_id","target":"tfvars"}
+                location: {"name":"location","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:30","description":"Azure region for the cluster (azure.location).","class":"a","source":"infrastructure","infrastructure_key":"azure.location","target":"tfvars"}
+                resource_group_name: {"name":"resource_group_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:35","description":"Resource group for the cluster (azure.resource_group).","class":"a","source":"infrastructure","infrastructure_key":"azure.resource_group","target":"tfvars"}
+                tags: {"name":"tags","type":"object","declared_type":"map(string)","default":"{}","required":"N","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:40","description":"Tags for cluster resources (tags).","class":"a","source":"infrastructure","infrastructure_key":"tags","target":"tfvars"}
+                identity_model: {"name":"identity_model","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:46","description":"Only active_directory is accepted because the AVM cluster module has no local identity input (scenario.identity).","class":"a","source":"infrastructure","infrastructure_key":"scenario.identity","target":"tfvars"}
+                storage_architecture: {"name":"storage_architecture","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:56","description":"Only s2d is accepted because the AVM module has no SAN input (scenario.storage_architecture).","class":"a","source":"infrastructure","infrastructure_key":"scenario.storage_architecture","target":"tfvars"}
+                cluster_name: {"name":"cluster_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:66","description":"Name of the Azure Local cluster (cluster.name).","class":"a","source":"infrastructure","infrastructure_key":"cluster.name","target":"tfvars"}
+                naming_prefix: {"name":"naming_prefix","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:71","description":"Naming prefix for cluster resources (cluster.naming_prefix).","class":"a","source":"infrastructure","infrastructure_key":"cluster.naming_prefix","target":"tfvars"}
+                custom_location_name: {"name":"custom_location_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:76","description":"Name of the Azure custom location (azure.custom_location).","class":"a","source":"infrastructure","infrastructure_key":"azure.custom_location","target":"tfvars"}
+                hci_resource_provider_object_id: {"name":"hci_resource_provider_object_id","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:81","description":"Object ID of the Azure Local resource provider (azure.hci_resource_provider_object_id).","class":"a","source":"infrastructure","infrastructure_key":"azure.hci_resource_provider_object_id","target":"tfvars"}
+                servers: {"name":"servers","type":"array","declared_type":"list(object({...}))","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:86","description":"Arc machines of the instance, with name from nodes[].arc_machine_name or otherwise nodes[].name and ipv4Address from nodes[].management.ip_address (nodes).","class":"a","source":"infrastructure","infrastructure_key":"nodes","form":"cluster_servers","target":"tfvars"}
+                domain_fqdn: {"name":"domain_fqdn","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:94","description":"Active Directory domain FQDN for the cluster (identity.active_directory.domain_fqdn).","class":"a","source":"infrastructure","infrastructure_key":"identity.active_directory.domain_fqdn","target":"tfvars"}
+                adou_path: {"name":"adou_path","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:99","description":"Active Directory organizational unit path for the cluster (identity.active_directory.ou_path).","class":"a","source":"infrastructure","infrastructure_key":"identity.active_directory.ou_path","target":"tfvars"}
+                dns_servers: {"name":"dns_servers","type":"array","declared_type":"list(string)","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:104","description":"DNS servers for the cluster (networking.management.dns_servers).","class":"a","source":"infrastructure","infrastructure_key":"networking.management.dns_servers","target":"tfvars"}
+                default_gateway: {"name":"default_gateway","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:109","description":"Default gateway for the cluster network (networking.management.gateway).","class":"a","source":"infrastructure","infrastructure_key":"networking.management.gateway","target":"tfvars"}
+                subnet_mask: {"name":"subnet_mask","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:114","description":"Subnet mask for the cluster network (networking.management.subnet).","class":"a","source":"infrastructure","infrastructure_key":"networking.management.subnet","form":"cluster_subnet_mask","target":"tfvars"}
+                starting_address: {"name":"starting_address","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:119","description":"First address in the cluster IP range (networking.management.infrastructure_pool.start).","class":"a","source":"infrastructure","infrastructure_key":"networking.management.infrastructure_pool.start","target":"tfvars"}
+                ending_address: {"name":"ending_address","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:124","description":"Last address in the cluster IP range (networking.management.infrastructure_pool.end).","class":"a","source":"infrastructure","infrastructure_key":"networking.management.infrastructure_pool.end","target":"tfvars"}
+                network_intents: {"name":"network_intents","type":"array","declared_type":"list(object({...}))","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:129","description":"Network intents for the cluster (networking.intents).","class":"a","source":"infrastructure","infrastructure_key":"networking.intents","form":"cluster_intents","target":"tfvars"}
+                storage_networks: {"name":"storage_networks","type":"array","declared_type":"list(object({...}))","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:143","description":"Storage networks for the cluster (networking.storage.networks).","class":"a","source":"infrastructure","infrastructure_key":"networking.storage.networks","form":"cluster_storage_networks","target":"tfvars"}
+                storage_connectivity_switchless: {"name":"storage_connectivity_switchless","type":"boolean","declared_type":"bool","default":"false","required":"N","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:152","description":"Whether cluster storage connectivity is switchless (scenario.storage_connectivity).","class":"a","source":"infrastructure","infrastructure_key":"scenario.storage_connectivity","form":"cluster_switchless","target":"tfvars"}
+                storage_configuration_mode: {"name":"storage_configuration_mode","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:158","description":"Storage configuration mode for the cluster (storage.configuration_mode).","class":"a","source":"infrastructure","infrastructure_key":"storage.configuration_mode","target":"tfvars"}
+                witness_storage_account_name: {"name":"witness_storage_account_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:168","description":"Storage account name for the cluster witness (cluster.witness.storage_account).","class":"a","source":"infrastructure","infrastructure_key":"cluster.witness.storage_account","target":"tfvars"}
+                keyvault_name: {"name":"keyvault_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:173","description":"Key Vault name for the cluster deployment (cluster.key_vault.name).","class":"a","source":"infrastructure","infrastructure_key":"cluster.key_vault.name","target":"tfvars"}
+                create_key_vault: {"name":"create_key_vault","type":"boolean","declared_type":"bool","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:178","description":"Whether to create a new cluster Key Vault (cluster.key_vault.create_new).","class":"a","source":"infrastructure","infrastructure_key":"cluster.key_vault.create_new","target":"tfvars"}
+                deployment_user: {"name":"deployment_user","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:183","description":"Active Directory deployment username (identity.active_directory.lcm_user.username).","class":"a","source":"infrastructure","infrastructure_key":"identity.active_directory.lcm_user.username","target":"tfvars"}
+                local_admin_user: {"name":"local_admin_user","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:188","description":"Local administrator username (identity.local_admin.username).","class":"a","source":"infrastructure","infrastructure_key":"identity.local_admin.username","target":"tfvars"}
+                credentials_key_vault_resource_group_name: {"name":"credentials_key_vault_resource_group_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:193","description":"Resource group of the management Key Vault (key_vaults[purpose=management].resource_group).","class":"a","source":"infrastructure","infrastructure_key":"key_vaults[purpose=management].resource_group","target":"tfvars"}
+                deployment_user_password_key_vault_name: {"name":"deployment_user_password_key_vault_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:198","description":"Key Vault named by the keyvault:// reference (identity.active_directory.lcm_user.password); the password itself is read from Key Vault at apply time and is never written.","class":"a","source":"infrastructure","infrastructure_key":"identity.active_directory.lcm_user.password","form":"keyvault_vault","target":"tfvars"}
+                deployment_user_password_secret_name: {"name":"deployment_user_password_secret_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:203","description":"Name of the deployment user password secret in the keyvault:// reference (identity.active_directory.lcm_user.password).","class":"a","source":"infrastructure","infrastructure_key":"identity.active_directory.lcm_user.password","form":"keyvault_secret","target":"tfvars"}
+                local_admin_password_key_vault_name: {"name":"local_admin_password_key_vault_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:208","description":"Key Vault named by the local administrator password reference (identity.local_admin.password).","class":"a","source":"infrastructure","infrastructure_key":"identity.local_admin.password","form":"keyvault_vault","target":"tfvars"}
+                local_admin_password_secret_name: {"name":"local_admin_password_secret_name","type":"string","declared_type":"string","required":"Y","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:213","description":"Name of the local administrator password secret in the keyvault:// reference (identity.local_admin.password).","class":"a","source":"infrastructure","infrastructure_key":"identity.local_admin.password","form":"keyvault_secret","target":"tfvars"}
+                logical_networks: {"name":"logical_networks","type":"array","declared_type":"list(object({...}))","default":"[]","required":"N","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:218","description":"Logical networks for the cluster (networking.logical_networks).","class":"a","source":"infrastructure","infrastructure_key":"networking.logical_networks","target":"tfvars"}
+                vm_images: {"name":"vm_images","type":"array","declared_type":"list(object({...}))","default":"[]","required":"N","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:237","description":"VM images for the cluster (storage.vm_images).","class":"a","source":"infrastructure","infrastructure_key":"storage.vm_images","target":"tfvars"}
+                image_hyperv_generation: {"name":"image_hyperv_generation","type":"string","declared_type":"string","default":"\"V2\"","required":"N","read_at":"src/terraform/environments/azure-local-cluster/variables.tf:251","description":"Hyper-V generation of the Marketplace images; Azure Local Marketplace images are generation 2.","class":"c","source":"tool","target":"tfvars"}
+            src_terraform_environments_azure_local_cluster_backend_hcl:
+              type: object
+              area: "src/terraform/environments/azure-local-cluster/backend.hcl"
+              properties:
+                backend_resource_group_name: {"name":"backend.resource_group_name","type":"string","declared_type":"string","required":"N","read_at":"src/terraform/environments/azure-local-cluster/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Resource group for the Terraform state storage (devops.state.resource_group).","class":"a","source":"infrastructure","infrastructure_key":"devops.state.resource_group","target":"backend_hcl"}
+                backend_storage_account_name: {"name":"backend.storage_account_name","type":"string","declared_type":"string","required":"N","read_at":"src/terraform/environments/azure-local-cluster/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Storage account for the Terraform state (devops.state.storage_account).","class":"a","source":"infrastructure","infrastructure_key":"devops.state.storage_account","target":"backend_hcl"}
+                backend_container_name: {"name":"backend.container_name","type":"string","declared_type":"string","default":"tfstate","required":"N","read_at":"src/terraform/environments/azure-local-cluster/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Container for the Terraform state (devops.state.container).","class":"a","source":"infrastructure","infrastructure_key":"devops.state.container","target":"backend_hcl"}
+                backend_key: {"name":"backend.key","type":"string","declared_type":"string","default":"azure-local-cluster.tfstate","required":"N","read_at":"src/terraform/environments/azure-local-cluster/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Name of the state file of the Azure Local cluster environment; its own file ensures it never shares state with the azure-local environment.","class":"c","source":"tool","target":"backend_hcl"}
+                backend_use_azuread_auth: {"name":"backend.use_azuread_auth","type":"boolean","declared_type":"bool","default":"true","required":"N","read_at":"src/terraform/environments/azure-local-cluster/backend.hcl (written by config/variables/scripts/New-IacVariableFiles.ps1)","description":"Sign in to the state storage with Microsoft Entra ID.","class":"c","source":"tool","target":"backend_hcl"}
     trailwright:
       type: object
       properties:

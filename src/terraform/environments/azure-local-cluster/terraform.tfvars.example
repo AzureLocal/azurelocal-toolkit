@@ -1,0 +1,7 @@
+# =============================================================================
+# Azure Local cluster variable-file guidance
+# =============================================================================
+# Do not set values by hand in a .tfvars file.
+# Generate terraform/azure-local-cluster/terraform.tfvars.json with
+# config/variables/scripts/New-IacVariableFiles.ps1 -Target AzureLocalCluster.
+# Keep generated values and credentials out of this example.

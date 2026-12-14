@@ -64,6 +64,10 @@ BeforeAll {
         @{ Argument = 'security_enabled'; Pattern = '^true$'; Reason = 'The groups are Entra security groups (the rule of New-EntraSecurityGroups.ps1).' }
         @{ Argument = 'create|delete'; Pattern = '^\d+m$'; Reason = 'Terraform timeout of the Arc gateway: Azure takes 10 to 30 minutes to create it.' }
         @{ Argument = 'registered'; Pattern = '^true$'; Reason = 'The module exists to register the feature.' }
+        @{ Argument = '*'; Pattern = '^(Management|Compute|Storage)$'; Reason = 'The traffic type names of a network intent (Microsoft Learn: Deploy Azure Local using an Azure Resource Manager template; networkIntents trafficType).' }
+        @{ Argument = '*'; Pattern = '^(Express|InfraOnly|KeepStorage)$'; Reason = 'The configurationMode values of the storage setting (Microsoft Learn: Deploy Azure Local using an Azure Resource Manager template; storage configurationMode).' }
+        @{ Argument = 'random_suffix'; Pattern = '^false$'; Reason = 'The Key Vault name from the file is used exactly as given; the module adds no random suffix (the module''s own variable).' }
+        @{ Argument = '*'; Pattern = '^/providers/Microsoft\.AzureStackHCI/storageContainers/$'; Reason = 'The resource-ID path of an Azure Local storage path, joined to the cluster resource group ID (Microsoft Learn: Create logical networks for Azure Local).' }
         @{ Argument = 'response_export_values'; Pattern = '^properties\.(gatewayId|gatewayEndpoint)$'; Reason = 'The two properties of the Arc gateway the module outputs.' }
         @{ Argument = 'start_date|end_date'; Pattern = '^T00:00:00Z$'; Reason = 'A budget period starts and ends at midnight UTC; Azure takes the date as a timestamp.' }
         @{ Argument = 'enabled'; Pattern = '^true$'; Reason = 'The action group exists to send notifications; a disabled one sends none.' }

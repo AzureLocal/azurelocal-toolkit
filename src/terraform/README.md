@@ -54,6 +54,7 @@ src/terraform/
 │   └── cicd-runner/            # Self-hosted CI/CD runners (Linux, Windows, ZTP)
 └── environments/
     ├── azure-local/            # Root module that calls the modules above
+    ├── azure-local-cluster/    # Azure Local instance, logical networks, VM images (AVM modules, own root)
     └── cicd-infra/             # CI/CD runners (task 06 of automation / 01-cicd-infra)
 ```
 
@@ -112,7 +113,7 @@ All units use the same constraints, so a root and its modules never disagree:
 | `required_version` | `>= 1.16.0, < 2.0.0` | The highest floor of the pinned AVM modules: virtual machine 0.22.1 and Log Analytics workspace 0.7.0 need 1.16 (the others need 1.7 to 1.11). |
 | `azapi` | `~> 2.12` | Every pinned AVM module requires `~> 2.12`. |
 | `azurerm` | `~> 4.0` | The AVM modules that use it need 4.0 to 4.60 or later within 4.x. |
-| `azuread` | `~> 3.0` | The `identity` and `entra-identity` modules and the `azure-local` root. See "Azure Local cluster, logical networks and VM images" for the conflict with the AVM cluster module. |
+| `azuread` | `~> 3.0` | The `identity` and `entra-identity` modules and the `azure-local` root. See "Azure Local cluster, logical networks and VM images" for the conflict with the AVM cluster module. The `azure-local-cluster` root uses `~> 2.50.0` because the AVM cluster module requires it. |
 | `random` | `~> 3.0` | |
 
 A change to one of these goes into every unit in the same commit.
@@ -121,9 +122,9 @@ A change to one of these goes into every unit in the same commit.
 
 Before this change `backend/` made the resource group, storage account, container and network rules with `azurerm` resources. It now uses AVM modules, which create the same Azure resources with the AzAPI provider. The resource types differ, so Terraform cannot move the old local state to the new addresses: do not run `apply` in `backend/` over a bootstrap that already exists, because the plan replaces the state storage account. For a bootstrap that exists, keep it as it is (the remote state of the other roots lives in it), or run `terraform import` for the four new addresses against a fresh local state and read the plan before you apply. The module also turns shared key access off (the roots sign in by Entra ID, `use_azuread_auth = true`), which the old code left at the Azure default.
 
-## Azure Local cluster, logical networks and VM images (not in Terraform yet)
+## Azure Local cluster, logical networks and VM images
 
-Nothing here creates the Azure Local instance itself. The Bicep code in `src/bicep` does (AVM cluster, logical network and marketplace gallery image modules). The owner has not decided yet whether Terraform should do the same. The options, with what was checked against the AVM registry and the `azurerm` provider:
+The owner decided that Terraform deploys the Azure Local instance, its logical networks and VM images with Azure Verified Modules only, in its own root `environments/azure-local-cluster`. The Bicep code in `src/bicep` stays a second route: do not run both routes for the same instance. The table below records the options that were checked.
 
 | Option | What it is | Checked facts |
 |---|---|---|
@@ -131,10 +132,10 @@ Nothing here creates the Azure Local instance itself. The Bicep code in `src/bic
 | B. AVM modules | `Azure/avm-res-azurestackhci-cluster/azurerm` 2.0.2, `avm-res-azurestackhci-logicalnetwork` 2.0.0 and `avm-res-azurestackhci-virtualmachineinstance` 2.1.1, all Available. | Matches the AVM rule. There is no AVM Terraform module for marketplace gallery images, so images need option C. |
 | C. `azurerm` resources for what has no module | `azurerm_stack_hci_marketplace_gallery_image` for images; the `azurerm_stack_hci_*` resources exist for cluster, logical network, storage path and virtual hard disk too. | The provider has them (checked against `azurerm` 4.81). Use them only where B has no module. |
 
-Recommended: B for the cluster, logical networks and VM instances, C for images, in a new module under `environments/azure-local` after the foundation, with a plan reviewed by the owner before any `apply`. Two things to settle first:
+Decision: B for the cluster and logical networks, C for images, in its own root `environments/azure-local-cluster` (see its README). The AVM virtual machine instance module is not used because `infrastructure.yml` has no key for Azure Local VM instances. A plan is reviewed by the owner before any `apply`. The two open points were settled like this:
 
-- **Secrets.** The AVM cluster module takes a deployment user password, a local administrator password and a `service_principal_secret` as inputs. Pass the passwords from Key Vault (`ephemeral` or an environment variable, never a `.tfvars` file) and leave `service_principal_secret` unset: the deployment identity is a federated credential (see `modules/entra-identity`), with a certificate as the second choice.
-- **`azuread` conflict.** The cluster module requires `hashicorp/azuread ~> 2.50.0` (2.50.x only). This repository pins `azuread ~> 3.0` in the `identity` and `entra-identity` modules and the `azure-local` root. One root cannot use both: Terraform picks one version of a provider per configuration. Choices: put the cluster module in its own root with `azuread ~> 2.50.0` (the other roots keep 3.0), or wait for a cluster module release that allows 3.x. Do not lower the pin of the foundation roots to 2.x just to fit the module.
+- **Secrets.** The passwords are read from Key Vault with data sources in the root (never a variable file, never a literal). The module requires `service_principal_id` and `service_principal_secret` as inputs with no default, so the root passes empty strings and no client secret exists anywhere. Microsoft Learn (deploy by ARM template) shows the ARB service principal and client secret step only for Azure Local 2411.3 and earlier.
+- **`azuread` conflict.** The cluster module requires `hashicorp/azuread ~> 2.50.0` (2.50.x only), while the rest of the repository pins `~> 3.0`. Terraform picks one version of a provider per configuration, so the cluster module lives in its own root with `azuread ~> 2.50.0` and the other roots keep 3.0. Recheck when a cluster module release allows 3.x. The pin of the foundation roots is not lowered.
 
 ## Moving an existing landing zone state
 

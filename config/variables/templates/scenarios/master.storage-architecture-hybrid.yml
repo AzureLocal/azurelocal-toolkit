@@ -25,13 +25,13 @@ _metadata:
 # The design choices.
 scenario:
   # active_directory: machines join an AD domain (needs identity.active_directory). local_identity: no AD, secrets in Key Vault (needs identity...
-  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon
+  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon, terraform
   identity: "active_directory"
   # s2d: Storage Spaces Direct (hyperconverged). san: external SAN only (disaggregated; needs storage.san). hybrid: both (S2D plus a SAN). san...
-  # one of: s2d | san | hybrid; default: "s2d"; used by: os_configuration, deployment, trailwright
+  # one of: s2d | san | hybrid; default: "s2d"; used by: os_configuration, deployment, trailwright, terraform
   storage_architecture: "s2d"
   # switched: storage traffic goes through top-of-rack switches. switchless: machines are cabled directly to each other for storage.
-  # one of: switched | switchless; default: "switched"; used by: deployment, trailwright, draftsman
+  # one of: switched | switchless; default: "switched"; used by: deployment, trailwright, draftsman, terraform
   storage_connectivity: "switched"
   # standard, or rack_aware (machines split across two local availability zones; every node needs a zone).
   # one of: standard | rack_aware; used by: deployment, trailwright, draftsman, surveyor
@@ -113,10 +113,10 @@ azure:
   # required; used by: ztp, os_configuration, deployment, cicd_infra, monitoring, trailwright, ansible, terraform, ranger, beacon, loadtools
   resource_group: "rg-iic-azl-01"
   # Object ID of the Azure Local resource provider's service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d) in the tenant.
-  # used by: ztp, deployment, trailwright
+  # used by: ztp, deployment, trailwright, terraform
   hci_resource_provider_object_id: "00000000-0000-0000-0000-000000000000"
   # Name of the custom location the deployment creates.
-  # used by: deployment, trailwright, loadtools
+  # used by: deployment, trailwright, loadtools, terraform
   custom_location: "cl-iic-azl-01"
   # The identity that runs automation with no one signed in (pipelines, ZTP, the ARM deployment).
   # used by: deployment, cicd_infra, terraform
@@ -259,10 +259,10 @@ secrets:
 # The Azure Local instance (the cluster deployment).
 cluster:
   # Cluster name: a NetBIOS name of up to 15 characters.
-  # required; used by: os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools
+  # required; used by: os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform
   name: "iic-azl-01"
   # Prefix of the Azure resources the deployment creates.
-  # default: "hci"; used by: deployment, trailwright
+  # default: "hci"; used by: deployment, trailwright, terraform
   naming_prefix: "iicazl01"
   # ARM deploymentMode: validate runs the checks only; deploy deploys.
   # one of: validate | deploy; default: "validate"; used by: deployment, trailwright
@@ -274,7 +274,7 @@ cluster:
     # required; one of: cloud | file_share | none; used by: deployment, trailwright, ranger
     type: "cloud"
     # Cloud witness storage account.
-    # used by: deployment, trailwright
+    # used by: deployment, trailwright, terraform
     storage_account: "stiicazl01wit"
     # File share witness UNC path.
     # used by: trailwright
@@ -286,7 +286,7 @@ cluster:
     # required; used by: deployment, trailwright, terraform, beacon, loadtools
     name: "kv-iic-azl-01"
     # ARM createNewKeyVault.
-    # default: true; used by: deployment, trailwright
+    # default: true; used by: deployment, trailwright, terraform
     create_new: true
     # Days a deleted secret or vault stays recoverable, 7 to 90 (ARM softDeleteRetentionDays).
     # default: 30; used by: deployment, trailwright, terraform
@@ -372,7 +372,7 @@ deployment:
   register_resource_providers: false
 
 # The machines, one entry each.
-# used by: deployment, monitoring
+# used by: deployment, monitoring, terraform
 nodes:
   # Host name: up to 15 characters.
   # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor
@@ -780,16 +780,16 @@ networking:
   # required; used by: os_configuration
   management:
     # CIDR.
-    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon
+    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform
     subnet: "192.0.2.0/24"
     # The one default gateway.
-    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon
+    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform
     gateway: "192.0.2.1"
     # 0 means untagged.
     # used by: ztp, os_configuration, trailwright, ansible, beacon, draftsman
     vlan_id: 0
     # ARM dnsServers.
-    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon
+    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon, terraform
     dns_servers: ["192.0.2.4", "192.0.2.5"]
     # Deprecated in 5.2: set each port's ip_assignment in nodes[].network_adapters.
     # one of: static | dhcp | preconfigured; default: "static"; used by: ztp, os_configuration, deployment, trailwright
@@ -825,10 +825,10 @@ networking:
     # used by: os_configuration, deployment, beacon
     infrastructure_pool:
       # First address of the pool the Azure Local infrastructure services use (ARM startingIPAddress): inside the management subnet, outside every...
-      # required; used by: os_configuration, deployment, trailwright, beacon
+      # required; used by: os_configuration, deployment, trailwright, beacon, terraform
       start: "192.0.2.20"
       # Last address of the infrastructure pool (ARM endingIPAddress).
-      # required; used by: os_configuration, deployment, trailwright, beacon
+      # required; used by: os_configuration, deployment, trailwright, beacon, terraform
       end: "192.0.2.29"
   # The out-of-band network of the BMCs and of the switches' management ports. subnet is read by the remote management security profile; New-Sw...
   # used by: os_configuration
@@ -845,7 +845,7 @@ networking:
   # used by: os_configuration, deployment, ansible, trailwright, beacon
   ntp_servers: ["192.0.2.4", "192.0.2.5"]
   # Network ATC intents.
-  # used by: os_configuration, deployment
+  # used by: os_configuration, deployment, terraform
   intents:
     # Name of the Network ATC intent, for example management_compute or storage.
     # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
@@ -908,7 +908,7 @@ networking:
     # one of: dedicated | converged; used by: os_configuration, trailwright
     layout: "converged"
     # The storage networks (SMB), one per storage adapter.
-    # used by: os_configuration
+    # used by: os_configuration, terraform
     networks:
       # For example StorageNetwork1.
       # required; used by: os_configuration, deployment, trailwright
@@ -956,7 +956,7 @@ networking:
       # used by: os_configuration, draftsman
       purpose: ""
   # Arc VM logical networks created after deployment (task phase-06 task-08, New-LogicalNetwork.ps1: az stack-hci-vm network lnet create).
-  # used by: os_configuration, deployment
+  # used by: os_configuration, deployment, terraform
   logical_networks:
     # Name of the Azure Local logical network resource.
     # required; used by: deployment, trailwright
@@ -1091,13 +1091,13 @@ identity:
   # required; used by: os_configuration, deployment
   local_admin:
     # User name of the deployment local administrator on every machine (ARM localAdminUserName).
-    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer
+    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer, terraform
     username: "azl-admin"
     # Optional.
     # used by: deployment
     username_secret: "keyvault://kv-iic-mgmt-01/local-admin-username"
     # At least 14 characters with lowercase, uppercase, a digit and a special character.
-    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
     password: "keyvault://kv-iic-mgmt-01/local-admin-password"
   # Local identity with Key Vault.
   # when scenario.identity is local_identity
@@ -1173,22 +1173,22 @@ identity:
   # when scenario.identity is active_directory
   active_directory:
     # ARM domainFqdn.
-    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools
+    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform
     domain_fqdn: "improbability.cloud"
     # Up to 15 letters, digits and hyphens.
     # used by: os_configuration, deployment, monitoring, ansible, trailwright, beacon, s2d_cartographer
     netbios_name: "IIC"
     # Distinguished name of the dedicated OU.
-    # required; used by: os_configuration, deployment, trailwright, ansible
+    # required; used by: os_configuration, deployment, trailwright, ansible, terraform
     ou_path: "OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud"
     # The LCM deployment user, created in the OU by the AD preparation module.
     # required; used by: deployment
     lcm_user:
       # Name only, no domain.
-      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
       username: "lcm-iic-azl-01"
       # At least 14 characters with lowercase, uppercase, a digit and a special character.
-      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
       password: "keyvault://kv-iic-mgmt-01/lcm-password"
     # Optional override.
     # used by: os_configuration
@@ -1265,7 +1265,7 @@ identity:
 # Storage of the instance: the deployment's storage mode, the volumes, and the SAN of a disaggregated or hybrid deployment (the san block app...
 storage:
   # ARM configurationMode: express (Express: the deployment creates the infrastructure volume and one workload volume per machine), infra_only...
-  # one of: express | infra_only | keep_storage; default: "infra_only"; used by: deployment, trailwright
+  # one of: express | infra_only | keep_storage; default: "infra_only"; used by: deployment, trailwright, terraform
   configuration_mode: "infra_only"
   # (since 5.6.9) The Storage Spaces Direct pool of the instance.
   # used by: deployment
@@ -1334,7 +1334,7 @@ storage:
       # required; used by: deployment, loadtools
       path: "C:\\ClusterStorage\\vol-workloads-01\\vms"
   # (since 5.6.11) The Azure Marketplace images to download to the instance as Azure Local VM images (Learn: Create Azure Local VM image using Azure Marketpla...
-  # used by: deployment
+  # used by: deployment, terraform
   vm_images:
     # Name of the VM image resource, 1 to 80 characters: letters, digits, hyphen, period and underscore; it starts and ends with a letter or digi...
     # required; used by: deployment

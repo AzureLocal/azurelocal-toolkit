@@ -25,7 +25,7 @@ _metadata:
 # The design choices.
 scenario:
   # active_directory: machines join an AD domain (needs identity.active_directory). local_identity: no AD, secrets in Key Vault (needs identity...
-  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon
+  # one of: active_directory | local_identity; used by: os_configuration, deployment, monitoring, trailwright, ranger, beacon, terraform
   identity: "active_directory"
 
 # Which environment this file describes.
@@ -68,7 +68,7 @@ key_vaults:
 # The Azure Local instance (the cluster deployment).
 cluster:
   # Cluster name: a NetBIOS name of up to 15 characters.
-  # required; used by: os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools
+  # required; used by: os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform
   name: "iic-azl-01"
   # The quorum witness of the cluster.
   # required
@@ -91,7 +91,7 @@ deployment:
   solution_version: "12.2611.1004.9"
 
 # The machines, one entry each.
-# used by: deployment, monitoring
+# used by: deployment, monitoring, terraform
 nodes:
   # Host name: up to 15 characters.
   # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor
@@ -139,16 +139,16 @@ networking:
   # required; used by: os_configuration
   management:
     # CIDR.
-    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon
+    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform
     subnet: "192.0.2.0/24"
     # The one default gateway.
-    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon
+    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform
     gateway: "192.0.2.1"
     # ARM dnsServers.
-    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon
+    # required; used by: ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon, terraform
     dns_servers: ["192.0.2.4", "192.0.2.5"]
   # Network ATC intents.
-  # used by: os_configuration, deployment
+  # used by: os_configuration, deployment, terraform
   intents:
     # Name of the Network ATC intent, for example management_compute or storage.
     # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
@@ -175,28 +175,28 @@ identity:
   # required; used by: os_configuration, deployment
   local_admin:
     # User name of the deployment local administrator on every machine (ARM localAdminUserName).
-    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer
+    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer, terraform
     username: "azl-admin"
     # At least 14 characters with lowercase, uppercase, a digit and a special character.
-    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
     password: "keyvault://kv-iic-mgmt-01/local-admin-password"
   # The Active Directory the instance joins and its accounts.
   # when scenario.identity is active_directory
   active_directory:
     # ARM domainFqdn.
-    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools
+    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform
     domain_fqdn: "improbability.cloud"
     # Distinguished name of the dedicated OU.
-    # required; used by: os_configuration, deployment, trailwright, ansible
+    # required; used by: os_configuration, deployment, trailwright, ansible, terraform
     ou_path: "OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud"
     # The LCM deployment user, created in the OU by the AD preparation module.
     # required; used by: deployment
     lcm_user:
       # Name only, no domain.
-      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
       username: "lcm-iic-azl-01"
       # At least 14 characters with lowercase, uppercase, a digit and a special character.
-      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
       password: "keyvault://kv-iic-mgmt-01/lcm-password"
 
 # Storage of the instance: the deployment's storage mode, the volumes, and the SAN of a disaggregated or hybrid deployment (the san block app...

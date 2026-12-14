@@ -28,28 +28,28 @@ identity:
   # required; used by: os_configuration, deployment
   local_admin:
     # User name of the deployment local administrator on every machine (ARM localAdminUserName).
-    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer
+    # required; used by: os_configuration, deployment, monitoring, trailwright, s2d_cartographer, terraform
     username: "azl-admin"
     # At least 14 characters with lowercase, uppercase, a digit and a special character.
-    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+    # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
     password: "keyvault://kv-iic-mgmt-01/local-admin-password"
   # The Active Directory the instance joins and its accounts.
   # when scenario.identity is active_directory
   active_directory:
     # ARM domainFqdn.
-    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools
+    # required; used by: os_configuration, deployment, trailwright, ansible, ranger, beacon, s2d_cartographer, loadtools, terraform
     domain_fqdn: "improbability.cloud"
     # Distinguished name of the dedicated OU.
-    # required; used by: os_configuration, deployment, trailwright, ansible
+    # required; used by: os_configuration, deployment, trailwright, ansible, terraform
     ou_path: "OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud"
     # The LCM deployment user, created in the OU by the AD preparation module.
     # required; used by: deployment
     lcm_user:
       # Name only, no domain.
-      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
       username: "lcm-iic-azl-01"
       # At least 14 characters with lowercase, uppercase, a digit and a special character.
-      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer
+      # required; used by: os_configuration, deployment, trailwright, ansible, s2d_cartographer, terraform
       password: "keyvault://kv-iic-mgmt-01/lcm-password"
     # (since 5.6.42) Optional.
     # used by: ad_preparation
