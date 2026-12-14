@@ -80,7 +80,7 @@ BeforeAll {
         DISCOVERY_SCRIPT = '^scripts/'; PRECLUSTER_SCRIPT = '^scripts/'; preClusterScript = '^scripts/'
         TF_ROOT = '^(\$\{CI_PROJECT_DIR\}/)?src/'; ANSIBLE_ROOT = '^(\$\{CI_PROJECT_DIR\}/)?src/'; CICD_TF_ROOT = '^\$\{CI_PROJECT_DIR\}/src/'
         CICD_WORK = '^\$\{CI_PROJECT_DIR\}/\.cicd-infra$'; WORK = '^\$\(Pipeline\.Workspace\)/'; IAC_DIRECTORY = '^\$\{CI_BUILDS_DIR\}/azl-iac-\$\{CI_JOB_ID\}$'
-        REPORT_DIRECTORY = '^(os-configuration-report|arm-deployment-report|discovery-report|pre-cluster-report|post-deployment-report)$'; OS_CONFIGURATION_REPORT = '^os-configuration-report$'
+        REPORT_DIRECTORY = '^(os-configuration-report|arm-deployment-report|discovery-report|pre-cluster-report|post-deployment-report|handover-report|operational-foundations-report|testing-validation-report)$'; OS_CONFIGURATION_REPORT = '^os-configuration-report$'
         ANSIBLE_HOST_KEY_CHECKING = '^False$'; TF_IN_AUTOMATION = '^true$'; APPROVED_BOOTSTRAP = '^false$'; ARM_RESUME = '^false$'; ARM_ACKNOWLEDGE = '^$'
         DISCOVERY_SCOPE = '^all$'; DISCOVERY_MANAGEMENT_PORT = '^$'; DISCOVERY_WRITE_BACK = '^false$'; DISCOVERY_INCLUDE_RBAC = '^false$'
         PRECLUSTER_MODE = '^Plan$'; PRECLUSTER_ACCEPT_SKIPPED = '^$'; PRECLUSTER_ALLOW_REVALIDATE = '^false$'; PRECLUSTER_FIX = '^false$'
@@ -97,6 +97,10 @@ BeforeAll {
         # the post-deployment pipelines (phase 06): the toolkit's own script path, the safe first choice of each run variable and the report folders
         POST_DEPLOYMENT_SCRIPT = '^scripts/'; postDeploymentScript = '^scripts/'; POST_DEPLOYMENT_MODE = '^Plan$'; POST_DEPLOYMENT_ONLY = '^$'; POST_DEPLOYMENT_FROM = '^$'; POST_DEPLOYMENT_TO = '^$'
         POST_DEPLOYMENT_CONTINUE_ON_WARNING = '^false$'; POST_DEPLOYMENT_STEP_MODE = '^(Plan|Apply)$'; POST_DEPLOYMENT_STEP_DIRECTORY = '^(plan|apply)$'
+        # stage 05 to 08 and handover pipelines (GitLab): the safe first choice of each run variable, and the pre-cluster artifact fetch left off
+        HANDOVER_MODE = '^Plan$'; OPERATIONAL_FOUNDATIONS_MODE = '^Plan$'; TESTING_VALIDATION_MODE = '^Plan$'; PRECLUSTER_FETCH = '^false$'; PRECLUSTER_REF = '^\$CI_DEFAULT_BRANCH$'
+        CUSTOMER_TENANT_ID = '^\$HANDOVER_CUSTOMER_TENANT_ID$'; CUSTOMER_ADMIN_UPN = '^\$HANDOVER_CUSTOMER_ADMIN_UPN$'
+        RUN_ONLY = '^\$(HANDOVER|OPERATIONAL_FOUNDATIONS|TESTING_VALIDATION)_ONLY$'; HANDOVER_CUSTOMER_TENANT_ID = '^$'; HANDOVER_CUSTOMER_ADMIN_UPN = '^$'; HANDOVER_ONLY = '^$'; OPERATIONAL_FOUNDATIONS_ONLY = '^$'; TESTING_VALIDATION_ONLY = '^$'
         checkAzureScript = '^scripts/'; checkClusterScript = '^scripts/'; updateScript = '^scripts/'; maintenanceScript = '^scripts/'; operationsScript = '^scripts/'
         healthScript = '^scripts/'; arcScript = '^scripts/'; networkScript = '^scripts/'; storageScript = '^scripts/'
         AZL_ENVIRONMENT_OS_CONFIGURATION = '^$'; AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE = '^$'; AZL_ENVIRONMENT_ARM_DEPLOYMENT = '^$'

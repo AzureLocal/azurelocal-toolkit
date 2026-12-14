@@ -84,6 +84,18 @@ BeforeAll {
         @{ Argument = 'create|update'; Pattern = '^m$'; Reason = 'The minutes unit of a Terraform timeout.' }
         @{ Argument = 'platform'; Pattern = '^azure_devops$'; Reason = 'azdo is accepted as an alias of the platform value azure_devops (the enum of devops.platform).' }
         @{ Argument = 'short_name'; Pattern = '^/\[\^A-Za-z0-9\]/$|^12$'; Reason = 'The Azure limit of an action group short name: letters and digits, at most 12 characters (the rule of Deploy-ActionGroup.ps1).' }
+        # The Azure Verified Module (AVM) wrappers of the terraform-avm branch
+        @{ Argument = 'version'; Pattern = '^\d+\.\d+\.\d+$'; Reason = 'The exact version of an Azure Verified Module from the Terraform Registry (a pin of the code the toolkit ships, not a choice of a deployment).' }
+        @{ Argument = 'enable_telemetry'; Pattern = '^false$'; Reason = 'The toolkit sends no AVM deployment telemetry.' }
+        @{ Argument = 'os_type'; Pattern = '^Windows$'; Reason = 'The management virtual machines are Windows Server machines (the Marketplace image of the module is a Windows Server image).' }
+        @{ Argument = 'generate_admin_password_or_ssh_key'; Pattern = '^false$'; Reason = 'The administrator password is a variable (a secret reference); the module must not make a password or a key of its own.' }
+        @{ Argument = 'password_authentication_disabled'; Pattern = '^false$'; Reason = 'A Windows Server machine signs in with a password; an SSH key is a Linux setting.' }
+        @{ Argument = 'system_assigned'; Pattern = '^SystemAssigned$'; Reason = 'The managed identity type name of the module input (Microsoft Learn: Managed identity types).' }
+        @{ Argument = 'global_location_enabled'; Pattern = '^true$'; Reason = 'An action group is a global resource: azurerm creates it in global too.' }
+        @{ Argument = 'default_outbound_access_enabled'; Pattern = '^true$'; Reason = 'azurerm_subnet allowed default outbound access; the module default switches it off, so the module is told to keep the behaviour of the earlier route.' }
+        @{ Argument = 'id'; Pattern = '^main$'; Reason = 'The for_each key of the single NAT gateway module instance (a name inside the module, not a resource name).' }
+        @{ Argument = 'sku'; Pattern = '^Basic$'; Reason = 'Basic is the default Azure Bastion SKU (Microsoft Learn: About Azure Bastion configuration settings), used only when landing_zone.connectivity.bastion.sku is empty.' }
+        @{ Argument = 'create_public_ip'; Pattern = '^false$'; Reason = 'The Bastion public IP is the azurerm_public_ip of the module (Standard and Static); the AVM module must not create a second one.' }
     )
 
     # Hard-coded cloud DNS suffixes (rule E): each depends on the cloud.
