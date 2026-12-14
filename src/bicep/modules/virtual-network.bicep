@@ -1,8 +1,9 @@
 // Virtual network (the hub) with its subnets, network security group associations and NAT gateway association.
 // Scripts: Deploy-VirtualNetworks.ps1 (phase 04, task 01). Terraform: modules/networking (azurerm_virtual_network, azurerm_subnet).
+// Uses the Azure Verified Module (AVM) avm/res/network/virtual-network, version 0.10.2 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/virtual-network
 // Deploy the network security groups and the NAT gateway first: a subnet names them by ID.
 targetScope = 'resourceGroup'
-
 @export()
 type subnetType = {
   @description('Name of the subnet, for example GatewaySubnet or AzureBastionSubnet (landing_zone.networks[].subnets[].name).')
@@ -40,29 +41,27 @@ param location string = resourceGroup().location
 @description('tags (file level)')
 param tags object = {}
 
-resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
-  name: name
-  location: location
-  tags: tags
-  properties: {
-    addressSpace: {
-      addressPrefixes: addressSpace
-    }
-    dhcpOptions: empty(dnsServers) ? null : { dnsServers: dnsServers }
+module vnet 'br/public:avm/res/network/virtual-network:0.10.2' = {
+  name: 'avm-virtual-network'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    addressPrefixes: addressSpace
+    dnsServers: dnsServers
     subnets: [
       for s in subnets: {
         name: s.name
-        properties: {
-          addressPrefix: s.prefix
-          networkSecurityGroup: empty(s.?networkSecurityGroup) || !contains(networkSecurityGroupIds, s.?networkSecurityGroup ?? '')
-            ? null
-            : { id: networkSecurityGroupIds[s.?networkSecurityGroup ?? ''] }
-          natGateway: empty(natGatewayId) || !contains(natGatewaySubnets, s.name) ? null : { id: natGatewayId }
-        }
+        addressPrefix: s.prefix
+        networkSecurityGroupResourceId: empty(s.?networkSecurityGroup) || !contains(networkSecurityGroupIds, s.?networkSecurityGroup ?? '')
+          ? null
+          : networkSecurityGroupIds[s.?networkSecurityGroup ?? '']
+        natGatewayResourceId: empty(natGatewayId) || !contains(natGatewaySubnets, s.name) ? null : natGatewayId
       }
     ]
+    enableTelemetry: false
   }
 }
 
-output id string = vnet.id
-output name string = vnet.name
+output id string = vnet.outputs.resourceId
+output name string = vnet.outputs.name

@@ -1,7 +1,10 @@
 // NAT gateway and its public IP address, for the outbound traffic of subnets (landing_zone.connectivity.nat_gateway).
 // Scripts: New-NatGateway.ps1 (phase 04, task 07). Terraform: modules/networking (azurerm_nat_gateway).
-// The public IP has the SKU of the gateway: a StandardV2 NAT gateway takes StandardV2 public IPs only, a Standard one Standard only
-// (Microsoft Learn: Azure NAT Gateway SKUs). The subnets that use it name its ID in virtual-network.bicep.
+// Uses the Azure Verified Module (AVM) avm/res/network/nat-gateway, version 2.1.1 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/nat-gateway
+// The AVM module creates the public IP address (Static) with the SKU of the gateway: a StandardV2 NAT gateway takes StandardV2 public IPs only,
+// a Standard one Standard only (Microsoft Learn: Azure NAT Gateway SKUs). No availability zone is set (availabilityZone -1), as before.
+// The subnets that use the gateway name its ID in virtual-network.bicep.
 targetScope = 'resourceGroup'
 
 @description('landing_zone.connectivity.nat_gateway.name')
@@ -17,7 +20,7 @@ param publicIpName string
 ])
 param sku string = 'Standard'
 
-@description('landing_zone.connectivity.nat_gateway.idle_timeout_minutes, 4 to 120. 0 leaves the Azure default (4 minutes).')
+@description('landing_zone.connectivity.nat_gateway.idle_timeout_minutes, 4 to 120. 0 leaves the Azure default (4 minutes; the AVM module would otherwise set 5).')
 @minValue(0)
 @maxValue(120)
 param idleTimeoutMinutes int = 0
@@ -28,33 +31,25 @@ param location string = resourceGroup().location
 @description('tags (file level)')
 param tags object = {}
 
-resource publicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
-  name: publicIpName
-  location: location
-  tags: tags
-  sku: {
-    name: sku
-  }
-  properties: {
-    publicIPAllocationMethod: 'Static'
-  }
-}
-
-resource natGateway 'Microsoft.Network/natGateways@2024-05-01' = {
-  name: name
-  location: location
-  tags: tags
-  sku: {
-    name: sku
-  }
-  properties: {
-    idleTimeoutInMinutes: idleTimeoutMinutes == 0 ? null : idleTimeoutMinutes
-    publicIpAddresses: [
+module natGateway 'br/public:avm/res/network/nat-gateway:2.1.1' = {
+  name: 'avm-nat-gateway'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    natGatewaySku: sku
+    availabilityZone: -1
+    idleTimeoutInMinutes: idleTimeoutMinutes == 0 ? 4 : idleTimeoutMinutes
+    publicIPAddresses: [
       {
-        id: publicIp.id
+        name: publicIpName
+        skuName: sku
+        publicIPAllocationMethod: 'Static'
+        tags: tags
       }
     ]
+    enableTelemetry: false
   }
 }
 
-output id string = natGateway.id
+output id string = natGateway.outputs.resourceId

@@ -2,8 +2,16 @@
 // Scripts: Deploy-ManagementGroups.ps1 (phase 01, task 01), Deploy-Subscriptions.ps1 and Invoke-SubscriptionMove-Orchestrated.ps1 (task 02).
 // Terraform: modules/landing-zone. A group whose parent is not in the list (or has none) sits under that parent as it exists already
 // (no parent: the tenant root group). Groups are created level by level: a management group tree has at most six levels below the tenant root.
+// Uses two Azure Verified Modules (AVM), each pinned to an exact version with telemetry off:
+//   avm/res/management/management-group              0.2.0  https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/management/management-group
+//   avm/ptn/mgmt-groups/subscription-placement       0.3.1  https://github.com/Azure/bicep-registry-modules/tree/main/avm/ptn/mgmt-groups/subscription-placement
+// What stays ours, and why:
+//   - The tree logic (levels, parent resolution) and guard-management-group-tree.bicep: the AVM module creates one group; it knows no tree and
+//     no limit on depth, so the six-level check stays here.
+//   - The new subscription aliases (Microsoft.Subscription/aliases): no AVM resource module for an alias exists. The AVM pattern avm/ptn/lz/sub-vending
+//     creates aliases, but together with networking, budgets and role assignments of its own; that is a different scope than this task.
+// The AVM group module cannot manage the tenant root group or change its display name (its README); this file never does either.
 targetScope = 'tenant'
-
 @export()
 type managementGroupType = {
   @description('Name (id) of the management group (landing_zone.management_groups[].name).')
@@ -43,6 +51,9 @@ var level4 = filter(managementGroups, g => contains(map(level3, p => p.name), g.
 var level5 = filter(managementGroups, g => contains(map(level4, p => p.name), g.?parent ?? ''))
 var placedCount = length(level0) + length(level1) + length(level2) + length(level3) + length(level4) + length(level5)
 
+// The AVM group module deploys at management group scope; every group is deployed at the tenant root group, with its parent given by name.
+var rootGroupId = tenant().tenantId
+
 module treeGuard 'guard-management-group-tree.bicep' = {
   name: 'guard-management-group-tree'
   params: {
@@ -50,67 +61,85 @@ module treeGuard 'guard-management-group-tree.bicep' = {
   }
 }
 
-resource groupsLevel0 'Microsoft.Management/managementGroups@2023-04-01' = [
-  for g in level0: {
-    name: g.name
-    properties: {
+module groupsLevel0 'br/public:avm/res/management/management-group:0.2.0' = [
+  for (g, i) in level0: {
+    name: 'avm-management-group-l0-${i}'
+    scope: managementGroup(rootGroupId)
+    params: {
+      name: g.name
       displayName: empty(g.?displayName) ? g.name : g.?displayName ?? g.name
-      details: empty(g.?parent) ? null : { parent: { id: tenantResourceId('Microsoft.Management/managementGroups', g.?parent ?? '') } }
+      parentId: empty(g.?parent) ? rootGroupId : g.?parent ?? rootGroupId
+      enableTelemetry: false
     }
     dependsOn: [treeGuard]
   }
 ]
 
-resource groupsLevel1 'Microsoft.Management/managementGroups@2023-04-01' = [
-  for g in level1: {
-    name: g.name
-    properties: {
+module groupsLevel1 'br/public:avm/res/management/management-group:0.2.0' = [
+  for (g, i) in level1: {
+    name: 'avm-management-group-l1-${i}'
+    scope: managementGroup(rootGroupId)
+    params: {
+      name: g.name
       displayName: empty(g.?displayName) ? g.name : g.?displayName ?? g.name
-      details: { parent: { id: tenantResourceId('Microsoft.Management/managementGroups', g.?parent ?? '') } }
+      parentId: g.?parent ?? rootGroupId
+      enableTelemetry: false
     }
     dependsOn: [groupsLevel0]
   }
 ]
 
-resource groupsLevel2 'Microsoft.Management/managementGroups@2023-04-01' = [
-  for g in level2: {
-    name: g.name
-    properties: {
+module groupsLevel2 'br/public:avm/res/management/management-group:0.2.0' = [
+  for (g, i) in level2: {
+    name: 'avm-management-group-l2-${i}'
+    scope: managementGroup(rootGroupId)
+    params: {
+      name: g.name
       displayName: empty(g.?displayName) ? g.name : g.?displayName ?? g.name
-      details: { parent: { id: tenantResourceId('Microsoft.Management/managementGroups', g.?parent ?? '') } }
+      parentId: g.?parent ?? rootGroupId
+      enableTelemetry: false
     }
     dependsOn: [groupsLevel1]
   }
 ]
 
-resource groupsLevel3 'Microsoft.Management/managementGroups@2023-04-01' = [
-  for g in level3: {
-    name: g.name
-    properties: {
+module groupsLevel3 'br/public:avm/res/management/management-group:0.2.0' = [
+  for (g, i) in level3: {
+    name: 'avm-management-group-l3-${i}'
+    scope: managementGroup(rootGroupId)
+    params: {
+      name: g.name
       displayName: empty(g.?displayName) ? g.name : g.?displayName ?? g.name
-      details: { parent: { id: tenantResourceId('Microsoft.Management/managementGroups', g.?parent ?? '') } }
+      parentId: g.?parent ?? rootGroupId
+      enableTelemetry: false
     }
     dependsOn: [groupsLevel2]
   }
 ]
 
-resource groupsLevel4 'Microsoft.Management/managementGroups@2023-04-01' = [
-  for g in level4: {
-    name: g.name
-    properties: {
+module groupsLevel4 'br/public:avm/res/management/management-group:0.2.0' = [
+  for (g, i) in level4: {
+    name: 'avm-management-group-l4-${i}'
+    scope: managementGroup(rootGroupId)
+    params: {
+      name: g.name
       displayName: empty(g.?displayName) ? g.name : g.?displayName ?? g.name
-      details: { parent: { id: tenantResourceId('Microsoft.Management/managementGroups', g.?parent ?? '') } }
+      parentId: g.?parent ?? rootGroupId
+      enableTelemetry: false
     }
     dependsOn: [groupsLevel3]
   }
 ]
 
-resource groupsLevel5 'Microsoft.Management/managementGroups@2023-04-01' = [
-  for g in level5: {
-    name: g.name
-    properties: {
+module groupsLevel5 'br/public:avm/res/management/management-group:0.2.0' = [
+  for (g, i) in level5: {
+    name: 'avm-management-group-l5-${i}'
+    scope: managementGroup(rootGroupId)
+    params: {
+      name: g.name
       displayName: empty(g.?displayName) ? g.name : g.?displayName ?? g.name
-      details: { parent: { id: tenantResourceId('Microsoft.Management/managementGroups', g.?parent ?? '') } }
+      parentId: g.?parent ?? rootGroupId
+      enableTelemetry: false
     }
     dependsOn: [groupsLevel4]
   }
@@ -131,22 +160,29 @@ resource newSubscriptionAliases 'Microsoft.Subscription/aliases@2021-10-01' = [
   }
 ]
 
-// Placement: each subscription that has an id and names a management group goes under that group.
+// Placement: each subscription that has an id and names a management group goes under that group (one AVM entry for each group).
 var placedSubscriptions = filter(subscriptions, s => !empty(s.?id) && !empty(s.?managementGroup))
+var placementGroups = union(map(placedSubscriptions, s => s.?managementGroup ?? ''), [])
+var placements = map(placementGroups, mg => {
+  managementGroupId: mg
+  subscriptionIds: map(filter(placedSubscriptions, s => s.?managementGroup == mg), s => s.?id ?? '')
+})
 
-resource placement 'Microsoft.Management/managementGroups/subscriptions@2023-04-01' = [
-  for s in placedSubscriptions: {
-    name: '${s.?managementGroup ?? ''}/${s.?id ?? ''}'
-    dependsOn: [
-      groupsLevel0
-      groupsLevel1
-      groupsLevel2
-      groupsLevel3
-      groupsLevel4
-      groupsLevel5
-    ]
+module placement 'br/public:avm/ptn/mgmt-groups/subscription-placement:0.3.1' = if (!empty(placements)) {
+  name: 'avm-subscription-placement'
+  params: {
+    parSubscriptionPlacement: placements
+    enableTelemetry: false
   }
-]
+  dependsOn: [
+    groupsLevel0
+    groupsLevel1
+    groupsLevel2
+    groupsLevel3
+    groupsLevel4
+    groupsLevel5
+  ]
+}
 
 output managementGroupNames array = map(managementGroups, g => g.name)
 output newSubscriptionAliasNames array = [for (s, i) in newSubscriptions: newSubscriptionAliases[i].name]

@@ -1,10 +1,18 @@
 // VPN gateway, local network gateway, site-to-site connection and the point-to-site configuration of the hub.
 // Scripts: Deploy-VpnGateway.ps1, New-VpnConnection.ps1, Configure-P2sVpn.ps1 (phase 04, tasks 02 to 04).
 // Terraform: modules/networking (azurerm_virtual_network_gateway, azurerm_local_network_gateway, azurerm_virtual_network_gateway_connection).
-// A VPN gateway takes Standard SKU public IPs assigned as Static, two of them in active-active mode (Microsoft Learn: About active-active
-// mode VPN gateways). The hub network needs a subnet named GatewaySubnet. A gateway takes 30 to 45 minutes to create.
+// Uses three Azure Verified Modules (AVM), each pinned to an exact version with telemetry off:
+//   avm/res/network/virtual-network-gateway 0.14.0  https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/virtual-network-gateway
+//   avm/res/network/local-network-gateway   0.4.0   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/local-network-gateway
+//   avm/res/network/connection              0.1.7   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/connection
+// The AVM gateway module creates the public IP address or addresses (Standard, static, zone redundant by its default; the AZ SKUs need that).
+// It takes the mode as one setting (active-active or active-passive, with or without BGP), which this file derives from activeActive and bgpAsn.
+// Differences from the template this one replaced, all from what the AVM module can set:
+//   - Point-to-site with certificate authentication: the module sets no client protocol list, so p2sProtocols applies to Entra ID authentication only.
+//   - The module names the public IP of an active-active gateway from secondaryPublicIpName, and adds a third public IP when a point-to-site
+//     address pool is set on an active-active gateway (see its README).
+// A VPN gateway takes 30 to 45 minutes to create. The hub network needs a subnet named GatewaySubnet.
 targetScope = 'resourceGroup'
-
 @description('Name of the virtual network that holds GatewaySubnet (landing_zone.connectivity.vpn_gateway.network).')
 param virtualNetworkName string
 
@@ -84,124 +92,101 @@ param tags object = {}
 
 var p2sEnabled = !empty(p2sAddressPool)
 var bgpEnabled = bgpAsn != 0
-var publicIpNames = activeActive ? [publicIpName, secondaryPublicIpName] : [publicIpName]
 var tenantId = tenant().tenantId
 
-resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: virtualNetworkName
-}
-
-resource gatewaySubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
-  parent: vnet
-  name: 'GatewaySubnet'
-}
-
-resource publicIps 'Microsoft.Network/publicIPAddresses@2024-05-01' = [
-  for ipName in publicIpNames: {
-    name: ipName
+// The generation follows the SKU (Microsoft Learn: VPN Gateway SKUs): VpnGw1AZ is Generation1, VpnGw2AZ and above are Generation2.
+module gateway 'br/public:avm/res/network/virtual-network-gateway:0.14.0' = {
+  name: 'avm-virtual-network-gateway'
+  params: {
+    name: name
     location: location
     tags: tags
-    sku: {
-      name: 'Standard'
-    }
-    properties: {
-      publicIPAllocationMethod: 'Static'
-    }
-  }
-]
-
-// The generation follows the SKU (Microsoft Learn: VPN Gateway SKUs): VpnGw1AZ is Generation1, VpnGw2AZ and above are Generation2.
-resource gateway 'Microsoft.Network/virtualNetworkGateways@2024-05-01' = {
-  name: name
-  location: location
-  tags: tags
-  properties: {
     gatewayType: 'Vpn'
     vpnType: 'RouteBased'
+    skuName: sku
     vpnGatewayGeneration: sku == 'VpnGw1AZ' ? 'Generation1' : 'Generation2'
-    sku: {
-      name: sku
-      tier: sku
-    }
-    activeActive: activeActive
-    enableBgp: bgpEnabled
-    bgpSettings: bgpEnabled ? { asn: bgpAsn } : null
-    ipConfigurations: [
-      for (ipName, i) in publicIpNames: {
-        name: i == 0 ? 'vnetGatewayConfig' : 'vnetGatewayConfig${i + 1}'
-        properties: {
-          privateIPAllocationMethod: 'Dynamic'
-          subnet: {
-            id: gatewaySubnet.id
-          }
-          publicIPAddress: {
-            id: publicIps[i].id
-          }
-        }
-      }
-    ]
-    vpnClientConfiguration: p2sEnabled
+    virtualNetworkResourceId: resourceId('Microsoft.Network/virtualNetworks', virtualNetworkName)
+    primaryPublicIPName: publicIpName
+    clusterSettings: activeActive
+      ? (bgpEnabled
+          ? {
+              clusterMode: 'activeActiveBgp'
+              asn: bgpAsn
+              secondPipName: empty(secondaryPublicIpName) ? null : secondaryPublicIpName
+            }
+          : {
+              clusterMode: 'activeActiveNoBgp'
+              secondPipName: empty(secondaryPublicIpName) ? null : secondaryPublicIpName
+            })
+      : (bgpEnabled
+          ? {
+              clusterMode: 'activePassiveBgp'
+              asn: bgpAsn
+            }
+          : {
+              clusterMode: 'activePassiveNoBgp'
+            })
+    vpnClientAddressPoolPrefix: p2sEnabled ? p2sAddressPool : ''
+    vpnClientAadConfiguration: p2sEnabled && p2sAuthentication == 'entra_id'
       ? {
-          vpnClientAddressPool: {
-            addressPrefixes: [p2sAddressPool]
-          }
-          vpnClientProtocols: p2sProtocols
-          vpnAuthenticationTypes: [p2sAuthentication == 'entra_id' ? 'AAD' : 'Certificate']
-          aadTenant: p2sAuthentication == 'entra_id' ? '${environment().authentication.loginEndpoint}${tenantId}' : null
-          aadIssuer: p2sAuthentication == 'entra_id' ? 'https://sts.windows.net/${tenantId}/' : null
-          aadAudience: p2sAuthentication == 'entra_id' ? azureVpnClientApplication : null
-          vpnClientRootCertificates: p2sAuthentication == 'certificate'
-            ? [
-                {
-                  name: p2sRootCertificateName
-                  properties: {
-                    publicCertData: p2sRootCertificateData
-                  }
-                }
-              ]
-            : []
+          aadTenant: '${environment().authentication.loginEndpoint}${tenantId}'
+          aadIssuer: 'https://sts.windows.net/${tenantId}/'
+          aadAudience: azureVpnClientApplication
+          vpnAuthenticationTypes: ['AAD']
+          // the values of p2sProtocols are IkeV2, SSTP and OpenVPN; the parameter is an untyped array in the toolkit
+          vpnClientProtocols: any(p2sProtocols)
         }
       : null
+    clientRootCertificates: p2sEnabled && p2sAuthentication == 'certificate'
+      ? [
+          {
+            name: p2sRootCertificateName
+            publicCertData: p2sRootCertificateData
+          }
+        ]
+      : []
+    enableTelemetry: false
   }
 }
 
-resource localGateway 'Microsoft.Network/localNetworkGateways@2024-05-01' = if (!empty(localGatewayName)) {
-  name: localGatewayName
-  location: location
-  tags: tags
-  properties: {
-    gatewayIpAddress: localGatewayIp
+module localGateway 'br/public:avm/res/network/local-network-gateway:0.4.0' = if (!empty(localGatewayName)) {
+  name: 'avm-local-network-gateway'
+  params: {
+    name: localGatewayName
+    location: location
+    tags: tags
+    localGatewayPublicIpAddress: localGatewayIp
     localNetworkAddressSpace: {
       addressPrefixes: localAddressPrefixes
     }
     bgpSettings: bgpEnabled && peerAsn != 0
       ? {
-          asn: peerAsn
-          bgpPeeringAddress: peerBgpAddress
+          localAsn: peerAsn
+          localBgpPeeringAddress: peerBgpAddress
         }
       : null
+    enableTelemetry: false
   }
 }
 
 // IPsec is the connection type of a site-to-site VPN (the others are VNet-to-VNet and ExpressRoute).
-resource connection 'Microsoft.Network/connections@2024-05-01' = if (!empty(localGatewayName) && !empty(connectionName) && !empty(sharedKey)) {
-  name: connectionName
-  location: location
-  tags: tags
-  properties: {
+module connection 'br/public:avm/res/network/connection:0.1.7' = if (!empty(localGatewayName) && !empty(connectionName) && !empty(sharedKey)) {
+  name: 'avm-connection'
+  params: {
+    name: connectionName
+    location: location
+    tags: tags
     connectionType: 'IPsec'
     virtualNetworkGateway1: {
-      id: gateway.id
-      properties: {}
+      id: gateway.outputs.resourceId
     }
-    localNetworkGateway2: {
-      id: localGateway.id
-      properties: {}
-    }
-    sharedKey: sharedKey
+    localNetworkGateway2ResourceId: localGateway.?outputs.resourceId ?? ''
+    vpnSharedKey: sharedKey
     enableBgp: bgpEnabled
     routingWeight: routingWeight
+    enableTelemetry: false
   }
 }
 
-output id string = gateway.id
+output id string = gateway.outputs.resourceId
+
