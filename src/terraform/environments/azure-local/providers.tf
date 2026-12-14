@@ -3,7 +3,8 @@
 # =============================================================================
 
 terraform {
-  required_version = ">= 1.5.0"
+  # The Azure Verified Modules of the compute and monitoring modules need Terraform 1.16 or later (AVM virtual machine 0.22.1, Log Analytics workspace 0.7.0).
+  required_version = ">= 1.16.0, < 2.0.0"
 
   required_providers {
     azurerm = {
@@ -13,6 +14,10 @@ terraform {
     azuread = {
       source  = "hashicorp/azuread"
       version = "~> 3.0"
+    }
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.12"
     }
     random = {
       source  = "hashicorp/random"
@@ -41,4 +46,12 @@ provider "azurerm" {
 provider "azuread" {
   # OpenID Connect or the Azure CLI session: no client secret.
   use_oidc = true
+}
+
+# The Azure Verified Modules (resource groups, role assignments, identities, networking, Log Analytics, virtual machines) use AzAPI.
+provider "azapi" {
+  # OpenID Connect or the Azure CLI session: no client secret.
+  use_oidc = true
+
+  subscription_id = var.azure_local_subscription_id
 }

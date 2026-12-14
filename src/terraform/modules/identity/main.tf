@@ -15,6 +15,11 @@ terraform {
       source  = "hashicorp/azuread"
       version = "~> 3.0"
     }
+    # The Azure Verified Modules below use AzAPI.
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.12"
+    }
   }
 }
 
@@ -44,6 +49,9 @@ locals {
 
 # -----------------------------------------------------------------------------
 # Key Vault — Platform secrets store (key_vaults[purpose=management])
+# Our own azurerm resources: the AVM Key Vault module (Azure/avm-res-keyvault-vault/azurerm 0.13.2,
+# https://registry.terraform.io/modules/Azure/avm-res-keyvault-vault/azurerm) is Orphaned in the AVM index (no owner), so it
+# gets no fixes; the toolkit does not build on an unmaintained module.
 # -----------------------------------------------------------------------------
 resource "azurerm_key_vault" "platform" {
   name                       = var.key_vault_name
@@ -127,19 +135,26 @@ resource "azurerm_key_vault" "azure_local" {
 # -----------------------------------------------------------------------------
 # Deployment Service Principal — RBAC Role Assignments
 # Mirrors: Implementation Part 2, Phase 3 — sp-azurelocal-deploy
+# One call of the Azure Verified Module for role assignments creates all of them.
+#   Module:  Azure/avm-res-authorization-roleassignment/azurerm
+#   Version: 0.3.2 (pinned exactly: a module below 1.0.0 may change in a minor release, AVM SNFR17)
+#   Status:  Available in the AVM Terraform resource module index
+#   Source:  https://registry.terraform.io/modules/Azure/avm-res-authorization-roleassignment/azurerm/0.3.2
+#            https://github.com/Azure/terraform-azurerm-avm-res-authorization-roleassignment
+# The module's role_assignments_azure_resource_manager input takes a scope, a role name and a principal ID, which is what the
+# azurerm_role_assignment resources here took. enable_telemetry is off.
 # -----------------------------------------------------------------------------
 
-# Subscription-level roles
-resource "azurerm_role_assignment" "spn_subscription" {
-  for_each = toset(var.spn_subscription_roles)
-
-  scope                = "/subscriptions/${var.azure_local_subscription_id}"
-  role_definition_name = each.value
-  principal_id         = var.deployment_spn_object_id
-}
-
-# Resource-group-level roles (azure.automation_identity.resource_group_roles[]): each resource group is in the Azure Local subscription.
 locals {
+  # Subscription-level roles
+  subscription_role_assignments = {
+    for role in var.spn_subscription_roles : "subscription-${role}" => {
+      scope                = "/subscriptions/${var.azure_local_subscription_id}"
+      role_definition_name = role
+    }
+  }
+
+  # Resource-group-level roles (azure.automation_identity.resource_group_roles[]): each resource group is in the Azure Local subscription.
   rg_role_assignments = flatten([
     for item in var.spn_resource_group_roles : [
       for role in item.roles : {
@@ -149,38 +164,55 @@ locals {
       }
     ]
   ])
-}
+  resource_group_role_assignments = {
+    for ra in local.rg_role_assignments : "resource-group-${ra.key}" => {
+      scope                = ra.scope
+      role_definition_name = ra.role_name
+    }
+  }
 
-resource "azurerm_role_assignment" "spn_resource_group" {
-  for_each = { for ra in local.rg_role_assignments : ra.key => ra }
-
-  scope                = each.value.scope
-  role_definition_name = each.value.role_name
-  principal_id         = var.deployment_spn_object_id
-}
-
-# Key Vault RBAC for deployment SPN. These three roles are not a choice of a deployment: Microsoft Learn (Assign required permissions for
-# Azure Local deployment) lists them for the identity that deploys, on the resource group of the cluster Key Vault.
-locals {
+  # Key Vault RBAC for deployment SPN. These three roles are not a choice of a deployment: Microsoft Learn (Assign required permissions for
+  # Azure Local deployment) lists them for the identity that deploys, on the resource group of the cluster Key Vault.
   deployment_key_vault_roles = ["Key Vault Data Access Administrator", "Key Vault Secrets Officer", "Key Vault Contributor"]
+  key_vault_role_assignments = {
+    for role in local.deployment_key_vault_roles : "key-vault-${role}" => {
+      scope                = azurerm_key_vault.platform.id
+      role_definition_name = role
+    }
+  }
 }
 
-resource "azurerm_role_assignment" "spn_keyvault" {
-  for_each = toset(local.deployment_key_vault_roles)
+module "role_assignments" {
+  source  = "Azure/avm-res-authorization-roleassignment/azurerm"
+  version = "0.3.2"
 
-  scope                = azurerm_key_vault.platform.id
-  role_definition_name = each.value
-  principal_id         = var.deployment_spn_object_id
+  role_assignments_azure_resource_manager = {
+    for key, ra in merge(local.subscription_role_assignments, local.resource_group_role_assignments, local.key_vault_role_assignments) : key => {
+      scope                = ra.scope
+      role_definition_name = ra.role_definition_name
+      principal_id         = var.deployment_spn_object_id
+    }
+  }
+  enable_telemetry = false
 }
 
 # -----------------------------------------------------------------------------
 # User-Assigned Managed Identities
+#   Module:  Azure/avm-res-managedidentity-userassignedidentity/azurerm
+#   Version: 0.6.0 (pinned exactly)
+#   Status:  Available in the AVM Terraform resource module index
+#   Source:  https://registry.terraform.io/modules/Azure/avm-res-managedidentity-userassignedidentity/azurerm/0.6.0
+#            https://github.com/Azure/terraform-azurerm-avm-res-managedidentity-userassignedidentity
 # -----------------------------------------------------------------------------
-resource "azurerm_user_assigned_identity" "identities" {
+module "managed_identity" {
+  source  = "Azure/avm-res-managedidentity-userassignedidentity/azurerm"
+  version = "0.6.0"
+
   for_each = var.managed_identities
 
   name                = each.value.name
   location            = var.location
   resource_group_name = each.value.resource_group
   tags                = var.tags
+  enable_telemetry    = false
 }

@@ -9,10 +9,10 @@ output "management_group_ids" {
 
 output "resource_group_ids" {
   description = "Map of resource group key to resource group ID."
-  value       = { for k, rg in azurerm_resource_group.groups : k => rg.id }
+  value       = { for k, rg in module.resource_group : k => rg.resource_id }
 }
 
 output "resource_group_names" {
   description = "Map of resource group key to resource group name."
-  value       = { for k, rg in azurerm_resource_group.groups : k => rg.name }
+  value       = { for k, rg in module.resource_group : k => rg.name }
 }

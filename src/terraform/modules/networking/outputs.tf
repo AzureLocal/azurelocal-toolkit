@@ -4,22 +4,22 @@
 
 output "vnet_id" {
   description = "ID of the hub virtual network."
-  value       = azurerm_virtual_network.hub.id
+  value       = module.hub.resource_id
 }
 
 output "vnet_name" {
   description = "Name of the hub virtual network."
-  value       = azurerm_virtual_network.hub.name
+  value       = module.hub.name
 }
 
 output "subnet_ids" {
   description = "Map of subnet key to subnet ID."
-  value       = { for k, s in azurerm_subnet.subnets : k => s.id }
+  value       = { for k, s in module.hub.subnets : k => s.resource_id }
 }
 
 output "nsg_ids" {
   description = "Map of NSG name to NSG ID."
-  value       = { for k, nsg in azurerm_network_security_group.nsgs : k => nsg.id }
+  value       = { for k, nsg in module.nsg : k => nsg.resource_id }
 }
 
 output "vpn_gateway_id" {
@@ -39,5 +39,5 @@ output "bastion_public_ip" {
 
 output "nat_gateway_id" {
   description = "NAT Gateway ID (empty if not deployed)."
-  value       = var.enable_nat_gateway ? azurerm_nat_gateway.main[0].id : ""
+  value       = var.enable_nat_gateway ? module.nat_gateway["main"].resource_id : ""
 }

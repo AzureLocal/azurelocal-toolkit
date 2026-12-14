@@ -4,6 +4,25 @@
 # Mirrors: Implementation Part 2, Phase 4 (Stage 06) — Networking components
 # Every name, SKU, resource group and setting comes from landing_zone.networks[role=hub],
 # landing_zone.network_security_groups[] and landing_zone.connectivity of infrastructure.yml.
+#
+# Azure Verified Modules (AVM) used here, each pinned to an exact version (a module below 1.0.0 may change in a minor release,
+# AVM SNFR17), with enable_telemetry = false:
+#   - Virtual network and subnets: Azure/avm-res-network-virtualnetwork/azurerm 0.23.0 (Available)
+#       https://registry.terraform.io/modules/Azure/avm-res-network-virtualnetwork/azurerm/0.23.0
+#   - Network security groups and rules: Azure/avm-res-network-networksecuritygroup/azurerm 0.7.0 (Available)
+#       https://registry.terraform.io/modules/Azure/avm-res-network-networksecuritygroup/azurerm/0.7.0
+#   - NAT gateway and its public IP: Azure/avm-res-network-natgateway/azurerm 0.4.0 (Available)
+#       https://registry.terraform.io/modules/Azure/avm-res-network-natgateway/azurerm/0.4.0
+#   - Bastion host: Azure/avm-res-network-bastionhost/azurerm 0.10.0 (Available)
+#       https://registry.terraform.io/modules/Azure/avm-res-network-bastionhost/azurerm/0.10.0
+# Our own azurerm resources, and why:
+#   - VPN gateway, local network gateway and the site-to-site connection: the AVM module for a virtual network gateway
+#     (Azure/avm-res-network-virtualnetworkgateway, https://registry.terraform.io/modules/Azure/avm-res-network-virtualnetworkgateway/azurerm) is
+#     Proposed in the AVM index and has no registry release for azurerm; the older pattern Azure/avm-ptn-vnetgateway/azurerm is Deprecated.
+#     The local network gateway module (Azure/avm-res-network-localnetworkgateway/azurerm 0.3.0, Available) has no gateway or
+#     connection module to pair with, so the site-to-site part stays together in one place.
+#   - The public IPs of the VPN gateway and the Bastion host: the Bastion AVM module does not output the address it creates, and
+#     the module outputs bastion_public_ip, so the address is created here and passed in. (The NAT gateway's public IP is created by the NAT module.)
 # =============================================================================
 
 terraform {
@@ -12,93 +31,49 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    # The Azure Verified Modules below use AzAPI.
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.12"
+    }
   }
 }
 
-# -----------------------------------------------------------------------------
-# Virtual Network (Hub)
-# -----------------------------------------------------------------------------
-resource "azurerm_virtual_network" "hub" {
-  name                = var.vnet_name
-  location            = var.location
-  resource_group_name = var.resource_group_name
-  address_space       = var.vnet_address_space
-  dns_servers         = var.dns_servers
-  tags                = var.tags
-}
-
-# -----------------------------------------------------------------------------
-# Subnets
-# -----------------------------------------------------------------------------
-resource "azurerm_subnet" "subnets" {
-  for_each = var.subnets
-
-  name                 = each.value.name
-  resource_group_name  = var.resource_group_name
-  virtual_network_name = azurerm_virtual_network.hub.name
-  address_prefixes     = [each.value.address_prefix]
-}
+data "azurerm_client_config" "current" {}
 
 locals {
-  # The key of a subnet in var.subnets by its name (the gateway and Bastion subnets have the keys gateway and bastion).
-  subnet_key_by_name = { for k, s in var.subnets : s.name => k }
+  # The Azure Verified Modules take a resource group as an ID (parent_id); this module takes names.
+  subscription_prefix = "/subscriptions/${data.azurerm_client_config.current.subscription_id}/resourceGroups/"
+  hub_rg_id           = "${local.subscription_prefix}${var.resource_group_name}"
 }
 
 # -----------------------------------------------------------------------------
-# Network Security Groups
+# Network Security Groups (and their rules). Created before the virtual network: the subnets name them.
 # -----------------------------------------------------------------------------
-resource "azurerm_network_security_group" "nsgs" {
+module "nsg" {
+  source  = "Azure/avm-res-network-networksecuritygroup/azurerm"
+  version = "0.7.0"
+
   for_each = { for nsg in var.nsgs : nsg.name => nsg }
 
-  name                = each.value.name
-  location            = var.location
-  resource_group_name = var.resource_group_name
-  tags                = var.tags
-}
-
-# NSG Rules — flattened from the nested nsg.rules[] structure
-locals {
-  nsg_rules = flatten([
-    for nsg in var.nsgs : [
-      for rule in nsg.rules : {
-        nsg_name                   = nsg.name
-        name                       = rule.name
-        priority                   = rule.priority
-        direction                  = rule.direction
-        access                     = rule.access
-        protocol                   = rule.protocol
-        source_address_prefix      = rule.source_address_prefix
-        destination_port_range     = rule.destination_port_range
-        source_port_range          = rule.source_port_range
-        destination_address_prefix = rule.destination_address_prefix
-      }
-    ]
-  ])
-}
-
-resource "azurerm_network_security_rule" "rules" {
-  for_each = { for rule in local.nsg_rules : "${rule.nsg_name}-${rule.name}" => rule }
-
-  name                        = each.value.name
-  priority                    = each.value.priority
-  direction                   = each.value.direction
-  access                      = each.value.access
-  protocol                    = each.value.protocol
-  source_port_range           = each.value.source_port_range
-  destination_port_range      = each.value.destination_port_range
-  source_address_prefix       = each.value.source_address_prefix
-  destination_address_prefix  = each.value.destination_address_prefix
-  resource_group_name         = var.resource_group_name
-  network_security_group_name = azurerm_network_security_group.nsgs[each.value.nsg_name].name
-}
-
-# NSG to Subnet Associations
-resource "azurerm_subnet_network_security_group_association" "associations" {
-  # A subnet whose NSG is not in var.nsgs gets no association: that NSG is made elsewhere (the PowerShell scripts, for example).
-  for_each = { for subnet_key, nsg_name in var.nsg_subnet_map : subnet_key => nsg_name if contains([for nsg in var.nsgs : nsg.name], nsg_name) }
-
-  subnet_id                 = azurerm_subnet.subnets[each.key].id
-  network_security_group_id = azurerm_network_security_group.nsgs[each.value].id
+  name      = each.value.name
+  location  = var.location
+  parent_id = local.hub_rg_id
+  security_rules = {
+    for rule in each.value.rules : rule.name => {
+      name                       = rule.name
+      priority                   = rule.priority
+      direction                  = rule.direction
+      access                     = rule.access
+      protocol                   = rule.protocol
+      source_port_range          = rule.source_port_range
+      destination_port_range     = rule.destination_port_range
+      source_address_prefix      = rule.source_address_prefix
+      destination_address_prefix = rule.destination_address_prefix
+    }
+  }
+  tags             = var.tags
+  enable_telemetry = false
 }
 
 # -----------------------------------------------------------------------------
@@ -106,17 +81,16 @@ resource "azurerm_subnet_network_security_group_association" "associations" {
 # gateway: a StandardV2 NAT gateway takes StandardV2 public IPs only, a Standard one
 # Standard public IPs only (Microsoft Learn: Azure NAT Gateway SKUs,
 # https://learn.microsoft.com/azure/nat-gateway/nat-sku). A Standard public IP is static
-# (Microsoft Learn: Public IP addresses, SKU).
+# (Microsoft Learn: Public IP addresses, SKU). The module creates the public IP and attaches it.
 # -----------------------------------------------------------------------------
-resource "azurerm_public_ip" "nat" {
-  count = var.enable_nat_gateway ? 1 : 0
+locals {
+  # The key of a subnet in var.subnets by its name (the gateway and Bastion subnets have the keys gateway and bastion).
+  subnet_key_by_name = { for k, s in var.subnets : s.name => k }
+  nat_sku            = coalesce(var.nat_config.sku, "Standard")
+}
 
-  name                = var.nat_config.public_ip_name
-  location            = var.location
-  resource_group_name = var.nat_config.resource_group
-  allocation_method   = "Static"
-  sku                 = var.nat_config.sku
-  tags                = var.tags
+resource "terraform_data" "nat_checks" {
+  count = var.enable_nat_gateway ? 1 : 0
 
   lifecycle {
     precondition {
@@ -134,29 +108,61 @@ resource "azurerm_public_ip" "nat" {
   }
 }
 
-resource "azurerm_nat_gateway" "main" {
-  count = var.enable_nat_gateway ? 1 : 0
+module "nat_gateway" {
+  source  = "Azure/avm-res-network-natgateway/azurerm"
+  version = "0.4.0"
 
-  name                    = var.nat_config.name
+  for_each = var.enable_nat_gateway ? { main = var.nat_config } : {}
+
+  name                    = each.value.name
   location                = var.location
-  resource_group_name     = var.nat_config.resource_group
-  sku_name                = var.nat_config.sku
-  idle_timeout_in_minutes = var.nat_gateway_idle_timeout
-  tags                    = var.tags
+  parent_id               = "${local.subscription_prefix}${each.value.resource_group}"
+  sku_name                = local.nat_sku
+  idle_timeout_in_minutes = coalesce(var.nat_gateway_idle_timeout, 4)
+  public_ips = {
+    main = { name = each.value.public_ip_name }
+  }
+  public_ip_configuration = {
+    main = {
+      allocation_method = "Static"
+      sku               = local.nat_sku
+      # azurerm_public_ip set no zones; the module's default is all three zones, which a region without zones refuses.
+      zones = []
+    }
+  }
+  tags             = var.tags
+  enable_telemetry = false
+
+  depends_on = [terraform_data.nat_checks]
 }
 
-resource "azurerm_nat_gateway_public_ip_association" "main" {
-  count = var.enable_nat_gateway ? 1 : 0
+# -----------------------------------------------------------------------------
+# Virtual Network (Hub) and Subnets. A subnet takes its NSG (var.nsg_subnet_map) and the NAT gateway (nat_config.subnets) in its definition.
+# -----------------------------------------------------------------------------
+module "hub" {
+  source  = "Azure/avm-res-network-virtualnetwork/azurerm"
+  version = "0.23.0"
 
-  nat_gateway_id       = azurerm_nat_gateway.main[0].id
-  public_ip_address_id = azurerm_public_ip.nat[0].id
-}
-
-resource "azurerm_subnet_nat_gateway_association" "main" {
-  for_each = var.enable_nat_gateway ? toset(var.nat_config.subnets) : toset([])
-
-  subnet_id      = azurerm_subnet.subnets[local.subnet_key_by_name[each.value]].id
-  nat_gateway_id = azurerm_nat_gateway.main[0].id
+  name          = var.vnet_name
+  location      = var.location
+  parent_id     = local.hub_rg_id
+  address_space = toset(var.vnet_address_space)
+  dns_servers   = length(var.dns_servers) > 0 ? { dns_servers = var.dns_servers } : null
+  subnets = {
+    for key, s in var.subnets : key => {
+      name           = s.name
+      address_prefix = s.address_prefix
+      # azurerm_subnet allowed default outbound access; the module's default switches it off.
+      default_outbound_access_enabled = true
+      # A subnet whose NSG is not in var.nsgs gets no association: that NSG is made elsewhere (the PowerShell scripts, for example).
+      network_security_group = (contains(keys(var.nsg_subnet_map), key) && contains([for nsg in var.nsgs : nsg.name], var.nsg_subnet_map[key])
+      ? { id = module.nsg[var.nsg_subnet_map[key]].resource_id } : null)
+      nat_gateway = (var.enable_nat_gateway && contains(var.nat_config.subnets, s.name)
+      ? { id = module.nat_gateway["main"].resource_id } : null)
+    }
+  }
+  tags             = var.tags
+  enable_telemetry = false
 }
 
 # -----------------------------------------------------------------------------
@@ -212,7 +218,7 @@ resource "azurerm_virtual_network_gateway" "vpn" {
       public_ip_address_id = ip_configuration.value.id
       # Azure assigns the gateway's private address in GatewaySubnet itself.
       private_ip_address_allocation = "Dynamic"
-      subnet_id                     = azurerm_subnet.subnets["gateway"].id
+      subnet_id                     = module.hub.subnets["gateway"].resource_id
     }
   }
 
@@ -264,7 +270,8 @@ resource "azurerm_virtual_network_gateway_connection" "s2s" {
 }
 
 # -----------------------------------------------------------------------------
-# Azure Bastion (landing_zone.connectivity.bastion). Its public IP must be Standard SKU and
+# Azure Bastion (landing_zone.connectivity.bastion): the Azure Verified Module below
+# (Azure/avm-res-network-bastionhost/azurerm 0.10.0). Its public IP must be Standard SKU and
 # Static (Microsoft Learn: About Azure Bastion configuration settings, Public IP address,
 # https://learn.microsoft.com/azure/bastion/configuration-settings#public-ip-address).
 # -----------------------------------------------------------------------------
@@ -290,19 +297,22 @@ resource "azurerm_public_ip" "bastion" {
   }
 }
 
-resource "azurerm_bastion_host" "main" {
-  count = var.enable_bastion ? 1 : 0
+module "bastion" {
+  source  = "Azure/avm-res-network-bastionhost/azurerm"
+  version = "0.10.0"
 
-  name                = var.bastion_config.name
-  location            = var.location
-  resource_group_name = var.bastion_config.resource_group
-  sku                 = var.bastion_config.sku
+  for_each = var.enable_bastion ? { main = var.bastion_config } : {}
 
-  ip_configuration {
+  name      = each.value.name
+  location  = var.location
+  parent_id = "${local.subscription_prefix}${each.value.resource_group}"
+  sku       = coalesce(each.value.sku, "Basic")
+  ip_configuration = {
     name                 = var.bastion_ip_configuration_name
-    subnet_id            = azurerm_subnet.subnets["bastion"].id
+    subnet_id            = module.hub.subnets["bastion"].resource_id
+    create_public_ip     = false
     public_ip_address_id = azurerm_public_ip.bastion[0].id
   }
-
-  tags = var.tags
+  tags             = var.tags
+  enable_telemetry = false
 }
