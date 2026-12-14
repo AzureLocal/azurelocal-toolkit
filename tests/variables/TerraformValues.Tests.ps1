@@ -43,7 +43,7 @@ BeforeAll {
         @{ Argument = 'vpn_type'; Pattern = '^RouteBased$'; Reason = 'Active-active and BGP need a route-based VPN (Microsoft Learn: About active-active mode VPN gateways); policy based is the legacy Basic SKU.' }
         @{ Argument = 'generation'; Pattern = '^Generation[12]$'; Reason = 'The VPN gateway generation follows the SKU (Microsoft Learn: VPN Gateway SKUs).' }
         @{ Argument = 'min_tls_version'; Pattern = '^TLS1_2$'; Reason = 'TLS 1.2 is the minimum Azure Storage supports (Microsoft Learn: Enforce a minimum required version of TLS for requests to a storage account).' }
-        @{ Argument = 'container_access_type'; Pattern = '^private$'; Reason = 'The state container is never readable without sign-in.' }
+        @{ Argument = 'public_access'; Pattern = '^None$'; Reason = 'The state container is never readable without sign-in (AVM storage account module: containers.public_access = None).' }
         @{ Argument = 'default_action'; Pattern = '^Deny$'; Reason = 'The network rules exist to deny every address not listed.' }
         @{ Argument = 'key_vault_sku'; Pattern = '^standard$'; Reason = 'The vaults hold secrets only; premium adds HSM-protected keys (Microsoft Learn: Azure Key Vault service tiers).' }
         @{ Argument = 'removable_environment_classes'; Pattern = '^(lab|test|dev)$'; Reason = 'The rule of Deploy-KeyVaults.ps1 over the scenario.environment_class enum: purge protection off in lab, test and dev.' }
