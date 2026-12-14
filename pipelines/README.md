@@ -132,6 +132,64 @@ GitLab) lets the wipe touch a node of a deployed cluster for one run, on every p
 
 Where the master file and the handoff files come from, the permissions of the pipeline identity and the exit codes are in [OS configuration and ARM deployment](../docs/os-configuration-and-arm-deployment.md#run-it-in-one-go).
 
+## ZTP hand-off (the ZTP pipeline to OS configuration)
+
+The ZTP pipeline in `azurelocal-ztp` produces the hand-off files. Its `execute` job runs `Invoke-ZtpEnvironment.ps1 -Execute` and writes the files to `<media_path>\ztp-state\` on the runner. The `media_path` value comes from `provisioning.simplified.media_path` in the infrastructure file. A resume must run on the same runner. The staging steps in the examples use `ConvertFrom-Yaml`, which comes from the `powershell-yaml` module. The ZTP prerequisites already require it on the ZTP runner, so no extra install is needed there.
+
+| Consumer | Artifact contract |
+| --- | --- |
+| GitHub | Artifact name `ztp-handoff`, with `*.ztp-handoff.json` files at the top level. |
+| GitLab | Job `execute` artifacts at `ztp-handoff/`, with `*.ztp-handoff.json` files. |
+
+The hand-off contains Azure resource IDs but no secrets. Keep a published artifact private. The toolkit retention shown below is 7 days.
+
+Add this step after the `Invoke-ZtpEnvironment.ps1` step in the GitHub `execute` job:
+
+```yaml
+      - name: Stage the hand-off files
+        shell: pwsh
+        run: |
+          $media = (ConvertFrom-Yaml (Get-Content -LiteralPath $env:INFRASTRUCTURE_FILE -Raw)).provisioning.simplified.media_path
+          $target = Join-Path $env:RUNNER_TEMP 'ztp-handoff'
+          New-Item -ItemType Directory -Path $target -Force | Out-Null
+          Copy-Item -Path (Join-Path $media 'ztp-state' '*.ztp-handoff.json') -Destination $target -ErrorAction Stop
+
+      - name: Publish the hand-off files
+        uses: actions/upload-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          # The toolkit's retention for the hand-off; it holds resource IDs, so the artifact stays private to the repository.
+          retention-days: 7
+          if-no-files-found: error
+```
+
+Add this script and artifacts block to the GitLab `execute` job:
+
+```yaml
+  script:
+    - |
+      # ... the existing Invoke-ZtpEnvironment.ps1 call ...
+      $media = (ConvertFrom-Yaml (Get-Content -LiteralPath $env:INFRASTRUCTURE_FILE -Raw)).provisioning.simplified.media_path
+      New-Item -ItemType Directory -Path ztp-handoff -Force | Out-Null
+      Copy-Item -Path (Join-Path $media 'ztp-state' '*.ztp-handoff.json') -Destination ztp-handoff -ErrorAction Stop
+  artifacts:
+    paths:
+      - ztp-handoff/
+    expire_in: 7 days
+    access: developer
+```
+
+The ZTP and OS configuration pipelines must be in the same repository for the GitHub example, and in the same GitLab project for the GitLab example. Copy the ZTP GitHub workflow into the repository with the toolkit pipelines, under `.github/workflows/`. The GitHub consumer uses `handoff_run_id` and downloads artifact `ztp-handoff`; downloading from another repository needs the `repository` input and a token with access. The GitLab consumer uses `HANDOFF_FETCH`, `HANDOFF_REF`, and `HANDOFF_JOB` to download artifacts from the latest successful matching job. It does not select a particular run. Run OS configuration right after the ZTP run, or set `AZL_HANDOFF_PATH` to use a chosen run. GitLab files must be in one folder, not subfolders.
+
+The ZTP repository must add a step to publish the hand-off files because its example pipelines do not currently publish them. Its examples also use `UseManagedIdentity = $true`; change that sign-in to a service principal with a federated credential. These are changes to `azurelocal-ztp`, not this repository.
+
+As an alternative to artifacts, leave the hand-off on the ZTP runner and set `devops.pipelines.handoff_path` (`AZL_HANDOFF_PATH`) to a path the OS configuration job can read. This needs the same runner or a shared folder.
+
+These examples have not been run on any platform. They are based on documentation and checked only by the toolkit's offline tests. This is a Gap.
+
+References: [GitHub download-artifact](https://github.com/actions/download-artifact), [GitHub upload-artifact](https://github.com/actions/upload-artifact), [GitHub artifact access](https://docs.github.com/actions/using-workflows/storing-workflow-data-as-artifacts), [GitLab job artifacts API](https://docs.gitlab.com/api/job_artifacts/), [GitLab job token](https://docs.gitlab.com/ci/jobs/ci_job_token/), [GitLab job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/), and [GitLab artifact access](https://docs.gitlab.com/ci/yaml/#artifactsaccess).
+
 ## Discovery (before the OS configuration)
 
 `scripts/common/discovery/Invoke-AzlDiscoveryRun.ps1` runs the discovery scripts of the toolkit one after the other and writes one report
@@ -370,7 +428,28 @@ Every pipeline follows `devops.authentication.method` through `AZL_AUTH_METHOD`.
 | GitLab CI | the ID token `ARM_OIDC_TOKEN` (`id_tokens`, audience `api://AzureADTokenExchange`): `Connect-AzAccount -FederatedToken`, Terraform `ARM_USE_OIDC=true` |
 | Azure DevOps | the service connection (workload identity federation, made by task 05): `$env:idToken` |
 
-The model is a service principal with a federated credential (`oidc`) first and a certificate in Key Vault second; the `client_secret` column is a legacy route and is not recommended. A managed identity is not a sign-in method of the pipelines (Azure Local deployment does not support it). The deployment identity is separate from the Arc registration identity and has least-privilege roles.
+The implemented model is a service principal with a federated credential (`oidc`); it is the only method the pipelines implement. A certificate kept in Key Vault is the second choice of the identity model, but is not implemented in the scripts or pipelines (see the section `Certificate sign-in design` below). A client secret is never used. A managed identity is not a sign-in method of the pipelines because Azure Local deployment does not support it. The deployment identity is separate from the Arc registration identity and has least-privilege roles.
+
+## Certificate sign-in design (not implemented)
+
+Certificate sign-in is not implemented in the scripts or pipelines. Only the federated credential (OIDC) works. The only certificate code is `Connect-AzureSession.ps1`, which uses a certificate thumbprint from a local certificate store and does not read Key Vault. The following is a proposed design for a certificate in Key Vault and is not implemented.
+
+1. Create the certificate and register its public part on the app registration as a credential. See [Microsoft Entra certificate credentials](https://learn.microsoft.com/entra/identity-platform/certificate-credentials).
+2. Key Vault exposes a certificate with its private key as an addressable secret in PEM or PFX format. See [Key Vault certificates](https://learn.microsoft.com/azure/key-vault/certificates/about-certificates) and [Key Vault certificate scenarios](https://learn.microsoft.com/azure/key-vault/certificates/certificate-scenarios).
+3. A step reads the secret with an identity that has Key Vault Secrets User on the vault, writes the PEM to a temporary runner file with owner-only permission, signs in with `az login --service-principal ... --certificate`, and deletes the file in an always-run step. See [Azure CLI service principal authentication](https://learn.microsoft.com/cli/azure/authenticate-azure-cli-service-principal).
+4. The Az PowerShell step imports the certificate and uses `Connect-AzAccount -CertificateThumbprint`. The certificate must be in the runner's local certificate store. See [Azure PowerShell authentication](https://learn.microsoft.com/powershell/azure/authenticate-azureps).
+5. Keep the approval environments and plan-before-apply order as they are.
+
+**Gaps**
+
+- **Gap 1:** `azure/login` supports OIDC, a client secret in `creds`, or a managed identity, but has no certificate input. GitHub would need a shell step for Azure CLI sign-in and an Az PowerShell step instead of `azure/login`. GitLab would need a shell step instead of its ID token.
+- **Gap 2:** Terraform and Ansible need the same sign-in. The toolkit passes `ARM_USE_OIDC=true`; a certificate route needs a different provider setting that has not been designed or tested here.
+- **Gap 3:** Reading the certificate from Key Vault needs an identity before sign-in. The options are not decided: use the runner host's managed identity only to read the vault, or have an operator place the certificate on the runner.
+- **Gap 4:** The file schema has `azure.automation_identity.certificate_thumbprint`, but there is no key for the Key Vault certificate name or vault.
+- **Gap 5:** The certificate expires. Nothing renews it or updates the app registration.
+- **Gap 6:** Nothing has been run, and no Learn page describes this exact chain end to end.
+
+Until this is built, the federated credential is the only supported method.
 
 ## Job timeouts and artifact retention
 

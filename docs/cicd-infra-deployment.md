@@ -44,7 +44,7 @@ Azure no longer gives new subnets default outbound access. The module keeps it o
 
 ### Identity and roles
 
-Azure Local deployment does not support a managed identity, so the runners do not sign in as one. The pipelines sign in as a service principal: a federated credential (OIDC) first, a certificate in Key Vault second, never a client secret. Keep the deployment identity separate from the Arc registration identity, and give each only the roles below at resource-group scope. See [the deployment identity model](access-and-connectivity.md#the-deployment-identity-model). A managed identity may still be used by the runner VM itself for work that is not the deployment (reading the registration secret from Key Vault, for example).
+Azure Local deployment does not support a managed identity, so the runners do not sign in as one. The pipelines sign in as a service principal: a federated credential (OIDC) first, never a client secret. A certificate in Key Vault is the documented second choice but is not implemented in the pipelines (see Certificate sign-in design in ../pipelines/README.md). Keep the deployment identity separate from the Arc registration identity, and give each only the roles below at resource-group scope. See [the deployment identity model](access-and-connectivity.md#the-deployment-identity-model). A managed identity may still be used by the runner VM itself for work that is not the deployment (reading the registration secret from Key Vault, for example).
 
 | Where | Role | Variable | Why |
 | --- | --- | --- | --- |
