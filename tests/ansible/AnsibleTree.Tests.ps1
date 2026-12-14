@@ -135,12 +135,23 @@ Describe 'The variables' {
         @($hostKeys | Where-Object { -not $script:RegistryNames.Contains([string]$_) }) | Should -BeNullOrEmpty
     }
 
-    It 'has a client secret only in the arc-registration role and playbook (the known exception)' {
-        $hits = foreach ($f in Get-ChildItem -LiteralPath $script:Root -Recurse -File -Include '*.yml', '*.ps1', '*.example') {
-            if ($f.FullName -match '[\\/](arc-registration|03-arc-registration\.yml)') { continue }
-            if ((Get-Content -LiteralPath $f.FullName -Raw) -match '(?i)spn_client_secret|ConvertTo-SecureString\s+''\{\{') { $f.FullName.Substring($script:Root.Length + 1) }
+    It 'has no client secret anywhere in src/ansible (the arc-registration role takes an ARM token from the controller sign-in)' {
+        $hits = foreach ($f in Get-ChildItem -LiteralPath $script:Root -Recurse -File -Include '*.yml', '*.ps1', '*.example', '*.md') {
+            if ((Get-Content -LiteralPath $f.FullName -Raw) -match '(?i)spn_client_secret|ConvertTo-SecureString\s+''\{\{|-AsPlainText.*client_secret') { $f.FullName.Substring($script:Root.Length + 1) }
         }
-        # the inventory examples only mention it in a comment: "spn_client_secret: not written"
-        @($hits | Where-Object { $_ -notmatch 'inventory/' }) | Should -BeNullOrEmpty
+        @($hits) | Should -BeNullOrEmpty
+    }
+
+    It 'registers the Arc nodes with an ARM access token from the controller sign-in, in no_log tasks, and never reads a client secret' {
+        $role = Get-Content -LiteralPath ([IO.Path]::Combine($script:Root, 'roles', 'arc-registration', 'tasks', 'main.yml')) -Raw
+        $role | Should -Match 'ArmAccessToken'
+        $role | Should -Match 'get-access-token'
+        $role | Should -Not -Match 'Connect-AzAccount'
+        $role | Should -Match 'AZURE_CLIENT_SECRET'
+        # every task that touches the token has no_log: true
+        $tokenTasks = @([regex]::Split($role, '(?m)^- name: ') | Where-Object { $_ -match 'arc_arm_token|get-access-token' -and $_ -notmatch '^Stop when' })
+        $tokenTasks.Count | Should -BeGreaterThan 1
+        foreach ($task in $tokenTasks) { $task | Should -Match '(?m)^\s+no_log: true' }
+        Test-Path ([IO.Path]::Combine($script:Root, 'roles', 'arc-registration', 'meta', 'argument_specs.yml')) | Should -BeTrue
     }
 }

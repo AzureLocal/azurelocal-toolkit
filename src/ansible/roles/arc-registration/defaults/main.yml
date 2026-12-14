@@ -6,3 +6,4 @@
 arc_proxy: ""
 arc_gateway_id: ""
 arc_registration_timeout: 600
+# There is no client secret variable. The role uses the Azure sign-in of the controller (federated credential, OIDC) and takes an ARM access token from it.

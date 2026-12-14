@@ -1,0 +1,43 @@
+---
+argument_specs:
+  main:
+    short_description: Register the Azure Local nodes with Azure Arc using an ARM access token from the controller's federated sign-in.
+    description:
+      - The Ansible controller must be signed in to Azure with a federated credential (OIDC), a certificate or a user (az login) in the tenant and cloud of the deployment.
+      - The role takes a short-lived ARM access token from that sign-in for each node.
+      - It passes the token to Invoke-AzStackHciArcInitialization (-ArmAccessToken) in a task with no_log.
+      - There is no client secret. The role stops when the controller has no sign-in, when the sign-in is in another tenant or cloud, or when AZURE_CLIENT_SECRET is set.
+      - In check mode the role only reports the sign-in; nothing is registered.
+    options:
+      azure_tenant_id:
+        type: str
+        required: true
+        description: Tenant of the deployment (group_vars, written from infrastructure.yml). The sign-in of the controller must be in this tenant.
+      azure_subscription_azure_local:
+        type: str
+        required: true
+        description: Subscription of the Azure Local resources (group_vars).
+      azure_location:
+        type: str
+        required: true
+        description: Azure region of the registration (group_vars).
+      cluster_resource_group:
+        type: str
+        required: true
+        description: Resource group the machines are registered into (group_vars).
+      spn_client_id:
+        type: str
+        required: false
+        description: Client ID of the deployment identity, passed as AccountID. When empty the name of the signed-in identity of the controller is used.
+      arc_proxy:
+        type: str
+        required: false
+        description: Proxy server for the registration. Empty means none.
+      arc_gateway_id:
+        type: str
+        required: false
+        description: Resource ID of the Arc gateway. Empty means no Arc gateway.
+      arc_registration_timeout:
+        type: int
+        required: false
+        description: Seconds the Arc registration may run on a node (async).

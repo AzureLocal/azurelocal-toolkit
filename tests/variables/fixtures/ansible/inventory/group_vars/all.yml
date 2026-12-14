@@ -59,4 +59,3 @@ cicd_runner_scm_url: https://github.com/improbability-cloud
 
 # lcm_password: not written. The file holds the reference at identity.active_directory.lcm_user.password. The AD preparation role reads it from Key Vault (lcm_password_key_vault_name, lcm_password_secret_name). Pass it with -e @vault.yml (Ansible Vault) only when the file holds another kind of reference than a Key Vault one.
 # domain_admin_password: not written. The file holds the reference at identity.active_directory.domain_join_account.password or identity.active_directory.lcm_user.password. Pass it with -e @vault.yml (Ansible Vault) at run time.
-# spn_client_secret: not written. Pass it with -e @vault.yml (Ansible Vault) at run time. No infrastructure key holds it: the toolkit uses no client secret (registry 5.0.85).
