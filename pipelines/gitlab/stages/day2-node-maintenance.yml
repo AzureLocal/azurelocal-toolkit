@@ -48,7 +48,7 @@
 # a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
 
 stages:
   - day2-node-maintenance
@@ -93,7 +93,7 @@ day2-node-maintenance-plan:
   # The check of the node and a read of the secret references: the toolkit's limit for a read-only check, not a figure from Microsoft.
   timeout: 30 minutes
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
   script:
     - |
       pwsh -NoProfile -Command '
@@ -114,7 +114,7 @@ day2-node-maintenance-apply:
   timeout: 6 hours
   # The approval gate: the job waits until someone allowed in the protected environment plays it.
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/ && ($MAINTENANCE_ACTION == "Reboot" || $MAINTENANCE_ACTION == "Resume") && $AZL_ENVIRONMENT_OPERATIONS != null && $AZL_ENVIRONMENT_OPERATIONS != ""'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/ && ($MAINTENANCE_ACTION == "Reboot" || $MAINTENANCE_ACTION == "Resume") && $AZL_ENVIRONMENT_OPERATIONS != null && $AZL_ENVIRONMENT_OPERATIONS != ""'
       when: manual
       allow_failure: false
   environment:
@@ -139,6 +139,6 @@ day2-node-maintenance-approval-environment-not-set:
   # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
   timeout: 5 minutes
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/ && ($MAINTENANCE_ACTION == "Reboot" || $MAINTENANCE_ACTION == "Resume") && ($AZL_ENVIRONMENT_OPERATIONS == null || $AZL_ENVIRONMENT_OPERATIONS == "")'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/ && ($MAINTENANCE_ACTION == "Reboot" || $MAINTENANCE_ACTION == "Resume") && ($AZL_ENVIRONMENT_OPERATIONS == null || $AZL_ENVIRONMENT_OPERATIONS == "")'
   script:
     - pwsh -NoProfile -Command 'Write-Error "AZL_ENVIRONMENT_OPERATIONS (devops.pipelines.environments.operations) is empty, and the day2-node-maintenance-apply job changes a system, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed." -ErrorAction Continue; exit 1'

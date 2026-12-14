@@ -54,6 +54,10 @@ on:
         description: 'Repository path of an OS configuration report directory or report.json (used when no run ID is given; may stay empty)'
         required: false
         default: ''
+      pre_cluster_verification_run_id:
+        description: 'Run ID of the pre-cluster verification workflow whose artifact pre-cluster-verification holds the gate result (leave empty to read the result from the report folder of the master file, on the same runner)'
+        required: false
+        default: ''
       handoff_file:
         description: 'Repository path of the ZTP handoff file (optional)'
         required: false
@@ -125,6 +129,26 @@ jobs:
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
 
+      # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
+      # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
+      # preClusterVerificationReportDirectory, given in a settings file). The script still checks the result itself: verdict Pass, age, the same master file.
+      - name: Fetch the pre-cluster verification result
+        if: ${{ inputs.pre_cluster_verification_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: pre-cluster-verification
+          path: ${{ runner.temp }}/pre-cluster-verification
+          run-id: ${{ inputs.pre_cluster_verification_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point the ARM run at the downloaded verification result
+        if: ${{ inputs.pre_cluster_verification_run_id != '' }}
+        shell: pwsh
+        run: |
+          $settings = "$env:RUNNER_TEMP/arm-settings.json"
+          @{ preClusterVerificationReportDirectory = "$env:RUNNER_TEMP/pre-cluster-verification" } | ConvertTo-Json | Set-Content -LiteralPath $settings
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ARM_SETTINGS_FILE=$settings"
+
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
         run: |
@@ -146,6 +170,7 @@ jobs:
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$env:RUNNER_TEMP/arm-plan" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
+          if ($env:ARM_SETTINGS_FILE) { $p.SettingsFile = $env:ARM_SETTINGS_FILE }
           & $env:ARM_SCRIPT @p
           exit $LASTEXITCODE
 
@@ -189,6 +214,26 @@ jobs:
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
 
+      # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
+      # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
+      # preClusterVerificationReportDirectory, given in a settings file). The script still checks the result itself: verdict Pass, age, the same master file.
+      - name: Fetch the pre-cluster verification result
+        if: ${{ inputs.pre_cluster_verification_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: pre-cluster-verification
+          path: ${{ runner.temp }}/pre-cluster-verification
+          run-id: ${{ inputs.pre_cluster_verification_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point the ARM run at the downloaded verification result
+        if: ${{ inputs.pre_cluster_verification_run_id != '' }}
+        shell: pwsh
+        run: |
+          $settings = "$env:RUNNER_TEMP/arm-settings.json"
+          @{ preClusterVerificationReportDirectory = "$env:RUNNER_TEMP/pre-cluster-verification" } | ConvertTo-Json | Set-Content -LiteralPath $settings
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ARM_SETTINGS_FILE=$settings"
+
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
         run: |
@@ -210,6 +255,7 @@ jobs:
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Validate'; ReportDirectory = "$env:RUNNER_TEMP/arm-validate" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
+          if ($env:ARM_SETTINGS_FILE) { $p.SettingsFile = $env:ARM_SETTINGS_FILE }
           & $env:ARM_SCRIPT @p
           exit $LASTEXITCODE
 
@@ -256,6 +302,26 @@ jobs:
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
 
+      # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
+      # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
+      # preClusterVerificationReportDirectory, given in a settings file). The script still checks the result itself: verdict Pass, age, the same master file.
+      - name: Fetch the pre-cluster verification result
+        if: ${{ inputs.pre_cluster_verification_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: pre-cluster-verification
+          path: ${{ runner.temp }}/pre-cluster-verification
+          run-id: ${{ inputs.pre_cluster_verification_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point the ARM run at the downloaded verification result
+        if: ${{ inputs.pre_cluster_verification_run_id != '' }}
+        shell: pwsh
+        run: |
+          $settings = "$env:RUNNER_TEMP/arm-settings.json"
+          @{ preClusterVerificationReportDirectory = "$env:RUNNER_TEMP/pre-cluster-verification" } | ConvertTo-Json | Set-Content -LiteralPath $settings
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ARM_SETTINGS_FILE=$settings"
+
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
         run: |
@@ -277,6 +343,7 @@ jobs:
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Deploy'; ReportDirectory = "$env:RUNNER_TEMP/arm-deploy" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
+          if ($env:ARM_SETTINGS_FILE) { $p.SettingsFile = $env:ARM_SETTINGS_FILE }
           if ($env:RESUME -eq 'true') { $p.Resume = $true }
           if ($env:ACKNOWLEDGE) { $p.AcknowledgeKnownIssues = $env:ACKNOWLEDGE }
           & $env:ARM_SCRIPT @p

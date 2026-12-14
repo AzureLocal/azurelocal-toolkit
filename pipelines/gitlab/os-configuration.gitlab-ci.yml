@@ -42,7 +42,7 @@
 # a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
 
 stages:
   - plan

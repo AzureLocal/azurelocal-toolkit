@@ -19,8 +19,9 @@
 #
 # Where the result goes. The script writes report.json, summary.md and the event feed where the ARM run reads them: the folder of
 # deployment.pre_cluster_verification_report_directory, else arm-report/verification/live in the environment data folder of the master file.
-# The job publishes a copy as its artifacts. The ARM run reads the folder, not the artifact: run it on the same runner (or set the report directory
-# of the master file to a folder both runs reach).
+# The job publishes a copy as its artifacts. The ARM pipeline downloads the artifact of the latest successful job pre-cluster-verify when PRECLUSTER_FETCH is true
+# (stages/arm-deployment.yml) and reads the result from it; otherwise it reads the folder, so run it on the same runner (or set the report directory of the master
+# file to a folder both runs reach).
 #
 # Project CI/CD variables: task 05 of the CI/CD setup sets each from infrastructure.yml; no value is in this file. tags: and environment:name
 # expand CI/CD variables (https://docs.gitlab.com/ci/variables/where_variables_can_be_used/).
@@ -54,7 +55,7 @@
 # a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
 
 stages:
   - pre-cluster-verification

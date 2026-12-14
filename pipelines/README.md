@@ -46,6 +46,27 @@ the same shape: a read-only job first, and every job that changes the cluster (o
 | Day 2: start the solution update (task 02) | `Start-AzureLocalSolutionUpdate.ps1` | `day2-update.yml` | `stages/day2-update.yml` | `day2-update.yml` |
 | Day 2: take one node through maintenance (task 03) | `Invoke-NodeMaintenanceReboot.ps1` | `day2-node-maintenance.yml` | `stages/day2-node-maintenance.yml` | `day2-node-maintenance.yml` |
 | Day 2: cluster operations (task 04) | `Invoke-ClusterOperations.ps1` | `day2-cluster-operations.yml` | `stages/day2-cluster-operations.yml` | `day2-cluster-operations.yml` |
+| Operational foundations (stage 05: SDN prerequisites and network security groups, HCI Insights, Defender for Cloud, security baselines, security logging, Hybrid Benefit, Windows Server Subscription, telemetry) | the task scripts of `scripts/deploy/05-operational-foundations` | `operational-foundations.yml` | `stages/operational-foundations.yml` | `operational-foundations.yml` |
+| Testing and validation (stage 06: health, network and RDMA, security and compliance, high availability, VMFleet) | the task scripts of `scripts/deploy/06-testing-validation` | `testing-validation.yml` | `stages/testing-validation.yml` | `testing-validation.yml` |
+| Handover (stage 07 tasks 05 and 06: the documentation package, the customer transfer) | `New-DeploymentDocumentation.ps1`, `Set-CustomerTransfer.ps1` | `handover.yml` | `stages/handover.yml` | `handover.yml` |
+
+## Stages 05, 06 and the handover (operational foundations, testing, handover)
+
+Three pipelines run the task scripts of stages 05 and 06 and tasks 05 and 06 of stage 07, once per platform, with the same scripts as a person runs by hand and the same
+`infrastructure.yml`. Each has a **plan** job and an **apply** job: the plan runs first, always; every task that changes something runs with `-WhatIf`, the read-only
+tasks run as they are, and the reviewer reads the summary. The apply job runs the tasks that change something for real, only for mode `Apply`, only behind the approval
+environment of `AZL_ENVIRONMENT_OPERATIONS` (the one lock and the one set of approvers of every change to the cluster), and refuses to run while that variable is empty.
+The evidence (the `summary.md` and the log or report of each task) is the artifact of each job. The run input `only` runs a subset of the task ids. The sign-in is
+the federated credential (OIDC) on every platform; no pipeline has a client secret.
+
+| Pipeline | Task ids (the guide's order) | Left out |
+| --- | --- | --- |
+| `operational-foundations` | `sdn-prerequisites` (read only), `network-security-groups`, `hci-insights`, `defender-for-cloud`, `security-baselines`, `security-logging`, `azure-hybrid-benefit`, `windows-server-subscription`, `enhanced-telemetry` | Windows Admin Center, OMIMSWAC, network device logging, Azure Backup, Site Recovery, DR test (the scripts in `scripts/deferred` are placeholders that exit with code 3) |
+| `testing-validation` | `infrastructure-health`, `network-rdma`, `security-compliance` (read only), `high-availability`, `vmfleet-storage` (change the cluster) | Backup and DR validation (a deferred placeholder) |
+| `handover` | `deployment-documentation`, `customer-transfer` (runs only when named in `only`, with the inputs customer tenant ID and customer admin UPN) | none |
+
+On GitLab, `stages/launcher.yml` (included from `.gitlab-ci.yml`) holds one manual job per pipeline that starts it as a child pipeline, so every GitLab pipeline file is
+reachable from the project's one CI/CD configuration file; the workflow rules of the pipeline files accept the source `parent_pipeline` for that.
 
 ## The Terraform and Ansible chain
 

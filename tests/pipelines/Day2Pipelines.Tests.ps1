@@ -153,7 +153,7 @@ Describe 'The day 2 and validation pipelines: every file' {
     }
     It '<Platform> <Name> only runs from a person, the API or a schedule (GitLab), and the values come from the variables of task 05' -ForEach $script:Files {
         $code = Get-CodeText $File
-        if ($Platform -eq 'GitLab') { $code | Should -Match '\$CI_PIPELINE_SOURCE =~ /\^\((schedule\|)?web\|api\)\$/' }
+        if ($Platform -eq 'GitLab') { $code | Should -Match '\$CI_PIPELINE_SOURCE =~ /\^\((schedule\|)?web\|api\|parent_pipeline\)\$/' }
         if ($Platform -eq 'AzureDevOps') { $code | Should -Match '(?m)^trigger: none\r?$'; $code | Should -Match '(?m)^pr: none\r?$' }
         if ($Platform -eq 'GitHub') { $code | Should -Match 'workflow_dispatch' }
         # a display text may name the file; a value may not
@@ -465,7 +465,7 @@ Describe 'Check for updates: read only, on a schedule, and the run fails when th
         $text | Should -Match 'CI/CD > Schedules'
         $doc = Get-Yaml 'pipelines/gitlab/stages/day2-check-updates.yml'
         $doc['variables']['UPDATECHECK_SOURCE']['value'] | Should -Be 'azure'
-        @($doc['day2-check-updates-azure']['rules'])[0]['if'] | Should -Match '\^\(schedule\|web\|api\)\$'
+        @($doc['day2-check-updates-azure']['rules'])[0]['if'] | Should -Match '\^\(schedule\|web\|api\|parent_pipeline\)\$'
         $doc['day2-check-updates-azure']['id_tokens'].Contains('ARM_OIDC_TOKEN') | Should -BeTrue
         $doc['day2-check-updates-cluster'].Contains('id_tokens') | Should -BeFalse
     }

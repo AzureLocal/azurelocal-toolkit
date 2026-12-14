@@ -1,0 +1,131 @@
+# Launcher: makes every other pipeline of the toolkit reachable from this GitLab project (included from pipelines/gitlab/.gitlab-ci.yml).
+#
+# Each pipeline file declares its own workflow, stages and variables, so they cannot be merged into one pipeline with include:. A GitLab project has one CI/CD
+# configuration file, so this file starts each of them as a child pipeline (trigger:include with a local file, a "trigger job"):
+#   https://docs.gitlab.com/ci/pipelines/downstream_pipelines/
+# Nothing starts by itself. Every job here is manual (when: manual, allow_failure: true so the pipeline is not blocked by the buttons nobody pressed), and the
+# pipeline that holds them is itself created only from the web form or the API (the workflow rule of .gitlab-ci.yml). Play the job of the pipeline you want: it
+# opens a child pipeline whose own variables (mode, scope and so on) are the ones that file documents.
+#
+# A child pipeline has CI_PIPELINE_SOURCE parent_pipeline (documented at the link above), so the workflow rules of the pipeline files accept parent_pipeline next
+# to web and api. The variables you set on the web form are passed on with trigger:forward pipeline_variables: true (https://docs.gitlab.com/ci/yaml/, trigger:forward).
+#
+# The default: block of .gitlab-ci.yml (tags, id_tokens, after_script) and the trigger jobs below. Researched, not assumed:
+#   - https://docs.gitlab.com/ci/yaml/ (trigger): "Trigger jobs can use only a limited set of GitLab CI/CD configuration keywords", and the list (allow_failure,
+#     extends, needs, only and except, parallel, rules, stage, trigger, variables, when, resource_group, environment) names none of tags, id_tokens or after_script.
+#     So these jobs set none of them themselves.
+#   - https://docs.gitlab.com/ci/yaml/ (default): "Global defaults are not passed to downstream pipelines". The docs do not say whether a trigger job takes the
+#     keywords of default:. The GitLab source says it does not: lib/gitlab/ci/config/entry/bridge.rb (the entry of a trigger job) has only the keys trigger and
+#     parallel plus the processable keys, and a default is applied only to an entry the job type has (processable.rb overwrite_entry), so tags, id_tokens and
+#     after_script of default: are not applied to a trigger job (https://gitlab.com/gitlab-org/gitlab/-/tree/master/lib/gitlab/ci/config/entry).
+#   - A global default: block is a top-level keyword, not a key of a trigger job, so it stays valid with trigger jobs in the same file, and the child pipelines get
+#     their own tags and id_tokens from the jobs of the child files (each job there is an ordinary job). The default: block therefore stays in .gitlab-ci.yml.
+# Still run GitLab's CI lint on the project once (the final judge): the reading above is from the docs and the source, nothing was run on GitLab.
+.pipeline-launcher:
+  stage: launch-pipelines
+  when: manual
+  allow_failure: true
+
+launch-discovery:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/discovery.yml
+    forward:
+      pipeline_variables: true
+
+launch-os-configuration:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/os-configuration.gitlab-ci.yml
+    forward:
+      pipeline_variables: true
+
+launch-pre-cluster-verification:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/pre-cluster-verification.yml
+    forward:
+      pipeline_variables: true
+
+launch-arm-deployment:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/arm-deployment.yml
+    forward:
+      pipeline_variables: true
+
+launch-post-deployment:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/post-deployment.yml
+    forward:
+      pipeline_variables: true
+
+launch-validation:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/validation.yml
+    forward:
+      pipeline_variables: true
+
+launch-day2-check-updates:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/day2-check-updates.yml
+    forward:
+      pipeline_variables: true
+
+launch-day2-update:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/day2-update.yml
+    forward:
+      pipeline_variables: true
+
+launch-day2-node-maintenance:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/day2-node-maintenance.yml
+    forward:
+      pipeline_variables: true
+
+launch-day2-cluster-operations:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/day2-cluster-operations.yml
+    forward:
+      pipeline_variables: true
+
+launch-operational-foundations:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/operational-foundations.yml
+    forward:
+      pipeline_variables: true
+
+launch-testing-validation:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/testing-validation.yml
+    forward:
+      pipeline_variables: true
+
+launch-handover:
+  extends: .pipeline-launcher
+  trigger:
+    include:
+      - local: pipelines/gitlab/stages/handover.yml
+    forward:
+      pipeline_variables: true

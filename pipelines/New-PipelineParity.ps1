@@ -61,9 +61,16 @@ $Catalog = [ordered]@{
     'day2-update'              = @{ GitHub = @('pipelines/github-actions/day2-update.yml'); GitLab = @('pipelines/gitlab/stages/day2-update.yml'); AzureDevOps = @('pipelines/azure-devops/day2-update.yml') }
     'day2-node-maintenance'    = @{ GitHub = @('pipelines/github-actions/day2-node-maintenance.yml'); GitLab = @('pipelines/gitlab/stages/day2-node-maintenance.yml'); AzureDevOps = @('pipelines/azure-devops/day2-node-maintenance.yml') }
     'day2-cluster-operations'  = @{ GitHub = @('pipelines/github-actions/day2-cluster-operations.yml'); GitLab = @('pipelines/gitlab/stages/day2-cluster-operations.yml'); AzureDevOps = @('pipelines/azure-devops/day2-cluster-operations.yml') }
+    'operational-foundations'  = @{ GitHub = @('pipelines/github-actions/operational-foundations.yml'); GitLab = @('pipelines/gitlab/stages/operational-foundations.yml'); AzureDevOps = @() }
+    'testing-validation'       = @{ GitHub = @('pipelines/github-actions/testing-validation.yml'); GitLab = @('pipelines/gitlab/stages/testing-validation.yml'); AzureDevOps = @() }
+    'handover'                 = @{ GitHub = @('pipelines/github-actions/handover.yml'); GitLab = @('pipelines/gitlab/stages/handover.yml'); AzureDevOps = @() }
 }
-# Files that are not a pipeline of their own: the Azure DevOps compile-time settings and the GitLab tool installer.
-$Support = @('pipelines/azure-devops/variables/approval-environments.yml', 'pipelines/azure-devops/variables/pipeline-settings.yml')
+# Files that are not a pipeline of their own: the Azure DevOps compile-time settings and the GitLab launcher (it only starts the other pipelines as child pipelines).
+$Support = @('pipelines/azure-devops/variables/approval-environments.yml', 'pipelines/azure-devops/variables/pipeline-settings.yml', 'pipelines/gitlab/stages/launcher.yml')
+# Azure DevOps is future scope for these pipelines (owner decision): an empty AzureDevOps list means 'not yet covered: future scope', and the table says so.
+$FutureScope = 'not yet covered: future scope'
+# Entry scripts that GitHub Actions and GitLab CI run and the Azure DevOps file does not run yet (future scope, owner decision: Azure DevOps files stay as they are). They are left out of the Azure DevOps comparison and the table names them.
+$FutureScopeScripts = @{ 'azure-local-deploy' = @('scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1') }
 $Platforms = [ordered]@{ GitHub = 'GitHub Actions'; GitLab = 'GitLab CI'; AzureDevOps = 'Azure DevOps' }
 
 function Get-CodeText([string]$Relative) {
@@ -77,6 +84,7 @@ function Get-CodeText([string]$Relative) {
 }
 
 function Get-PipelineFact([string]$Platform, [string[]]$Files) {
+    if (@($Files).Count -eq 0) { return [pscustomobject]@{ Files = @(); Scripts = @(); Environments = @(); Refusal = $false; Schedule = ''; Manual = $false; Covered = $false } }
     $code = (@($Files | ForEach-Object { Get-CodeText $_ }) -join "`n")
     $scripts = @([regex]::Matches($code, '(?<![\w/.-])(?:\./)?((?:config/variables/)?scripts/[\w./-]+\.ps1)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     $environments = @([regex]::Matches($code, '\bAZL_ENVIRONMENT_[A-Z_]+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
@@ -95,7 +103,7 @@ function Get-PipelineFact([string]$Platform, [string[]]$Files) {
         'GitHub' { ($code -match '(?m)^\s+workflow_dispatch:') -and ($code -notmatch '(?m)^\s+(push|pull_request):') }
         'AzureDevOps' { ($code -match '(?m)^trigger: none') -and ($code -match '(?m)^pr: none') }
         # GitLab: the workflow rule of the pipeline file creates a pipeline only from the web form, the API (or the project schedule).
-        default { $code -match "(?m)^workflow:\n  rules:\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\((schedule\|)?web\|api\)\`$/'" }
+        default { $code -match "(?m)^workflow:\n  rules:\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\((schedule\|)?web\|api\|parent_pipeline\)\`$/'" }
     }
     [pscustomobject]@{
         Files        = $Files
@@ -104,6 +112,7 @@ function Get-PipelineFact([string]$Platform, [string[]]$Files) {
         Refusal      = [bool]$refusal
         Schedule     = [string]$schedule
         Manual       = [bool]$manual
+        Covered      = $true
     }
 }
 
@@ -115,14 +124,16 @@ foreach ($name in $Catalog.Keys) {
     $first = $facts['GitHub']
     foreach ($p in @('GitLab', 'AzureDevOps')) {
         $f = $facts[$p]
-        if (($f.Scripts -join ',') -ne ($first.Scripts -join ',')) { $differences.Add("entry scripts of $($Platforms[$p]) differ from GitHub Actions") }
+        if (-not $f.Covered) { continue }
+        $expected = if ($p -eq 'AzureDevOps' -and $FutureScopeScripts.Contains($name)) { @($first.Scripts | Where-Object { $FutureScopeScripts[$name] -notcontains $_ }) } else { $first.Scripts }
+        if (($f.Scripts -join ',') -ne ($expected -join ',')) { $differences.Add("entry scripts of $($Platforms[$p]) differ from GitHub Actions") }
         if (($f.Environments -join ',') -ne ($first.Environments -join ',')) { $differences.Add("approval environments of $($Platforms[$p]) differ from GitHub Actions") }
         if ($f.Refusal -ne $first.Refusal) { $differences.Add("refusal of an unset environment differs on $($Platforms[$p])") }
         if ([bool]$f.Schedule -ne [bool]$first.Schedule) { $differences.Add("schedule differs on $($Platforms[$p])") }
         if ($f.Manual -ne $first.Manual) { $differences.Add("start (by hand) differs on $($Platforms[$p])") }
     }
-    foreach ($p in $Platforms.Keys) { if ($facts[$p].Environments.Count -gt 0 -and -not $facts[$p].Refusal) { $differences.Add("$($Platforms[$p]) binds an environment without the refusal of an unset one") } }
-    $schedules = @($facts.Values | Where-Object { $_.Schedule -like 'cron *' -and $_.Schedule -notlike 'cron (*' } | ForEach-Object Schedule | Sort-Object -Unique)
+    foreach ($p in $Platforms.Keys) { if ($facts[$p].Covered -and $facts[$p].Environments.Count -gt 0 -and -not $facts[$p].Refusal) { $differences.Add("$($Platforms[$p]) binds an environment without the refusal of an unset one") } }
+    $schedules = @($facts.Values | Where-Object { $_.Covered -and $_.Schedule -like 'cron *' -and $_.Schedule -notlike 'cron (*' } | ForEach-Object Schedule | Sort-Object -Unique)
     if ($schedules.Count -gt 1) { $differences.Add('the cron lines differ') }
     $rows.Add([pscustomobject]@{ Name = $name; Facts = $facts; Differences = @($differences | Sort-Object -Unique) })
 }
@@ -150,7 +161,7 @@ $null = $sb.AppendLine()
 $null = $sb.AppendLine('| Pipeline | GitHub Actions | GitLab CI | Azure DevOps |')
 $null = $sb.AppendLine('| --- | --- | --- | --- |')
 foreach ($r in $rows) {
-    $cells = foreach ($p in $Platforms.Keys) { Format-List ($r.Facts[$p].Files | ForEach-Object { $_ -replace '^pipelines/', '' }) }
+    $cells = foreach ($p in $Platforms.Keys) { if (-not $r.Facts[$p].Covered) { $FutureScope; continue }; Format-List ($r.Facts[$p].Files | ForEach-Object { $_ -replace '^pipelines/', '' }) }
     $null = $sb.AppendLine("| $($r.Name) | $($cells -join ' | ') |")
 }
 $null = $sb.AppendLine()
@@ -160,16 +171,27 @@ $null = $sb.AppendLine('| Pipeline | Entry scripts (all platforms) | Approval en
 $null = $sb.AppendLine('| --- | --- | --- | --- | --- | --- | --- |')
 foreach ($r in $rows) {
     $g = $r.Facts['GitHub']
-    $refuse = (@($Platforms.Keys | ForEach-Object { if ($r.Facts[$_].Environments.Count -eq 0) { 'n/a' } elseif ($r.Facts[$_].Refusal) { 'yes' } else { 'NO' } }) | Sort-Object -Unique) -join ' / '
-    $starts = (@($Platforms.Keys | ForEach-Object { if ($r.Facts[$_].Manual) { 'by hand' } else { 'NOT by hand' } }) | Sort-Object -Unique) -join ' / '
-    $schedule = (@($Platforms.Keys | ForEach-Object { if ($r.Facts[$_].Schedule) { $r.Facts[$_].Schedule } else { 'none' } })) -join ' / '
-    $verdict = if ($r.Differences.Count -eq 0) { 'Equal' } else { 'DIFFERENT: ' + ($r.Differences -join '; ') }
+    $refuse = (@($Platforms.Keys | ForEach-Object { if (-not $r.Facts[$_].Covered) { 'n/a' } elseif ($r.Facts[$_].Environments.Count -eq 0) { 'n/a' } elseif ($r.Facts[$_].Refusal) { 'yes' } else { 'NO' } }) | Sort-Object -Unique) -join ' / '
+    $starts = (@($Platforms.Keys | ForEach-Object { if (-not $r.Facts[$_].Covered) { 'n/a' } elseif ($r.Facts[$_].Manual) { 'by hand' } else { 'NOT by hand' } }) | Sort-Object -Unique) -join ' / '
+    $schedule = (@($Platforms.Keys | ForEach-Object { if (-not $r.Facts[$_].Covered) { 'n/a' } elseif ($r.Facts[$_].Schedule) { $r.Facts[$_].Schedule } else { 'none' } })) -join ' / '
+    $future = @($Platforms.Keys | Where-Object { -not $r.Facts[$_].Covered } | ForEach-Object { $Platforms[$_] })
+    $gap = if ($FutureScopeScripts.Contains($r.Name)) { 'Azure DevOps does not run ' + ((@($FutureScopeScripts[$r.Name]) | ForEach-Object { '`' + (Split-Path $_ -Leaf) + '`' }) -join ', ') + ' (' + $FutureScope + ')' } else { '' }
+    $verdict = if ($r.Differences.Count -eq 0) { if ($gap) { "Equal on every platform except: $gap" } elseif ($future.Count) { "Equal on the covered platforms ($($future -join ', '): $FutureScope)" } else { 'Equal' } } else { 'DIFFERENT: ' + ($r.Differences -join '; ') }
     $null = $sb.AppendLine("| $($r.Name) | $(Format-List $g.Scripts) | $(Format-List $g.Environments) | $refuse | $starts | $schedule | $verdict |")
+}
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('## Azure DevOps: not yet covered (future scope)')
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('Azure DevOps is future scope (owner decision). Its files are left as they are and are not hidden from this table:')
+$null = $sb.AppendLine()
+foreach ($r in $rows) {
+    if (-not $r.Facts['AzureDevOps'].Covered) { $null = $sb.AppendLine('- `' + $r.Name + '`: no Azure DevOps pipeline (' + $FutureScope + ')') }
+    elseif ($FutureScopeScripts.Contains($r.Name)) { foreach ($s in $FutureScopeScripts[$r.Name]) { $null = $sb.AppendLine('- `' + $r.Name + '`: the Azure DevOps file does not run `' + $s + '` (' + $FutureScope + ')') } }
 }
 $null = $sb.AppendLine()
 $null = $sb.AppendLine('## Pipeline files that are not in the table')
 $null = $sb.AppendLine()
-if ($unlisted.Count -eq 0) { $null = $sb.AppendLine('None. The support files are `azure-devops/variables/pipeline-settings.yml` and `azure-devops/variables/approval-environments.yml`.') }
+if ($unlisted.Count -eq 0) { $null = $sb.AppendLine('None. The support files are `azure-devops/variables/pipeline-settings.yml`, `azure-devops/variables/approval-environments.yml` and `gitlab/stages/launcher.yml` (the manual jobs that start every other GitLab pipeline as a child pipeline).') }
 else { foreach ($u in $unlisted) { $null = $sb.AppendLine("- ``$u`` (NOT LISTED: add it to the catalog of New-PipelineParity.ps1)") } }
 $text = $sb.ToString().Replace("`r`n", "`n")
 

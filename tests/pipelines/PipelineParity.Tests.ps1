@@ -46,10 +46,28 @@ Describe 'The generated parity table (pipelines/PARITY.md)' {
         & ([IO.Path]::Combine($script:Repo, 'pipelines', 'New-PipelineParity.ps1')) -Check -RepositoryRoot $script:Repo 2>&1 | Out-Null
         $LASTEXITCODE | Should -Be 0 -Because 'run ./pipelines/New-PipelineParity.ps1 after changing a pipeline file'
     }
-    It 'every pipeline is Equal on GitHub Actions, GitLab CI and Azure DevOps' {
+    It 'every pipeline is Equal on GitHub Actions, GitLab CI and Azure DevOps, except what the owner put in future scope for Azure DevOps (named, never hidden)' {
         $rows = @((Get-Text 'pipelines/PARITY.md') -split "`r?`n" | Where-Object { $_ -match '^\| [a-z0-9-]+ \| `scripts/|^\| [a-z0-9-]+ \| `config/|^\| [a-z0-9-]+ \| none \|' })
-        $rows.Count | Should -Be 12
-        @($rows | Where-Object { $_ -notmatch '\| Equal \|$' }) | Should -BeNullOrEmpty
+        $rows.Count | Should -Be 15
+        # Azure DevOps future scope (owner decision): these three pipelines have no Azure DevOps file, and azure-local-deploy does not run the Arc registration script yet.
+        $futureNew = @('operational-foundations', 'testing-validation', 'handover')
+        foreach ($r in $rows) {
+            $name = ($r -split ' \| ')[0].TrimStart('|', ' ')
+            if ($futureNew -contains $name) {
+                $r | Should -Match '\| Equal on the covered platforms \(Azure DevOps: not yet covered: future scope\) \|$' -Because $name
+                (Test-Path ([IO.Path]::Combine($script:Repo, 'pipelines', 'azure-devops', "$name.yml"))) | Should -BeFalse -Because "$name is future scope on Azure DevOps"
+            }
+            elseif ($name -eq 'azure-local-deploy') {
+                $r | Should -Match '\| Equal on every platform except: Azure DevOps does not run `Invoke-ArcRegistration-Orchestrated\.ps1` \(not yet covered: future scope\) \|$'
+            }
+            else { $r | Should -Match '\| Equal \|$' -Because $name }
+        }
+        @($rows | Where-Object { $_ -match 'DIFFERENT' }) | Should -BeNullOrEmpty
+    }
+    It 'the table names the Azure DevOps future scope explicitly' {
+        $text = Get-Text 'pipelines/PARITY.md'
+        $text | Should -Match '## Azure DevOps: not yet covered \(future scope\)'
+        foreach ($n in 'operational-foundations', 'testing-validation', 'handover') { $text | Should -Match ('\| ' + $n + ' \| `github-actions/[^|]+\| `gitlab/[^|]+\| not yet covered: future scope \|') }
     }
     It 'lists every pipeline file: none is left out of the table' {
         (Get-Text 'pipelines/PARITY.md') | Should -Match 'Pipeline files that are not in the table\s+None\.'
@@ -98,7 +116,7 @@ Describe 'The check for updates runs on the schedule devops.pipelines.schedules.
         $ado['pr'] | Should -Be 'none'
     }
     It 'GitLab creates the pipeline from a schedule, and only the check for updates runs on one' {
-        (Get-Text 'pipelines/gitlab/stages/day2-check-updates.yml') | Should -Match "(?m)^workflow:\r?\n  rules:\r?\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\(schedule\|web\|api\)\`$/'"
+        (Get-Text 'pipelines/gitlab/stages/day2-check-updates.yml') | Should -Match "(?m)^workflow:\r?\n  rules:\r?\n    - if: '\`$CI_PIPELINE_SOURCE =~ /\^\(schedule\|web\|api\|parent_pipeline\)\`$/'"
         foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:Repo, 'pipelines', 'gitlab')) -Recurse -Filter '*.yml' -File -Force | Where-Object Name -NE 'day2-check-updates.yml')) {
             [IO.File]::ReadAllText($f.FullName) | Should -Not -Match 'schedule\|' -Because "$($f.Name) does not run on a schedule"
         }
@@ -199,7 +217,7 @@ Describe 'Every pipeline starts by hand on every platform (D126)' {
     It 'GitLab: every pipeline file has a workflow rule for the web form and the API (and the schedule for the check for updates only)' {
         foreach ($f in 'pipelines/gitlab/.gitlab-ci.yml', 'pipelines/gitlab/os-configuration.gitlab-ci.yml', 'pipelines/gitlab/stages/discovery.yml', 'pipelines/gitlab/stages/pre-cluster-verification.yml', 'pipelines/gitlab/stages/arm-deployment.yml', 'pipelines/gitlab/stages/post-deployment.yml', 'pipelines/gitlab/stages/validation.yml', 'pipelines/gitlab/stages/day2-update.yml', 'pipelines/gitlab/stages/day2-node-maintenance.yml', 'pipelines/gitlab/stages/day2-cluster-operations.yml') {
             $doc = Get-Yaml $f
-            [string]@($doc['workflow']['rules'])[0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api)$/' -Because $f
+            [string]@($doc['workflow']['rules'])[0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/' -Because $f
         }
     }
 }

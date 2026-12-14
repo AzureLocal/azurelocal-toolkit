@@ -43,7 +43,7 @@
 # a push or a merge request, as GitHub starts it with workflow_dispatch and Azure DevOps with trigger: none.
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/'
 
 stages:
   - day2-cluster-operations
@@ -81,7 +81,7 @@ day2-cluster-operations-read:
   # Reads of the cluster over remoting: the toolkit's limit for a read-only check, not a figure from Microsoft.
   timeout: 30 minutes
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $OPERATIONS_ACTION =~ /^(HealthCheck|Alerts|Capacity)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/ && $OPERATIONS_ACTION =~ /^(HealthCheck|Alerts|Capacity)$/'
   script:
     - |
       pwsh -NoProfile -Command '
@@ -98,7 +98,7 @@ day2-cluster-operations-plan:
   # The script with -WhatIf reads the cluster and changes nothing: the toolkit's limit for a read-only check, not a figure from Microsoft.
   timeout: 30 minutes
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $OPERATIONS_ACTION =~ /^(MaintenanceMode|LiveMigrate|Rebalance)$/'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/ && $OPERATIONS_ACTION =~ /^(MaintenanceMode|LiveMigrate|Rebalance)$/'
   script:
     - |
       pwsh -NoProfile -Command '
@@ -121,7 +121,7 @@ day2-cluster-operations-apply:
   timeout: 4 hours
   # The approval gate: the job waits until someone allowed in the protected environment plays it.
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $OPERATIONS_ACTION =~ /^(MaintenanceMode|LiveMigrate|Rebalance)$/ && $AZL_ENVIRONMENT_OPERATIONS != null && $AZL_ENVIRONMENT_OPERATIONS != ""'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/ && $OPERATIONS_ACTION =~ /^(MaintenanceMode|LiveMigrate|Rebalance)$/ && $AZL_ENVIRONMENT_OPERATIONS != null && $AZL_ENVIRONMENT_OPERATIONS != ""'
       when: manual
       allow_failure: false
   environment:
@@ -149,6 +149,6 @@ day2-cluster-operations-approval-environment-not-set:
   # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
   timeout: 5 minutes
   rules:
-    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api)$/ && $OPERATIONS_ACTION =~ /^(MaintenanceMode|LiveMigrate|Rebalance)$/ && ($AZL_ENVIRONMENT_OPERATIONS == null || $AZL_ENVIRONMENT_OPERATIONS == "")'
+    - if: '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/ && $OPERATIONS_ACTION =~ /^(MaintenanceMode|LiveMigrate|Rebalance)$/ && ($AZL_ENVIRONMENT_OPERATIONS == null || $AZL_ENVIRONMENT_OPERATIONS == "")'
   script:
     - pwsh -NoProfile -Command 'Write-Error "AZL_ENVIRONMENT_OPERATIONS (devops.pipelines.environments.operations) is empty, and the day2-cluster-operations-apply job changes a system, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed." -ErrorAction Continue; exit 1'
