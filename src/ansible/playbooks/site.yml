@@ -1,32 +1,81 @@
 # =============================================================================
-# Master Playbook — site.yml
-# =============================================================================
-# Runs all playbooks in the correct deployment order.
-# Microsoft Learn: About Azure Local deployment, the deployment sequence
-#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-introduction).
-# Usage:
-#   ansible-playbook -i inventory/hosts.yml playbooks/site.yml -e azurelocal_os_configuration_infrastructure_file=<path>
+# Master Playbook - site.yml
+# Microsoft Learn:
+# https://learn.microsoft.com/azure/azure-local/deploy/deployment-introduction
+# https://learn.microsoft.com/azure/azure-local/deploy/deployment-prep-active-directory
+# https://learn.microsoft.com/azure/azure-local/deploy/deployment-local-identity-with-key-vault
+# https://learn.microsoft.com/azure/azure-local/deploy/enable-external-storage
 #
-# To run a specific phase:
-#   ansible-playbook -i inventory/hosts.yml playbooks/site.yml --tags ad-preparation
+# Ordered Ansible-owned stages:
+# Stage | Playbook | Work
+# 1     | 05       | Domain controllers (Active Directory only)
+# 2     | 01       | AD preparation (Active Directory only)
+# 3     | 02       | OS configuration front end: starts the PowerShell engine
+#       |          | Invoke-AzureLocalOsConfiguration.ps1; Ansible does not
+#       |          | connect to the nodes
+# 4     | 03       | Arc registration
+# 5     | 04       | Monitoring
 #
-# The inventory and group_vars/host_vars are written by config/variables/scripts/New-IacVariableFiles.ps1 from
-# infrastructure.yml. Phase 3 runs Invoke-AzureLocalOsConfiguration.ps1 through the azurelocal_os_configuration role.
-# Windows Admin Center and the syslog receiver are not run (out of scope).
+# Ansible does not run these stages today:
+# Azure foundation (Terraform and Bicep); OS provisioning (azurelocal-ztp,
+# PowerShell); pre-cluster verification (PowerShell); cluster deployment
+# (PowerShell script Invoke-AzureLocalArmDeployment.ps1 with an ARM template);
+# storage, logical networks, VM images, and SDN (PowerShell post-deployment);
+# validation and day 2 (PowerShell).
+#
+# Inventory group_vars are written from infrastructure.yml by
+# config/variables/scripts/New-IacVariableFiles.ps1.
 # =============================================================================
 ---
-# The domain controllers first (Part 2): the AD preparation (Part 3) runs on the first of them.
-- name: "Phase 1 — Management VM Configuration (domain controllers)"
+- name: Deployment model
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Validate the identity model
+      ansible.builtin.assert:
+        that:
+          - azurelocal_identity_provider is defined
+          - azurelocal_identity_provider in ['active_directory', 'local_identity']
+        fail_msg: >-
+          Regenerate group_vars with
+          config/variables/scripts/New-IacVariableFiles.ps1 to set a valid
+          azurelocal_identity_provider.
+
+    - name: Show the identity model
+      ansible.builtin.debug:
+        msg: "Identity model: {{ azurelocal_identity_provider }}"
+
+# Phase 1 is skipped for local identity.
+- name: "Phase 1 - Management VM Configuration (domain controllers)"
   ansible.builtin.import_playbook: 05-management-vms.yml
 
-- name: "Phase 2 — Active Directory Preparation"
+# Phase 2 is skipped for local identity.
+- name: "Phase 2 - Active Directory Preparation"
   ansible.builtin.import_playbook: 01-ad-preparation.yml
 
-- name: "Phase 3 — Cluster Node OS Configuration"
+- name: "Phase 3 - Cluster Node OS Configuration"
   ansible.builtin.import_playbook: 02-os-configuration.yml
 
-- name: "Phase 4 — Azure Arc Registration"
+- name: "Phase 4 - Azure Arc Registration"
   ansible.builtin.import_playbook: 03-arc-registration.yml
 
-- name: "Phase 5 — Monitoring & Observability"
+- name: "Phase 5 - Monitoring and Observability"
   ansible.builtin.import_playbook: 04-monitoring-setup.yml
+
+- name: Stages Ansible does not run
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags:
+    - deployment-chain
+  tasks:
+    - name: Show stages outside Ansible
+      ansible.builtin.debug:
+        msg: >-
+          Ansible does not run these stages today: Azure foundation
+          (Terraform and Bicep); OS provisioning (azurelocal-ztp, PowerShell);
+          pre-cluster verification (PowerShell); cluster deployment
+          (PowerShell script Invoke-AzureLocalArmDeployment.ps1 with an ARM
+          template); storage, logical networks, VM images, and SDN
+          (PowerShell post-deployment); validation and day 2 (PowerShell).

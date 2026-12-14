@@ -88,6 +88,53 @@ For the guide task each role covers, the coverage by task, how to run each playb
 | `community.windows` | 3.3.0 | Extended Windows modules |
 | `community.general` | 14.1.0 | General utilities |
 
+## Identity and storage models, and the stage chain
+
+The identity model is set by `scenario.identity` in `infrastructure.yml` and written to group variables as `azurelocal_identity_provider`. The configuration script is `config/variables/scripts/New-IacVariableFiles.ps1`, registered in `master-registry.yaml`. A missing or invalid value stops the run and instructs you to regenerate `group_vars`.
+
+With `active_directory`, the AD stages run. With `local_identity`, playbooks 05 and 01 print that they are skipped; their tasks and roles run only with `active_directory`. The OS configuration wrapper removes `DomainJoin` from an explicit step list and reports that domain join is not applicable. See [Microsoft Learn](https://learn.microsoft.com/azure/azure-local/deploy/deployment-local-identity-with-key-vault).
+
+| `site.yml` order | Playbook | What it runs |
+| --- | --- | --- |
+| 1 | 05 - Domain controllers | Active Directory only |
+| 2 | 01 - AD preparation | Active Directory only |
+| 3 | 02 - OS configuration | Starts `Invoke-AzureLocalOsConfiguration.ps1` on the controller; Ansible does not connect to the nodes |
+| 4 | 03 - Arc registration | Arc registration |
+| 5 | 04 - Monitoring | Monitoring |
+
+`site.yml` starts with a Deployment model play that validates the identity model. It ends with a Stages Ansible does not run play, tagged `deployment-chain`, which prints the stages below. Ansible does not deploy the cluster.
+
+- Azure foundation: Terraform and Bicep.
+- OS provisioning: `azurelocal-ztp`, using PowerShell.
+- Pre-cluster verification: PowerShell.
+- Cluster deployment: PowerShell script `Invoke-AzureLocalArmDeployment.ps1` with an ARM template.
+- Storage, logical networks, VM images, and SDN: PowerShell post-deployment scripts.
+- Validation and day 2: PowerShell.
+
+Playbook 06 (BIOS and iDRAC validation) and playbook 00 (CI/CD runners) are not in `site.yml`.
+
+The storage model is set by `scenario.storage_architecture` (`s2d`, `san`, or `hybrid`) and written to group variables as `azurelocal_os_configuration_storage_architecture`. The role default is `s2d`. For an explicit step list, `azurelocal_os_configuration` removes the Mpio and SanVerify steps unless the model is `san` or `hybrid`, and prints which steps it removed. These steps cover MPIO and LUN checks. If the step list is empty, the PowerShell wrapper decides what to run: it applies Mpio only when the file declares a SAN. Its read-only SanVerify can also report visible LUNs when no SAN is declared. Nothing in this repository installs a Windows role or feature on a cluster node; Microsoft cluster deployment installs what it needs. See [Microsoft Learn](https://learn.microsoft.com/azure/azure-local/deploy/enable-external-storage).
+
+## Management VM
+
+Ansible runs on Linux, macOS, or WSL, not natively on Windows. ZTP and validation and day 2 need a Windows host; validation and day 2 need the Failover Clustering PowerShell module. Use a Windows host with WSL for Ansible, or a Windows host plus a Linux host.
+
+| Tool | Needed for | Install page |
+| --- | --- | --- |
+| PowerShell 7 | PowerShell automation | [Install PowerShell](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) |
+| Az PowerShell module | Azure PowerShell; OS configuration also needs `powershell-yaml`, `Az.Accounts`, and `Az.KeyVault` | [Install Azure PowerShell](https://learn.microsoft.com/powershell/azure/install-azure-powershell) |
+| Azure CLI | Azure CLI tooling | [Install the Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) |
+| WSL | Running Ansible on a Windows host | [Install WSL](https://learn.microsoft.com/windows/wsl/install) |
+| `ansible-core` and collections | Ansible automation; required collections are `azure.azcollection`, `microsoft.ad`, `ansible.windows`, `community.windows`, and `community.general` | [Install Ansible](https://docs.ansible.com/projects/ansible/latest/installation_guide/intro_installation.html) and [install collections](https://docs.ansible.com/projects/ansible/latest/collections_guide/collections_installing.html) |
+| Terraform | Azure foundation | [Install Terraform](https://developer.hashicorp.com/terraform/install) |
+| Bicep | Azure foundation | [Install Bicep](https://learn.microsoft.com/azure/azure-resource-manager/bicep/install) |
+
+Install the collections with `ansible-galaxy collection install -r src/ansible/collections/requirements.yml`. Collection versions are pinned in that file, which also states the `ansible-core` version the playbooks were checked against. Pipeline tool versions are in `devops.pipelines.tool_versions` in `infrastructure.yml`.
+
+Sign in to Azure on the controller. Key Vault secrets are read there; no client secret is used. Network access is needed for WinRM with Kerberos to Windows targets on port 5986, and for Arc Run Command or WinRM on port 5985 to ISO-installed nodes during OS configuration.
+
+A scripted bootstrap exists only for CI/CD runners, through the Terraform `cicd-runner` module and the `cicd_runner` role. There is no scripted bootstrap for an interactive management VM.
+
 ## Prerequisites
 
 - Control node: Linux or macOS with Ansible 2.15 or later and Python 3.10 or later, signed in to Azure (the Key Vault secrets are read there). PowerShell 7 for playbook 02.

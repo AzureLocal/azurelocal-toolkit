@@ -1,32 +1,54 @@
 # =============================================================================
 # Playbook 05: Management VM Configuration
-# =============================================================================
-# Microsoft Learn: Install Active Directory Domain Services
-#   (https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services--level-100-).
-# Part 2 — Azure Foundation, Phase 4: Management Infrastructure
-# Run on: domain_controllers (DC promotion). The inventory groups the management VMs by
-# landing_zone.virtual_machines[].role (New-IacVariableFiles.ps1).
-#
-# The roles wac-server (Windows Admin Center, deferred) and syslog-receiver (syslog forwarding, parked) stay in the
-# repository but no playbook runs them: their features are out of scope (registry class d).
+# Microsoft Learn:
+# https://learn.microsoft.com/azure/azure-local/deploy/deployment-prep-active-directory
+# https://learn.microsoft.com/azure/azure-local/deploy/deployment-local-identity-with-key-vault
+# Promotes domain controllers only for the Active Directory identity model.
 # =============================================================================
 ---
-- name: "Part 2 | Phase 4 — Promote Domain Controllers"
-  hosts: domain_controllers
-  gather_facts: true
-  become: false
-  serial: 1  # Promote DCs one at a time
+- name: "Management VMs | Identity check"
+  hosts: localhost
+  connection: local
+  gather_facts: false
   tags:
     - domain-controller
     - management-vms
+  tasks:
+    - name: Validate the identity model
+      ansible.builtin.assert:
+        that:
+          - azurelocal_identity_provider is defined
+          - azurelocal_identity_provider in ['active_directory', 'local_identity']
+        fail_msg: >-
+          Regenerate group_vars with
+          config/variables/scripts/New-IacVariableFiles.ps1 to set a valid
+          azurelocal_identity_provider.
 
+    - name: Explain why domain controller promotion is skipped
+      ansible.builtin.debug:
+        msg: >-
+          Domain controller promotion is skipped: the identity model is local
+          identity with Key Vault, with no domain controllers or Active
+          Directory objects. See Microsoft Learn: Azure Local deployment with
+          local identity and Key Vault
+      when: azurelocal_identity_provider == 'local_identity'
+
+- name: "Part 2 | Phase 4 - Promote Domain Controllers"
+  hosts: domain_controllers
+  gather_facts: true
+  become: false
+  serial: 1
+  tags:
+    - domain-controller
+    - management-vms
   pre_tasks:
     - name: Validate required DC variables
       ansible.builtin.assert:
         that:
           - ad_domain_fqdn is defined
           - ad_netbios_name is defined
-        fail_msg: "Missing required DC variables — check group_vars/all.yml"
-
+        fail_msg: "Missing required DC variables; check group_vars/all.yml."
+      when: azurelocal_identity_provider == 'active_directory'
   roles:
     - role: domain-controller
+      when: azurelocal_identity_provider == 'active_directory'

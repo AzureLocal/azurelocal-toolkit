@@ -61,7 +61,7 @@ BeforeAll {
     $reg = @(Get-RegistryVariable -Path ([IO.Path]::Combine($script:Repo, 'config', 'variables', 'schema', 'master-registry.yaml')))
     $script:RegistryNames = [System.Collections.Generic.HashSet[string]]::new()
     foreach ($r in $reg) {
-        if ($r.Path -notmatch '^tools\.ansible\.variables\.[^.]+\.[^.]+$') { continue }
+        if ($r.Path -notmatch '^tools\.(ansible\.variables|cicd_infra\.ansible_variables)\.[^.]+\.[^.]+$') { continue }
         if ($r.Node -is [System.Collections.IDictionary] -and $r.Node.Contains('name')) { [void]$script:RegistryNames.Add([string]$r.Node['name']) }
     }
 

@@ -82,6 +82,34 @@
     mode: "0700"
   check_mode: false
 
+- name: Filter explicit steps for the deployment models
+  ansible.builtin.set_fact:
+    azurelocal_os_configuration__steps_effective: >-
+      {{ azurelocal_os_configuration_steps
+      | reject('in', ['DomainJoin'] if
+          (azurelocal_identity_provider | default('')) == 'local_identity'
+          else [])
+      | reject('in', [] if azurelocal_os_configuration_storage_architecture in ['san', 'hybrid']
+          else ['Mpio', 'SanVerify'])
+      | list }}
+
+- name: Show the storage model and step filtering
+  ansible.builtin.debug:
+    msg: >-
+      Storage model: {{ azurelocal_os_configuration_storage_architecture }}.
+      Removed steps:
+      {{ (azurelocal_os_configuration_steps
+          | reject('in', azurelocal_os_configuration__steps_effective)
+          | list) | join(', ') | default('none', true) }}.
+      {% if azurelocal_os_configuration_steps | length == 0 %}
+      Empty step list: the PowerShell wrapper decides which steps run.
+      {% endif %}
+
+- name: Explain the local identity domain join choice
+  ansible.builtin.debug:
+    msg: "domain join skipped: local identity"
+  when: (azurelocal_identity_provider | default('')) == 'local_identity'
+
 - name: Run the phases
   ansible.builtin.include_tasks: phase.yml
   loop: "{{ azurelocal_os_configuration__phases }}"

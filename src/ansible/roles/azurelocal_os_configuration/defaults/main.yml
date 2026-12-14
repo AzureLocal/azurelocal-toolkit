@@ -71,3 +71,8 @@ azurelocal_os_configuration_exit_meanings:
   "0": "Apply: every node converged. Plan: every node could be read and nothing is blocked."
   "1": "A node failed, is blocked or did not converge; or the nodes do not see the same SAN disks."
   "2": "Bad input or nothing reachable. Nothing was changed."
+
+# --- Deployment model ----------------------------------------------------------------------------------------------------
+# Follows scenario.storage_architecture in infrastructure.yml.
+# A value written to inventory group_vars overrides this role default.
+azurelocal_os_configuration_storage_architecture: s2d
