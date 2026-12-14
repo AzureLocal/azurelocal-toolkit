@@ -24,11 +24,12 @@ Describe 'The ARM parameter examples are generated' {
         $out = & pwsh -NoProfile -File $script:Generator -Check 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($out -join "`n")
     }
-    It 'there are examples for Active Directory, local identity, rack aware and a SAN' -ForEach @(@{ Names = @($exampleCase | ForEach-Object { $_.Name }) }) {
+    It 'there are examples for Active Directory, local identity, rack aware, a Fibre Channel SAN and an iSCSI SAN' -ForEach @(@{ Names = @($exampleCase | ForEach-Object { $_.Name }) }) {
         $Names | Should -Contain 'active-directory-s2d-switched.parameters.json'
         $Names | Should -Contain 'local-identity-s2d-switchless.parameters.json'
         $Names | Should -Contain 'rack-aware-s2d.parameters.json'
         $Names | Should -Contain 'fibre-channel-san.parameters.json'
+        $Names | Should -Contain 'iscsi-san.parameters.json'
     }
     It 'no hand-written parameter file is left in config/azure/arm-templates (cluster-deployment and the old example folders are gone)' {
         @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:Repo, 'config', 'azure', 'arm-templates')) -Recurse -File -Filter 'azuredeploy*.json') | Should -BeNullOrEmpty

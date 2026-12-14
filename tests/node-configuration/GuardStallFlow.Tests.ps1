@@ -272,7 +272,7 @@ Describe 'The caps of the other calls' {
     It 'an inline Apply without a storage wipe has 300 s; with a storage wipe 900 s' {
         $s2d = Get-Infra; $s2d.scenario.storage_architecture = 's2d'
         $spec = Get-AzlNodeSpec -Infrastructure $s2d -Node $s2d.nodes[0]
-        $mpio = New-ConfiguredState $script:Spec; $mpio.san.feature = 'Disabled'
+        $mpio = New-ConfiguredState $script:Spec; $mpio.san.lb = 'None'
         $flow = New-Flow -Reads @($mpio) -Apply { param($p) [pscustomobject]@{ reboot = $false; results = @($p.actions | ForEach-Object { [pscustomobject]@{ id = $_.id; status = 'changed'; detail = 'ok' } }) } }
         $null = Invoke-Flow $flow $script:Spec
         @($flow.Log | Where-Object Kind -eq 'Apply')[0].TimeoutSeconds | Should -Be 300
@@ -285,7 +285,7 @@ Describe 'The caps of the other calls' {
         $wipe[0].TimeoutSeconds | Should -Be 900
     }
     It 'the restart script has 60 s' {
-        $mpio = New-ConfiguredState $script:Spec; $mpio.san.feature = 'Disabled'
+        $mpio = New-ConfiguredState $script:Spec; $mpio.san.lb = 'None'
         $flow = New-Flow -Reads @($mpio, $mpio) -Apply { param($p) [pscustomobject]@{ reboot = $true; results = @($p.actions | ForEach-Object { [pscustomobject]@{ id = $_.id; status = 'changed'; detail = 'ok' } }) } }
         Mock -ModuleName AzlNodeConfiguration Wait-AzlNodeRestart { [pscustomobject]@{ boot = 'new'; nics = @() } }
         try { $null = Invoke-Flow $flow $script:Spec } catch { $null = $_ }

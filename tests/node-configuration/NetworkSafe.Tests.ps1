@@ -340,7 +340,7 @@ Describe 'Order: DHCP off on the other ports only with a default gateway' {
     It 'puts the actions in the order the node needs them' {
         $todo = @(
             [pscustomobject]@{ Apply = @{ id = 'a'; kind = 'nic-clean' } }, [pscustomobject]@{ Apply = @{ id = 'b'; kind = 'nic-static'; management = $true } },
-            [pscustomobject]@{ Apply = @{ id = 'c'; kind = 'ntp' } }, [pscustomobject]@{ Apply = @{ id = 'd'; kind = 'hostname' } }, [pscustomobject]@{ Apply = @{ id = 'e'; kind = 'mpio-feature' } },
+            [pscustomobject]@{ Apply = @{ id = 'c'; kind = 'ntp' } }, [pscustomobject]@{ Apply = @{ id = 'd'; kind = 'hostname' } }, [pscustomobject]@{ Apply = @{ id = 'e'; kind = 'msdsm-hw' } },
             [pscustomobject]@{ Apply = @{ id = 'f'; kind = 'nic-static' } }, [pscustomobject]@{ Apply = @{ id = 'g'; kind = 'nic-vlan' } }, [pscustomobject]@{ Apply = @{ id = 'h'; kind = 'nic-disable' } })
         $s = Split-AzlGuardedAction -Todo $todo
         @($s.Management.Apply.id) | Should -Be @('b')

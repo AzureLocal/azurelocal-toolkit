@@ -8,6 +8,7 @@
 | `local-identity-s2d-switchless.parameters.json` | `config/variables/examples/scenarios/local-identity-switchless-iso.yml` | Local identity with Key Vault, switchless storage, two machines |
 | `rack-aware-s2d.parameters.json` | `config/variables/examples/scenarios/rack-aware-ztp.yml` | Rack aware cluster, two zones of two machines |
 | `fibre-channel-san.parameters.json` | `config/variables/examples/scenarios/disaggregated-fibre-channel-proxy.yml` | Disaggregated, external SAN over Fibre Channel |
+| `iscsi-san.parameters.json` | `config/variables/examples/scenarios/disaggregated-iscsi.yml` | Disaggregated, external SAN over iSCSI, Active Directory |
 
 The values are example values only (the IIC example company, documentation address ranges, zero GUIDs). Secrets are Key Vault references, never values. The inputs a real run takes from outside the file are fixed: no ZTP handoff (the Arc machine IDs are built from the subscription, the resource group and the machine names), no OS configuration report (the adapter names are the file's names), no SBE folder, and the zero GUID for the HCI resource provider when the file has none (the deployment looks it up).
 

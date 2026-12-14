@@ -167,7 +167,10 @@ function Select-AzlArmTemplate {
     elseif ($storage -eq 'san') {
         if ($topology -eq 'rack_aware') { throw 'Rack aware with a SAN isn''t generated: Microsoft has no quickstart template for it.' }
         if ($sanType -eq 'iscsi') {
-            if ($identity -eq 'local_identity') { throw 'An iSCSI SAN with local identity isn''t generated: Microsoft has no quickstart template for it.' }
+            if ($identity -eq 'local_identity') { throw 'An iSCSI SAN with local identity isn''t generated: Microsoft has no quickstart template for it. ' +
+                    'Microsoft Learn''s disaggregated ARM deployment page names only create-cluster-san (Fibre Channel) and create-cluster-san-iscsi (iSCSI, Active Directory identity): ' +
+                    'https://learn.microsoft.com/azure/azure-local/deploy/deployment-azure-resource-manager-template-disaggregated; local identity deploys are on ' +
+                    'https://learn.microsoft.com/azure/azure-local/deploy/deployment-local-identity-with-key-vault-template. Use Active Directory identity with iSCSI.' }
             $name = 'create-cluster-san-iscsi'
         }
         else { $name = if ($identity -eq 'local_identity') { 'create-cluster-adless-san' } else { 'create-cluster-san' } }

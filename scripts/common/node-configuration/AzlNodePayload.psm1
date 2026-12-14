@@ -599,11 +599,6 @@ function Invoke-Action($a) {
             if (-not @($members | Where-Object { $_ -ieq $user -or $_ -like ('*\' + $user) }).Count) { Add-LocalGroupMember -Group Administrators -Member $user }
             return ($user + ' present, enabled, in Administrators')
         }
-        'mpio-feature' {
-            $r = Enable-WindowsOptionalFeature -Online -FeatureName MultipathIO -NoRestart
-            if ($r.RestartNeeded) { $Az.reboot = $true }
-            return 'MultipathIO enabled'
-        }
         'msdsm-hw' {
             if ([string](Get-P $a 'mpclaim' '')) { & mpclaim.exe -n -i -d ([string]$a.mpclaim) | Out-Null }
             else { New-MSDSMSupportedHW -VendorId ([string]$a.vendor) -ProductId ([string]$a.product) | Out-Null }

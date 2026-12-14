@@ -272,9 +272,10 @@ Describe 'Fibre Channel: the host-side steps (Learn: Connect an external storage
         (Get-Plan $script:Spec $good | Where-Object { $_.Item -eq 'mpclaim -s -d lists every LUN' }).Action | Should -Be 'Ok'
         @(Get-Plan $script:Spec (New-SanState -MpioRead $false -Disk @($noPath)) | Where-Object { $_.Item -eq 'mpclaim -s -d lists every LUN' }) | Should -BeNullOrEmpty
     }
-    It 'does nothing until MPIO is on: the feature is enabled first and the rest waits for the restart' {
+    It 'does nothing until MPIO is on: a missing feature is reported Blocked (never installed) and the rest waits' {
         $plan = Get-Plan $script:Spec (New-SanState -Feature Disabled -Hw @())
-        ($plan | Where-Object { $_.Action -eq 'Change' }).Apply.kind | Should -Be 'mpio-feature'
+        @($plan | Where-Object { $_.Item -eq 'MultipathIO feature' }).Action | Should -Be 'Blocked'
+        @($plan | Where-Object { $_.Apply }) | Should -BeNullOrEmpty
         ($plan | Where-Object { $_.Item -eq 'MSDSM' }).Action | Should -Be 'Skipped'
     }
 }

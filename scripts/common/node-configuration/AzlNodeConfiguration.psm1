@@ -906,8 +906,8 @@ function Compare-AzlNodeState {
         if (-not $sanState) { & $add (New-AzlPlanItem $n 'Mpio' 'state' 'unreadable' 'readable' Info (Get-AzlProp $State 'err.san' '')) }
         else {
             $featureOn = [string]$sanState.feature -eq 'Enabled'
-            & $add (New-AzlPlanItem $n 'Mpio' 'MultipathIO feature' $sanState.feature 'Enabled' $(if ($featureOn) { 'Ok' } else { 'Change' }) $(if (-not $featureOn) { 'Needs a restart. Azure Local 2604 and later enable it by default.' } else { '' }) $(if (-not $featureOn) { @{ id = 'Mpio/feature'; kind = 'mpio-feature' } }))
-            if (-not $featureOn) { & $add (New-AzlPlanItem $n 'Mpio' 'MSDSM' 'unknown' 'registered' Skipped 'Checked after MPIO is enabled and the node has restarted.') }
+            & $add (New-AzlPlanItem $n 'Mpio' 'MultipathIO feature' $sanState.feature 'Enabled' $(if ($featureOn) { 'Ok' } else { 'Blocked' }) $(if (-not $featureOn) { "This toolkit does not install Windows features; Azure Local 2604 and later enable Multipath I/O by default (Learn: https://learn.microsoft.com/azure/azure-local/deploy/enable-external-storage, step 1.1); the node's OS image or the Microsoft deployment must provide it." } else { '' }))
+            if (-not $featureOn) { & $add (New-AzlPlanItem $n 'Mpio' 'MSDSM' 'unknown' 'registered' Skipped 'Checked once Multipath I/O is enabled on the node.') }
             elseif (-not $Spec.San.Vendor) { & $add (New-AzlPlanItem $n 'Mpio' 'MSDSM vendor' 'not in the file' 'storage.san.array.vendor and model' Blocked 'MPIO claims the array''s LUNs only when its vendor and product ID are registered with MSDSM, and the file does not name the array. Set storage.san.array.vendor and storage.san.array.model (Learn: enable-external-storage, step 2.2); the target WWPNs are not needed for this.') }
             elseif ($Spec.San.Msdsm) {
                 foreach ($hw in $Spec.San.Msdsm.Hardware) {
@@ -1049,7 +1049,7 @@ function Compare-AzlNodeState {
             }
             # Learn step 6: a restart applies the MPIO changes. When the vendor ID is registered, nothing else is waiting for a restart and the LUN paths are still separate disks, the node restarts once so MPIO claims them.
             if ($featureOn -and $Spec.San.Msdsm) {
-                $restartComing = @($items | Where-Object { $_.Step -eq 'Mpio' -and $_.Action -eq 'Change' -and $_.Apply -and $_.Apply.kind -in 'mpio-feature', 'msdsm-hw', 'mpio-claim', 'msdsm-hw-remove', 'iscsi-claim' }).Count -gt 0
+                $restartComing = @($items | Where-Object { $_.Step -eq 'Mpio' -and $_.Action -eq 'Change' -and $_.Apply -and $_.Apply.kind -in 'msdsm-hw', 'mpio-claim', 'msdsm-hw-remove', 'iscsi-claim' }).Count -gt 0
                 if ($sanDuplicate.Count -and $restartComing) { & $add (New-AzlPlanItem $n 'Mpio' 'MPIO claims the LUN paths' (Format-AzlSanDuplicate -Duplicate $sanDuplicate -DiskCount $sanDisks.Count) 'each LUN seen once' Info 'The restart that follows the changes above lets MPIO claim the paths.') }
                 elseif ($sanDuplicate.Count) { & $add (New-AzlPlanItem $n 'Mpio' 'MPIO claims the LUN paths' (Format-AzlSanDuplicate -Duplicate $sanDuplicate -DiskCount $sanDisks.Count) 'each LUN seen once' Change 'MPIO is set up but the paths are still separate disks (the claim happens at a restart). The node restarts once so MPIO claims them.' @{ id = 'Mpio/claim-restart'; kind = 'mpio-claim-restart' }) }
                 elseif ($sanDisks.Count) { & $add (New-AzlPlanItem $n 'Mpio' 'MPIO claims the LUN paths' "$($sanDisks.Count) LUN(s), each seen once" 'each LUN seen once' Ok) }

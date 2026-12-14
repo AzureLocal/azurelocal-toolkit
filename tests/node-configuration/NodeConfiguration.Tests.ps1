@@ -378,10 +378,11 @@ Describe 'Comparison: SAN' {
         $script:Spec = Get-AzlNodeSpec -Infrastructure $infra -Node $infra.nodes[0]
         $script:State = New-ConfiguredState $script:Spec
     }
-    It 'enables MPIO when the feature is off and defers the MSDSM check' {
+    It 'only reports MPIO as Blocked when the feature is off (no feature is installed) and defers the MSDSM check' {
         $script:State.san.feature = 'Disabled'
         $plan = Compare-AzlNodeState -Spec $script:Spec -State $script:State
-        ($plan | Where-Object Action -eq 'Change').Apply.kind | Should -Be 'mpio-feature'
+        @($plan | Where-Object { $_.Item -eq 'MultipathIO feature' }).Action | Should -Be 'Blocked'
+        @($plan | Where-Object { $_.Apply }) | Should -BeNullOrEmpty
         ($plan | Where-Object { $_.Item -eq 'MSDSM' }).Action | Should -Be 'Skipped'
     }
     It 'registers the vendor hardware ID, the policy and the MPIO settings that differ' {
@@ -632,25 +633,25 @@ Describe 'Invoke-AzlNodeConfiguration' {
         ($apply.Parameters | ConvertTo-Json -Depth 6) | Should -Not -Match 'P@ssw0rd'
     }
     It 'restarts once when an action asks and waits for a new boot time' {
-        $bad = New-ConfiguredState $script:Spec; $bad.san.feature = 'Disabled'
+        $bad = New-ConfiguredState $script:Spec; $bad.san.lb = 'None'
         $after = New-ConfiguredState $script:Spec -Boot '2026-11-07T02:00:00Z'
         Mock -ModuleName AzlNodeConfiguration Start-Sleep {}
-        $t = New-FakeTransport @($bad, $after, $after) { param($p) [pscustomobject]@{ reboot = $true; results = @([pscustomobject]@{ id = 'Mpio/feature'; status = 'changed'; detail = 'enabled' }) } }
+        $t = New-FakeTransport @($bad, $after, $after) { param($p) [pscustomobject]@{ reboot = $true; results = @([pscustomobject]@{ id = 'Mpio/lb'; status = 'changed'; detail = 'enabled' }) } }
         $r = Invoke-AzlNodeConfiguration -Spec $script:Spec -Transport $t -Execute -SecretResolver $script:Resolver -Clock $script:FakeClock -PortProbe $script:PortUp
         $r.Restarted | Should -BeTrue
         @($t.Log | Where-Object Kind -eq 'Restart').Count | Should -Be 1
         $r.Converged | Should -BeTrue
     }
     It 'does not restart with -NoRestart' {
-        $bad = New-ConfiguredState $script:Spec; $bad.san.feature = 'Disabled'
-        $t = New-FakeTransport @($bad, $bad) { param($p) [pscustomobject]@{ reboot = $true; results = @([pscustomobject]@{ id = 'Mpio/feature'; status = 'changed'; detail = 'enabled' }) } }
+        $bad = New-ConfiguredState $script:Spec; $bad.san.lb = 'None'
+        $t = New-FakeTransport @($bad, $bad) { param($p) [pscustomobject]@{ reboot = $true; results = @([pscustomobject]@{ id = 'Mpio/lb'; status = 'changed'; detail = 'enabled' }) } }
         $r = Invoke-AzlNodeConfiguration -Spec $script:Spec -Transport $t -Execute -NoRestart -MaxPasses 1 -SecretResolver $script:Resolver -Clock $script:FakeClock -PortProbe $script:PortUp
         @($t.Log | Where-Object Kind -eq 'Restart') | Should -BeNullOrEmpty
         $r.Restarted | Should -BeFalse
     }
     It 'stops and reports a failed action' {
-        $bad = New-ConfiguredState $script:Spec; $bad.san.feature = 'Disabled'
-        $t = New-FakeTransport @($bad) { param($p) [pscustomobject]@{ reboot = $false; results = @([pscustomobject]@{ id = 'Mpio/feature'; status = 'failed'; detail = 'denied' }) } }
+        $bad = New-ConfiguredState $script:Spec; $bad.san.lb = 'None'
+        $t = New-FakeTransport @($bad) { param($p) [pscustomobject]@{ reboot = $false; results = @([pscustomobject]@{ id = 'Mpio/lb'; status = 'failed'; detail = 'denied' }) } }
         $r = Invoke-AzlNodeConfiguration -Spec $script:Spec -Transport $t -Execute -SecretResolver $script:Resolver -Clock $script:FakeClock -PortProbe $script:PortUp
         $r.Converged | Should -BeFalse
         ($r.Changes | Where-Object Status -eq 'failed').Detail | Should -Be 'denied'
@@ -658,7 +659,7 @@ Describe 'Invoke-AzlNodeConfiguration' {
     }
     Context 'a call that is cut off' {
         It 'the error carries the result so far; a timeout is marked indeterminate and the plan and the changes made before it are kept' {
-            $bad = New-ConfiguredState $script:Spec; $bad.san.feature = 'Disabled'
+            $bad = New-ConfiguredState $script:Spec; $bad.san.lb = 'None'
             $t = New-FakeTransport @($bad) { throw 'Apply is replaced below' }
             $inner = $t.Invoke
             $t.Invoke = {

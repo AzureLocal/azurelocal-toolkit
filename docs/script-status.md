@@ -15,14 +15,14 @@ A **placeholder** is a script that does not do the task. Running it prints `NOT 
 
 ## Summary
 
-Task folders: 119.
+Task folders: 121.
 
 | Kind | built | not built | not applicable |
 |---|--:|--:|--:|
-| PowerShell | 87 | 32 | 0 |
-| Azure CLI | 50 | 0 | 69 |
+| PowerShell | 89 | 32 | 0 |
+| Azure CLI | 50 | 0 | 71 |
 
-Azure CLI applies to 50 tasks, does not apply to 69, and is not decided for 0.
+Azure CLI applies to 50 tasks, does not apply to 71, and is not decided for 0.
 
 ## 01-cicd-infra
 
@@ -112,6 +112,8 @@ Azure CLI applies to 50 tasks, does not apply to 69, and is not decided for 0.
 | `phase-03-os-configuration/task-09-disable-unused-network-adapters` | not built | not applicable | no |
 | `phase-03-os-configuration/task-10-configure-hostname` | not built | not applicable | no |
 | `phase-03-os-configuration/task-11-clear-previous-storage-configuration-conditional` | not built | not applicable | no |
+| `phase-03-os-configuration/task-12-fibre-channel-hba-drivers` | built | not applicable | no |
+| `phase-03-os-configuration/task-14-present-san-luns` | built | not applicable | no |
 | `phase-03-os-configuration/task-16-phase03-verification` | built | not applicable | no |
 | `phase-04-arc-registration/task-01-pre-registration-validation` | built | built | yes |
 | `phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc` | built | not applicable | no |

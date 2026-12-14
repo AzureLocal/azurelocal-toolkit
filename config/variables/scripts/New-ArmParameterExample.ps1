@@ -57,6 +57,7 @@ $list = [ordered]@{
     'local-identity-s2d-switchless.parameters.json' = 'scenarios/local-identity-switchless-iso.yml'
     'rack-aware-s2d.parameters.json'                = 'scenarios/rack-aware-ztp.yml'
     'fibre-channel-san.parameters.json'             = 'scenarios/disaggregated-fibre-channel-proxy.yml'
+    'iscsi-san.parameters.json'                     = 'scenarios/disaggregated-iscsi.yml'
 }
 
 function ConvertTo-ExampleText([string]$Source) {
