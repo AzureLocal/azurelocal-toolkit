@@ -42,27 +42,110 @@
 # Task 2 — Register Nodes with Azure Arc
 # Mirrors: task-02-register-cluster-nodes-with-azure-arc
 # ---------------------------------------------------------------
-- name: Authenticate to Azure and register node with Arc
+# NO CLIENT SECRET. Invoke-AzStackHciArcInitialization takes an ARM access token (-ArmAccessToken) from a sign-in the
+# operator or the pipeline already made: a federated credential (OIDC) first, a certificate second, or a user. The
+# controller takes a short-lived token from that sign-in, per node and just before that node registers, and hands it
+# to the node as a parameter of one task that has no_log. The token is never a variable of a file, is not cached as a
+# fact and is not echoed. Same route as scripts/common/node-configuration (Get-AzlArmToken).
+# Learn: https://learn.microsoft.com/azure/azure-local/deploy/deployment-without-azure-arc-gateway (Step 3, ArmAccessToken).
+# ---------------------------------------------------------------
+- name: Read the Azure sign-in of the controller (read only, also in check mode)
+  ansible.builtin.command:
+    argv: [az, account, show, --output, json]
+  delegate_to: localhost
+  become: false
+  run_once: true
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  no_log: true
+  register: arc_signin_probe
+
+- name: Work out the signed-in identity of the controller
+  ansible.builtin.set_fact:
+    arc_signin: >-
+      {{ {'tenantId': (arc_signin_probe.stdout | from_json).tenantId,
+          'environmentName': (arc_signin_probe.stdout | from_json).environmentName,
+          'user': {'name': (arc_signin_probe.stdout | from_json).user.name}}
+         if (arc_signin_probe.rc | default(1)) == 0 and (arc_signin_probe.stdout | default('') | length > 0) else {} }}
+  run_once: true
+  delegate_to: localhost
+  no_log: true
+
+- name: Stop when the controller has no federated or certificate sign-in
+  ansible.builtin.assert:
+    that:
+      - arc_signin | length > 0
+      - lookup('ansible.builtin.env', 'AZURE_CLIENT_SECRET') | length == 0
+      - arc_signin.tenantId | default('') == azure_tenant_id
+      - arc_signin.environmentName | default('') == azure_cloud_endpoints[azure_cloud].arm_cloud_name
+    fail_msg: >-
+      The Arc registration needs an Azure sign-in on the Ansible controller, and it never takes a client secret. Sign in before the run with a
+      federated credential (OIDC): in a pipeline use azure/login (GitHub), AzureCLI@2 with a workload identity service connection (Azure DevOps) or the
+      GitLab id_token, then az login --service-principal --federated-token; standalone, az login --service-principal with a certificate, or az login as a
+      user (az cloud set first when the cloud is not the public one). The sign-in must be in tenant {{ azure_tenant_id }} and cloud
+      {{ azure_cloud_endpoints[azure_cloud].arm_cloud_name }}, and AZURE_CLIENT_SECRET must not be set. See roles/arc-registration/README.md.
+  run_once: true
+  delegate_to: localhost
+  when: not ansible_check_mode
+
+- name: Report the sign-in in check mode (nothing is registered)
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'The controller is signed in; each node would get a fresh ARM token from that sign-in and register.' if arc_signin | length > 0
+         else 'The controller has no Azure sign-in: a real run stops here. Sign in with a federated credential (OIDC), a certificate or a user first.' }}
+  run_once: true
+  when: ansible_check_mode
+
+- name: Get a fresh ARM access token from the sign-in for this node
+  ansible.builtin.command:
+    argv:
+      - az
+      - account
+      - get-access-token
+      - --resource
+      - "{{ azure_cloud_endpoints[azure_cloud].resource_manager_endpoint }}"
+      - --query
+      - accessToken
+      - --output
+      - tsv
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  no_log: true
+  register: arc_arm_token
+  when: not ansible_check_mode
+
+- name: Stop when no token could be taken
+  ansible.builtin.assert:
+    that:
+      - (arc_arm_token.rc | default(1)) == 0
+      - (arc_arm_token.stdout | default('') | trim | length) > 0
+    fail_msg: >-
+      No ARM access token could be taken from the Azure sign-in of the controller (az account get-access-token failed). The sign-in may have expired:
+      sign in again with the federated credential and run the playbook again. The token is not shown.
+    quiet: true
+  delegate_to: localhost
+  when: not ansible_check_mode
+
+- name: Register node with Azure Arc (ARM access token, no client secret)
   ansible.windows.win_powershell:
+    parameters:
+      ArmAccessToken: "{{ arc_arm_token.stdout | trim }}"
     script: |
-      # Authenticate with Service Principal
-      $securePassword = ConvertTo-SecureString '{{ spn_client_secret }}' -AsPlainText -Force
-      $credential = New-Object System.Management.Automation.PSCredential('{{ spn_client_id }}', $securePassword)
-      Connect-AzAccount -ServicePrincipal -Environment '{{ azure_cloud_endpoints[azure_cloud].arm_cloud_name }}' -TenantId '{{ azure_tenant_id }}' `
-          -Credential $credential -SubscriptionId '{{ azure_subscription_azure_local }}'
+      param([string]$ArmAccessToken)
 
-      # Get ARM access token
-      $token = (Get-AzAccessToken).Token
-
-      # Build Arc initialization parameters
+      # Build Arc initialization parameters (the token comes from the controller's sign-in; the node needs no Az module and no sign-in)
       $params = @{
           SubscriptionID  = '{{ azure_subscription_azure_local }}'
           ResourceGroup   = '{{ cluster_resource_group }}'
           TenantID        = '{{ azure_tenant_id }}'
           Region          = '{{ azure_location }}'
           Cloud           = '{{ azure_cloud_endpoints[azure_cloud].arm_cloud_name }}'
-          ArmAccessToken  = $token
-          AccountID       = '{{ spn_client_id }}'
+          ArmAccessToken  = $ArmAccessToken
+          AccountID       = '{{ spn_client_id | default(arc_signin.user.name | default(""), true) }}'
       }
 
       # Add optional Arc Gateway

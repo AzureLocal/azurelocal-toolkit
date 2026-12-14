@@ -27,18 +27,17 @@ ansible-playbook -i src/ansible/inventory/hosts.yml src/ansible/playbooks/site.y
 
 ## Secrets
 
-No secret is in a variable file, and no role generates a password. The LCM user password and the DSRM password are read on the controller from the Key Vault secrets that `identity.active_directory.lcm_user.password` and `landing_zone.virtual_machines[].dsrm_password` reference (the same secrets the deployment reads). The variables below are never written. Pass them with Ansible Vault (`-e @vault.yml`) or the environment at run time:
+No secret is in a variable file, and no role generates a password. The Arc registration takes no secret at all: it uses the Azure sign-in of the controller (federated credential). The LCM user password and the DSRM password are read on the controller from the Key Vault secrets that `identity.active_directory.lcm_user.password` and `landing_zone.virtual_machines[].dsrm_password` reference (the same secrets the deployment reads). The variables below are never written. Pass them with Ansible Vault (`-e @vault.yml`) or the environment at run time:
 
 | Variable | The file holds the reference at |
 | --- | --- |
 | `domain_admin_password` | `identity.active_directory.domain_join_account.password`, or `identity.active_directory.lcm_user.password` |
-| `spn_client_secret` | none (the toolkit file holds no client secret; pass it with `-e @vault.yml` at run time) |
 | `lcm_password`, `dc_dsrm_password` | only when the reference is not `keyvault://` |
 | `ansible_password` (Windows runners), `ansible_ssh_private_key_file` (Linux runners, `--private-key`) | |
 | `cicd_runner_registration_token` | (only with `cicd_runner_token_source: variable`) |
 
 ```bash
-ansible-vault create vault.yml     # domain_admin_password, spn_client_secret
+ansible-vault create vault.yml     # domain_admin_password
 ```
 
 ## Where each variable comes from

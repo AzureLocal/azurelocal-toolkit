@@ -4,11 +4,11 @@
 # Part 4 — Cluster Deployment, Phase 4: Arc Registration
 # Run on: cluster_nodes (each Azure Local node)
 #
-# CLIENT SECRET (the one remaining use): this playbook and the arc-registration role still
-# need spn_client_secret, passed at run time (-e @vault.yml, never in a file). Nothing else
-# in the toolkit uses a client secret; the pipelines and every other script sign in with
-# OIDC (a federated credential). OWNER DECISION PENDING: how this role signs in without a
-# secret. Behaviour is unchanged until that is decided.
+# SIGN-IN, NO CLIENT SECRET: the controller must already be signed in to Azure with a federated credential (OIDC;
+# in a pipeline azure/login or the service connection, standalone az login --service-principal --federated-token),
+# a certificate, or a user. The role takes a short-lived ARM access token from that sign-in for each node and passes
+# it to Invoke-AzStackHciArcInitialization (-ArmAccessToken). The token is never written and never shown (no_log).
+# A client secret is refused. See roles/arc-registration/README.md.
 # =============================================================================
 ---
 - name: "Part 4 | Phase 4 — Azure Arc Registration"
@@ -27,9 +27,7 @@
           - azure_subscription_azure_local is defined
           - azure_location is defined
           - cluster_resource_group is defined
-          - spn_client_id is defined
-          - spn_client_secret is defined
-        fail_msg: "Missing required Arc registration variables: check group_vars/all.yml. spn_client_secret is never in a file: pass it with -e @vault.yml."
+        fail_msg: "Missing required Arc registration variables: check group_vars/all.yml. The Azure sign-in of the controller (federated credential) is checked by the role; there is no client secret."
 
   roles:
     - role: arc-registration
