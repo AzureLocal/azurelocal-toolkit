@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.90. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.91. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Keys of infrastructure.yml | 818 | 550 | 77 | 10 | 179 | 2 |
-| Owned by a tool (`tools.*`) | 5162 | 4959 | 0 | 0 | 203 | 0 |
+| Owned by a tool (`tools.*`) | 5191 | 4988 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7353 | 5511 | 88 | 10 | 1732 | 12 |
+| All registry leaves | 7382 | 5540 | 88 | 10 | 1732 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -96,7 +96,7 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
 | arm-deployment | ARM Validate/Deploy | 98 | 0 | 1168 |
 | sonar | Sonar | 19 | 0 | 268 |
-| cicd-infra | Outside the flow | 90 | 0 | 941 |
+| cicd-infra | Outside the flow | 90 | 0 | 971 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
 | validator | Outside the flow | 133 | 0 | 0 |
 | toolkit-legacy-scripts | Outside the flow | 293 | 0 | 0 |
@@ -1952,7 +1952,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | Tool | Kind | Variables | read | placeholder |
 | --- | --- | ---: | ---: | ---: |
 | ansible | config_keys | 14 | 14 | 0 |
-| ansible | variables | 118 | 118 | 0 |
+| ansible | variables | 117 | 117 | 0 |
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
@@ -1965,7 +1965,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | cicd_infra | ansible_variables | 27 | 27 | 0 |
 | cicd_infra | env_vars | 168 | 168 | 0 |
 | cicd_infra | parameters | 31 | 31 | 0 |
-| cicd_infra | pipeline_inputs | 357 | 357 | 0 |
+| cicd_infra | pipeline_inputs | 387 | 387 | 0 |
 | cicd_infra | pipeline_variables | 210 | 210 | 0 |
 | cicd_infra | secret_names | 27 | 27 | 0 |
 | cicd_infra | terraform_variables | 121 | 121 | 0 |
