@@ -74,6 +74,12 @@
             Applies = @(@{ Key = 'storage.volumes'; NotEmpty = $true })
         }
         @{
+            Id = 'san-volumes'; Task = 'task-05-storage-configuration'; Title = 'Create the NTFS CSVs from the SAN LUNs (a hybrid design does this inside external-storage)'
+            Script = 'scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-05-storage-configuration/powershell/New-SanVolume.ps1'
+            Plan = 'WhatIf'; NeedsCluster = $true
+            Applies = @(@{ Key = 'scenario.storage_architecture'; Is = 'san' })
+        }
+        @{
             Id = 'storage-paths'; Task = 'task-05-storage-configuration'; Title = 'Create the storage paths in Azure'
             Script = 'scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-05-storage-configuration/powershell/New-StoragePath.ps1'
             AzureCliScript = 'scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-05-storage-configuration/azurecli/New-StoragePath.azcli.ps1'
@@ -106,6 +112,12 @@
             Script = 'scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Invoke-PostDeploymentVerification-Orchestrated.ps1'
             Plan = 'WhatIf'; NeedsCluster = $true
             Applies = @()
+        }
+        @{
+            Id = 'san-verification'; Task = 'task-09-post-deployment-verification'; Title = 'Verify the SAN volumes, MPIO policy and paths (read only)'
+            Script = 'scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1'
+            Plan = 'Run'; NeedsCluster = $true
+            Applies = @(@{ Key = 'scenario.storage_architecture'; Is = 'san' })
         }
         @{
             Id = 'external-storage'; Task = 'task-10-enable-external-storage-hybrid'; Title = 'Attach the external SAN (hybrid S2D plus SAN)'

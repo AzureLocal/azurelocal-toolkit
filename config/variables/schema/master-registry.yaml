@@ -14249,12 +14249,12 @@ operations:
           default: true
           example: true
         skip_steps:
-          description: "Schema 5.6.36. Steps of Invoke-AzureLocalPostDeployment.ps1 to leave out even though the file enables them: sdn, sdn-test, quorum, security-groups, ssh, storage-volumes, storage-paths, vm-images, nsgs, logical-networks, verification, external-storage, sbe-import-plan. The step order and what enables each step are in PostDeploymentSteps.psd1 next to the script. A skipped step is reported with this key as the reason."
+          description: "Schema 5.6.36. Steps of Invoke-AzureLocalPostDeployment.ps1 to leave out even though the file enables them: sdn, sdn-test, quorum, security-groups, ssh, storage-volumes, san-volumes, storage-paths, vm-images, nsgs, logical-networks, verification, san-verification, external-storage, sbe-import-plan. The step order and what enables each step are in PostDeploymentSteps.psd1 next to the script. A skipped step is reported with this key as the reason."
           type: array
           since: "5.6.36"
           required: false
           items:
-            {"type":"string","enum":["sdn","sdn-test","quorum","security-groups","ssh","storage-volumes","storage-paths","vm-images","nsgs","logical-networks","verification","external-storage","sbe-import-plan"]}
+            {"type":"string","enum":["sdn","sdn-test","quorum","security-groups","ssh","storage-volumes","san-volumes","storage-paths","vm-images","nsgs","logical-networks","verification","san-verification","external-storage","sbe-import-plan"]}
           example: [["ssh"]]
         allow_node_restarts:
           description: "Schema 5.6.36. true to let the external storage step (task 10, hybrid S2D plus SAN) restart the nodes one at a time (drain, restart, resume) after the MPIO step, as the page's step 6 asks: Invoke-ExternalStorageHybrid-Orchestrated.ps1 -RollingRestart. false or absent: the step stops with exit code 1 when a node needs a restart, and says what to run. This is the approval of the restarts."
@@ -22853,6 +22853,23 @@ tools:
                 MaxPasses: {"name":"MaxPasses","type":"integer","declared_type":"int","default":"6","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Set-AzureLocalNodeConfiguration.ps1","description":"Set-AzureLocalNodeConfiguration.ps1. Max passes (no help text for this parameter)."}
                 ReportPath: {"name":"ReportPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Set-AzureLocalNodeConfiguration.ps1","description":"Set-AzureLocalNodeConfiguration.ps1. Report path (no help text for this parameter)."}
                 Execute: {"name":"Execute","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Set-AzureLocalNodeConfiguration.ps1","description":"Set-AzureLocalNodeConfiguration.ps1. Execute switch (no help text for this parameter)."}
+            scripts_deploy_04_cluster_deployment_phase_03_os_configuration_task_12_fibre_channel_hba_drivers_powershell_Test_FibreChannelHba_ps1_generated:
+              type: object
+              area: "scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-12-fibre-channel-hba-drivers/powershell/Test-FibreChannelHba.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-12-fibre-channel-hba-drivers/powershell/Test-FibreChannelHba.ps1","description":"Test-FibreChannelHba.ps1. Path to the infrastructure file. Required."}
+                Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-12-fibre-channel-hba-drivers/powershell/Test-FibreChannelHba.ps1","description":"Test-FibreChannelHba.ps1. Optional credential for the cluster connection."}
+                EvidencePath: {"name":"EvidencePath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-12-fibre-channel-hba-drivers/powershell/Test-FibreChannelHba.ps1","description":"Test-FibreChannelHba.ps1. Optional folder for evidence JSON. Must be outside the repository."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-12-fibre-channel-hba-drivers/powershell/Test-FibreChannelHba.ps1","description":"Test-FibreChannelHba.ps1. Optional path for a log of status lines."}
+            scripts_deploy_04_cluster_deployment_phase_03_os_configuration_task_14_present_san_luns_powershell_Test_SanVisibility_ps1_generated:
+              type: object
+              area: "scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-14-present-san-luns/powershell/Test-SanVisibility.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-14-present-san-luns/powershell/Test-SanVisibility.ps1","description":"Test-SanVisibility.ps1. Path to the infrastructure file. Required."}
+                Expect: {"name":"Expect","type":"string","declared_type":"string","default":"Visible","enum":["Visible","Hidden"],"required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-14-present-san-luns/powershell/Test-SanVisibility.ps1","description":"Test-SanVisibility.ps1. Visibility window to check: Visible or Hidden. Defaults to Visible."}
+                Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-14-present-san-luns/powershell/Test-SanVisibility.ps1","description":"Test-SanVisibility.ps1. Optional credential passed to the cluster connection resolver."}
+                EvidencePath: {"name":"EvidencePath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-14-present-san-luns/powershell/Test-SanVisibility.ps1","description":"Test-SanVisibility.ps1. Optional folder outside the repository for a plan-only evidence JSON file."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-14-present-san-luns/powershell/Test-SanVisibility.ps1","description":"Test-SanVisibility.ps1. Optional. Also append the progress lines to this file. Keep it out of the repository."}
             scripts_deploy_04_cluster_deployment_phase_03_os_configuration_task_16_phase03_verification_powershell_Invoke_Phase03Verification_Orchestrated_ps1_generated:
               type: object
               area: "scripts/deploy/04-cluster-deployment/phase-03-os-configuration/task-16-phase03-verification/powershell/Invoke-Phase03Verification-Orchestrated.ps1"
@@ -23122,6 +23139,15 @@ tools:
                 Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Invoke-VerifyPostDeployment.ps1","description":"Invoke-VerifyPostDeployment.ps1. Credential (no help text for this parameter)."}
                 TargetNode: {"name":"TargetNode","type":"array","declared_type":"string[]","default":"@()","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Invoke-VerifyPostDeployment.ps1","description":"Invoke-VerifyPostDeployment.ps1. Target node (no help text for this parameter)."}
                 LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Invoke-VerifyPostDeployment.ps1","description":"Invoke-VerifyPostDeployment.ps1. Log path (no help text for this parameter)."}
+            scripts_deploy_04_cluster_deployment_phase_06_post_deployment_task_09_post_deployment_verification_powershell_Test_SanPostDeployment_ps1_generated:
+              type: object
+              area: "scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1","description":"Test-SanPostDeployment.ps1. Path to the infrastructure file. Required; the script never prompts."}
+                ComputerName: {"name":"ComputerName","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1","description":"Test-SanPostDeployment.ps1. Machine to use for cluster questions instead of the first answering node."}
+                Credential: {"name":"Credential","type":"string","declared_type":"pscredential","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1","description":"Test-SanPostDeployment.ps1. Credential for the cluster connection."}
+                EvidencePath: {"name":"EvidencePath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1","description":"Test-SanPostDeployment.ps1. Directory for an optional JSON evidence file."}
+                LogPath: {"name":"LogPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-09-post-deployment-verification/powershell/Test-SanPostDeployment.ps1","description":"Test-SanPostDeployment.ps1. Optional path for a text log."}
             scripts_deploy_04_cluster_deployment_phase_06_post_deployment_task_10_enable_external_storage_hybrid_powershell_Invoke_ExternalStorageHybrid_Orchestrated_ps1_generated:
               type: object
               area: "scripts/deploy/04-cluster-deployment/phase-06-post-deployment/task-10-enable-external-storage-hybrid/powershell/Invoke-ExternalStorageHybrid-Orchestrated.ps1"

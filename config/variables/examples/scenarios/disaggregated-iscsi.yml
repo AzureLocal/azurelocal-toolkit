@@ -39,6 +39,7 @@ cluster:
   deployment_mode: validate
   witness: { type: cloud, storage_account: "stiicdc03wit" }
   key_vault: { name: "kv-iic-dc03-azl", create_new: true }
+  diagnostics: { storage_account: "stiicdc03diag" } # ARM diagnosticStorageAccountName (required by the template)
 
 nodes:
   - name: "iic-dc03-n01"
@@ -98,6 +99,9 @@ storage:
       targets:
         - { iqn: "iqn.2026-11.cloud.improbability:san-iic-dc03-01.a", portals: ["198.51.100.4:3260", "198.51.100.5"], fabric: "A" }
         - { iqn: "iqn.2026-11.cloud.improbability:san-iic-dc03-01.b", portals: ["198.51.100.68:3260", "198.51.100.69"], fabric: "B" }
+      networks:
+        - { fabric: "A", subnet: "198.51.100.0/26", vlan_id: 1711 }
+        - { fabric: "B", subnet: "198.51.100.64/26", vlan_id: 1712 }
       chap:
         enabled: true
         username: "azl-chap"

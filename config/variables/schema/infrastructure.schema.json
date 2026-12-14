@@ -3807,7 +3807,7 @@
               "default": true
             },
             "skip_steps": {
-              "description": "Schema 5.6.36. Steps of Invoke-AzureLocalPostDeployment.ps1 to leave out even though the file enables them: sdn, sdn-test, quorum, security-groups, ssh, storage-volumes, storage-paths, vm-images, nsgs, logical-networks, verification, external-storage, sbe-import-plan. The step order and what enables each step are in PostDeploymentSteps.psd1 next to the script. A skipped step is reported with this key as the reason.",
+              "description": "Schema 5.6.36. Steps of Invoke-AzureLocalPostDeployment.ps1 to leave out even though the file enables them: sdn, sdn-test, quorum, security-groups, ssh, storage-volumes, san-volumes, storage-paths, vm-images, nsgs, logical-networks, verification, san-verification, external-storage, sbe-import-plan. The step order and what enables each step are in PostDeploymentSteps.psd1 next to the script. A skipped step is reported with this key as the reason.",
               "type": "array",
               "items": {
                 "type": "string",
@@ -3818,11 +3818,13 @@
                   "security-groups",
                   "ssh",
                   "storage-volumes",
+                  "san-volumes",
                   "storage-paths",
                   "vm-images",
                   "nsgs",
                   "logical-networks",
                   "verification",
+                  "san-verification",
                   "external-storage",
                   "sbe-import-plan"
                 ]

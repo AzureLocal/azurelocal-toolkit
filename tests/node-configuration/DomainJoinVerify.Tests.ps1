@@ -463,13 +463,13 @@ Describe 'Invoke-AzlNodeConfiguration: the run after a join whose verification f
     It 'a join whose OU stays unverified does not skip the independent steps: MPIO is still applied after it, and the node stays not converged with the DomainJoin item Blocked' {
         $spec = Get-DjSpec { param($d) $d.identity.active_directory.local_admin_members = @('sg-none') }
         $before = Add-DjOu (Get-DjState @{ san = $null })
-        $before | Add-Member -NotePropertyName san -NotePropertyValue ([pscustomobject]@{ feature = 'Disabled'; hw = @(); lb = ''; set = [pscustomobject]@{}; iscsiSvc = ''; iscsiClaim = '' }) -Force
+        $before | Add-Member -NotePropertyName san -NotePropertyValue ([pscustomobject]@{ feature = 'Enabled'; hw = @(); lb = ''; set = [pscustomobject]@{}; iscsiSvc = ''; iscsiClaim = '' }) -Force
         $after = Add-DjOu (Get-JoinedState @{ boot = '2026-11-07T10:09:00Z' })
-        $after | Add-Member -NotePropertyName san -NotePropertyValue ([pscustomobject]@{ feature = 'Disabled'; hw = @(); lb = ''; set = [pscustomobject]@{}; iscsiSvc = ''; iscsiClaim = '' }) -Force
+        $after | Add-Member -NotePropertyName san -NotePropertyValue ([pscustomobject]@{ feature = 'Enabled'; hw = @(); lb = ''; set = [pscustomobject]@{}; iscsiSvc = ''; iscsiClaim = '' }) -Force
         $enabled = Add-DjOu (Get-JoinedState @{ boot = '2026-11-07T10:09:00Z' })
-        $enabled | Add-Member -NotePropertyName san -NotePropertyValue ([pscustomobject]@{ feature = 'Enabled'; hw = @(); lb = ''; set = [pscustomobject]@{}; iscsiSvc = ''; iscsiClaim = '' }) -Force
+        $enabled | Add-Member -NotePropertyName san -NotePropertyValue ([pscustomobject]@{ feature = 'Enabled'; hw = @(); lb = 'RR'; set = [pscustomobject]@{}; iscsiSvc = ''; iscsiClaim = '' }) -Force
         $answer = $script:OuOk + @{ 'Apply:join' = @{ status = 'joined'; reboot = $true; detail = 'joined' }; Restart = @{ restartScheduled = $true }; 'Apply:locate' = @{ status = 'unverified'; dn = '' }; 'Apply:finalize' = @{ status = 'finalized' }
-            Generic = @{ results = @([pscustomobject]@{ id = 'Mpio/feature'; status = 'changed'; detail = 'MultipathIO enabled' }); reboot = $false } }
+            Generic = @{ results = @([pscustomobject]@{ id = 'Mpio/lb'; status = 'changed'; detail = 'load balance policy set' }); reboot = $false } }
         $t = Get-DjTransport $answer @($before, $before, $after, $after, $enabled)
         $fake = New-LdapFake @{ Reachable = $false; Entries = @() }
         $r = Invoke-AzlNodeConfiguration -Spec $spec -Transport $t -Execute -Step @('DomainJoin', 'Mpio') -SecretResolver $script:Resolver -EventContext $script:Ctx -LdapQuery $fake.Block
@@ -478,7 +478,7 @@ Describe 'Invoke-AzlNodeConfiguration: the run after a join whose verification f
         $kinds | Should -Contain 'Generic' -Because 'the MPIO change is applied after the join failed only as unverified'
         $kinds.IndexOf('Generic') | Should -BeGreaterThan $kinds.IndexOf('Apply:locate')
         @($t.Log | Where-Object Kind -eq 'Apply:finalize') | Should -BeNullOrEmpty
-        @($r.Changes | Where-Object Id -eq 'Mpio/feature')[0].Status | Should -Be 'changed'
+        @($r.Changes | Where-Object Id -eq 'Mpio/lb')[0].Status | Should -Be 'changed'
         ($r.Changes | Where-Object Status -eq 'failed').Count | Should -Be 1
         $r.Converged | Should -BeFalse
         $blocked = $r.Blocked | Where-Object Item -eq 'domain membership'

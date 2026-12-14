@@ -105,7 +105,8 @@ Describe 'A full Plan run' {
     BeforeAll { $script:Plan = Invoke-Run -File (New-Infra) }
     It 'runs every step once, in the order of the table, and exits 0' {
         $script:Plan.Code | Should -Be 0
-        $script:Plan.Ran | Should -Be $script:Ids
+        # the two SAN steps apply to a san design only; the base file here is hybrid
+        $script:Plan.Ran | Should -Be @($script:Ids | Where-Object { $_ -notin @('san-volumes', 'san-verification') })
     }
     It 'passes -WhatIf to every step whose script has it, and runs every step, the SBE import included (it imports only with -Execute)' {
         foreach ($c in $script:Plan.Calls) {
@@ -187,7 +188,7 @@ Describe 'A step the file does not enable is skipped with the reason' {
         (Get-StepRow $r 'nsgs').reason | Should -Match 'network_security_groups'
         (Get-StepRow $r 'logical-networks').reason | Should -Match 'logical_networks'
         (Get-StepRow $r 'external-storage').reason | Should -Match "scenario.storage_architecture is not 'hybrid'"
-        @($r.Events | Where-Object state -EQ 'StepSkipped').Count | Should -Be 8
+        @($r.Events | Where-Object state -EQ 'StepSkipped').Count | Should -Be 10
     }
     It 'checks the Network Controller (sdn-test) right after the sdn step, with -WhatIf in Plan, and skips it with the sdn step when SDN is off' {
         $on = Invoke-Run -File (New-Infra)
@@ -244,6 +245,17 @@ Describe 'The selection: one task, one step, or a range' {
         $r.Ran | Should -Be @('vm-images')
         (Get-StepRow $r 'quorum').result | Should -Be 'NotSelected'
     }
+    It 'a san design runs the SAN volume step and the SAN verification step, and not the hybrid external storage step' {
+        $r = Invoke-Run -File (New-Infra @{ 'scenario.storage_architecture' = 'san' })
+        $r.Code | Should -Be 0
+        $r.Ran | Should -Contain 'san-volumes'
+        $r.Ran | Should -Contain 'san-verification'
+        $r.Ran | Should -Not -Contain 'external-storage'
+        (Get-StepRow $r 'san-volumes').result | Should -Not -Be 'Skipped'
+        $r.Ran.IndexOf('san-volumes') | Should -BeGreaterThan $r.Ran.IndexOf('storage-volumes')
+        $r.Ran.IndexOf('san-verification') | Should -BeGreaterThan $r.Ran.IndexOf('verification')
+    }
+
     It '-Only task-05 runs the two storage steps, in order; the long name of the task works too' {
         (Invoke-Run -File (New-Infra) -Parameters @{ Only = @('task-05') }).Ran | Should -Be @('storage-volumes', 'storage-paths')
         (Invoke-Run -File (New-Infra) -Parameters @{ Only = @('task-08-logical-network-creation') }).Ran | Should -Be @('logical-networks')
@@ -272,7 +284,7 @@ Describe 'The selection: one task, one step, or a range' {
     }
     It 'Resolve-AzlPostDeploymentSelection returns the steps of a task in table order' {
         $steps = @($script:Table.Steps)
-        @(Resolve-AzlPostDeploymentSelection -Steps $steps -Only 'task-05').Id | Should -Be @('storage-volumes', 'storage-paths')
+        @(Resolve-AzlPostDeploymentSelection -Steps $steps -Only 'task-05').Id | Should -Be @('storage-volumes', 'san-volumes', 'storage-paths')
     }
 }
 
@@ -444,7 +456,7 @@ Describe 'Invoke-AzureLocalPostDeployment.ps1 (the entry script)' {
         $null = & pwsh -NoProfile -NonInteractive -File $entry -InfrastructureFile $file -LogPath $log -EventLogPath $events -SkipValidation 2>&1
         $LASTEXITCODE | Should -Be 0
         $report = Get-Content -LiteralPath (Join-Path $log 'report.json') -Raw | ConvertFrom-Json
-        @($report.steps | Where-Object result -EQ 'Skipped').Count | Should -Be 13
+        @($report.steps | Where-Object result -EQ 'Skipped').Count | Should -Be 15
         $events | Should -Exist
     }
 }

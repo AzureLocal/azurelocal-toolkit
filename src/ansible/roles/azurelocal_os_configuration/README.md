@@ -162,7 +162,7 @@ manual steps in [Install the operating system and configure it with SConfig](htt
 | Hostname | `ansible.windows.win_hostname` | Direct fit (reboot handling differs from the wrapper) |
 | DomainJoin | `microsoft.ad.membership` | Direct fit for a join with credentials; the wrapper also handles join options and the OU |
 | LocalAdmin | `ansible.windows.win_group_membership`, `ansible.windows.win_user` | Direct fit |
-| Mpio | none that installs; a read-only check only (for example `ansible.windows.win_disk_info` for the LUNs the node sees) | No role or feature is installed on a node by this repository; SAN claim settings and the MPIO steps stay in the wrapper (PowerShell); applies only when `scenario.storage_architecture` is `san` or `hybrid`. |
+| Mpio | The role does not install the Multipath-IO feature on a node; nothing in this toolkit installs a Windows role or feature on a cluster node. The OS image or Microsoft deployment provides it, and Learn's enable-external-storage step 1.1 says Azure Local 2604 and later enable it by default. | `ansible.windows.win_feature` is therefore not used for it; the SAN claim settings are not covered |
 | RemoteManagement | `ansible.windows.win_firewall_rule`, `win_regedit`, `win_service` | Partial; the security profiles and the first-contact bootstrap are not expressible while WinRM is not yet up |
 | Time | `ansible.windows.win_timezone` only | No module sets the NTP peer (`w32tm`); `win_command` would still be needed |
 | Network (static address) | none in `ansible.windows` | The module list has `win_dns_client` and `win_route` but no static-address module |
