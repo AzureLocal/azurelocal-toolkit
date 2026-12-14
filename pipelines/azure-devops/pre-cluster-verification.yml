@@ -20,9 +20,8 @@
 #
 # Where the result goes. The script writes report.json, summary.md and the event feed where the ARM run reads them: the folder of
 # deployment.pre_cluster_verification_report_directory, else arm-report/verification/live in the environment data folder of the master file.
-# This pipeline publishes a copy as the build artifact pre-cluster-verification. The ARM pipeline fetches that artifact by run ID (parameters preClusterPipelineId and
-# preClusterRunId) and reads the result from it; without them it reads the folder, so run it on the same agent (or set the report directory of the master file to a
-# folder both runs reach).
+# This pipeline publishes a copy as the build artifact pre-cluster-verification. The ARM run reads the folder, not the artifact: run it on the same
+# agent (or set the report directory of the master file to a folder both runs reach).
 #
 # What to configure in the organization (names only; no value of any ID, password or key is in this file). Task 05 of the CI/CD setup lists the
 # value of every setting, and Set-CicdVariables.ps1 writes them into variables/pipeline-settings.yml.
