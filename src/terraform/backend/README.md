@@ -8,7 +8,7 @@ Bootstrap of the remote state: resource group, storage account and blob containe
 
 ## Providers
 
-azurerm `~> 4.0`. Sign-in is by the root module's provider (OpenID Connect, `use_oidc = true`): the module configures no provider and takes no credential.
+azapi `~> 2.12` (the Azure Verified Modules for the resource group and the storage account use AzAPI), Terraform `>= 1.16.0, < 2.0.0`. This folder is a root: its `azapi` provider signs in by OpenID Connect or the Azure CLI session (`use_oidc = true`). There is no client secret and no storage key. See [Moving an existing backend bootstrap](../README.md#moving-an-existing-backend-bootstrap) before you run it over an existing bootstrap.
 
 ## Inputs
 

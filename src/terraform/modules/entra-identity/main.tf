@@ -4,6 +4,12 @@
 # and New-EntraSecurityGroups.ps1). The service principal has a federated
 # credential and NEVER a client secret: this module has no azuread_application_password.
 # Its Azure roles are assigned by the identity module (deployment_spn_object_id).
+#
+# Built from Microsoft's standard:
+#   Microsoft Learn: Configure an app to trust an external identity provider (federated identity credential)
+#     https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust
+# Azure Verified Modules (AVM): none. The AVM Terraform resource index has no module for a Microsoft Entra application, service principal
+# or group (AVM resource modules are for Azure resources), so the module uses the hashicorp/azuread provider.
 # =============================================================================
 
 data "azuread_client_config" "current" {}

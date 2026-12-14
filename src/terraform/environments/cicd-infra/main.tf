@@ -15,6 +15,13 @@
 #   terraform init -backend-config=backend.hcl
 #   terraform plan -var-file=terraform.tfvars.json -out=cicd.tfplan
 #   terraform apply cicd.tfplan
+#
+# Built from Microsoft's standard:
+#   Microsoft Learn: Deploy to Azure infrastructure with GitHub Actions (Terraform, state in Azure Storage, OpenID Connect sign-in)
+#     https://learn.microsoft.com/devops/deliver/iac-github-actions
+#   Microsoft Learn: Use the Azure Login action with OpenID Connect
+#     https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect
+# Azure Verified Modules (AVM): the runner module (modules/cicd-runner) is still azurerm resources; its header says what blocks the AVM modules.
 # =============================================================================
 
 locals {

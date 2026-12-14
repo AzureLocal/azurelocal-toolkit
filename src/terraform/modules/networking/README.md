@@ -9,7 +9,7 @@ Hub virtual network, subnets, NSGs and rules, NAT gateway, VPN gateway with its 
 
 ## Providers
 
-azurerm `~> 4.0`. Sign-in is by the root module's provider (OpenID Connect, `use_oidc = true`): the module configures no provider and takes no credential.
+azurerm `~> 4.0` and azapi `~> 2.12` (the Azure Verified Modules use AzAPI). Sign-in is by the root module's provider (OpenID Connect, `use_oidc = true`): the module configures no provider and takes no credential.
 
 ## Inputs
 

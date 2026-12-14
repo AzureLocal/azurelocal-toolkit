@@ -87,7 +87,54 @@ Self-hosted runners for GitHub Actions, GitLab CI/CD or Azure Pipelines. See [`m
 
 Every provider block sets `use_oidc = true` (OpenID Connect in a pipeline, the Azure CLI session on a workstation) and every `backend "azurerm"` block sets `use_azuread_auth = true` and `use_oidc = true`. There is no client secret, access key or SAS token anywhere; a test fails if one appears.
 
-Each module declares `azurerm ~> 4.0` (the identity and entra-identity modules `azuread ~> 3.0`, arc-gateway `azapi ~> 2.0`) in its own `required_providers` block. The provider versions are not variables: Terraform does not allow that.
+Each module declares its providers in its own `required_providers` block. The provider versions are not variables: Terraform does not allow that.
+
+## Source of each file: Microsoft Learn and Azure Verified Modules
+
+Every unit here is built from Microsoft's standard for Azure Local and uses Azure Verified Modules (AVM) where an Available module fits. The header of each `main.tf` (or `providers.tf`) names the Microsoft Learn page it follows and the AVM registry module it uses, or says why none is used. A module that is Proposed or Orphaned in the AVM index stays a raw resource, with the reason and "recheck each release" in its header:
+
+| Part | Module or resource | Status |
+|---|---|---|
+| Resource groups, role assignments, managed identities, NSGs, NAT gateway, virtual network, Bastion, Log Analytics workspace, action group, virtual machines | AVM (see each module's header) | Available, pinned to an exact version |
+| State storage account, blob container, network rules (`backend/`) | `avm-res-storage-storageaccount` 0.11.0 and `avm-res-resources-resourcegroup` 0.5.0 | Available |
+| Public IPs and local network gateway (`modules/networking`) | `avm-res-network-publicipaddress` 0.3.0 and `avm-res-network-localnetworkgateway` 0.3.0 | Available |
+| VPN gateway and site-to-site connection | raw `azurerm_virtual_network_gateway` and `azurerm_virtual_network_gateway_connection` | `avm-res-network-virtualnetworkgateway` is Proposed: recheck each release |
+| Key Vaults | raw `azurerm_key_vault` | `avm-res-keyvault-vault` is Orphaned: recheck each release |
+| Cost budgets, Arc gateway, management groups | raw resources | `avm-res-consumption-budget` and `avm-res-management-managementgroup` are Proposed; no Terraform module for `Microsoft.HybridCompute/gateways` |
+| Runners (`modules/cicd-runner`) | raw `azurerm` resources | AVM modules exist, the swap is not clean: the header of `modules/cicd-runner/main.tf` lists what blocks it |
+
+## Version constraints
+
+All units use the same constraints, so a root and its modules never disagree:
+
+| Setting | Constraint | Why |
+|---|---|---|
+| `required_version` | `>= 1.16.0, < 2.0.0` | The highest floor of the pinned AVM modules: virtual machine 0.22.1 and Log Analytics workspace 0.7.0 need 1.16 (the others need 1.7 to 1.11). |
+| `azapi` | `~> 2.12` | Every pinned AVM module requires `~> 2.12`. |
+| `azurerm` | `~> 4.0` | The AVM modules that use it need 4.0 to 4.60 or later within 4.x. |
+| `azuread` | `~> 3.0` | The `identity` and `entra-identity` modules and the `azure-local` root. See "Azure Local cluster, logical networks and VM images" for the conflict with the AVM cluster module. |
+| `random` | `~> 3.0` | |
+
+A change to one of these goes into every unit in the same commit.
+
+## Moving an existing backend bootstrap
+
+Before this change `backend/` made the resource group, storage account, container and network rules with `azurerm` resources. It now uses AVM modules, which create the same Azure resources with the AzAPI provider. The resource types differ, so Terraform cannot move the old local state to the new addresses: do not run `apply` in `backend/` over a bootstrap that already exists, because the plan replaces the state storage account. For a bootstrap that exists, keep it as it is (the remote state of the other roots lives in it), or run `terraform import` for the four new addresses against a fresh local state and read the plan before you apply. The module also turns shared key access off (the roots sign in by Entra ID, `use_azuread_auth = true`), which the old code left at the Azure default.
+
+## Azure Local cluster, logical networks and VM images (not in Terraform yet)
+
+Nothing here creates the Azure Local instance itself. The Bicep code in `src/bicep` does (AVM cluster, logical network and marketplace gallery image modules). The owner has not decided yet whether Terraform should do the same. The options, with what was checked against the AVM registry and the `azurerm` provider:
+
+| Option | What it is | Checked facts |
+|---|---|---|
+| A. Bicep owns them (document it) | Keep the cluster, logical networks and images in Bicep. Terraform stops at the Azure foundation. | No new code. Two tools stay for one estate: state the split in `docs/terraform.md`. |
+| B. AVM modules | `Azure/avm-res-azurestackhci-cluster/azurerm` 2.0.2, `avm-res-azurestackhci-logicalnetwork` 2.0.0 and `avm-res-azurestackhci-virtualmachineinstance` 2.1.1, all Available. | Matches the AVM rule. There is no AVM Terraform module for marketplace gallery images, so images need option C. |
+| C. `azurerm` resources for what has no module | `azurerm_stack_hci_marketplace_gallery_image` for images; the `azurerm_stack_hci_*` resources exist for cluster, logical network, storage path and virtual hard disk too. | The provider has them (checked against `azurerm` 4.81). Use them only where B has no module. |
+
+Recommended: B for the cluster, logical networks and VM instances, C for images, in a new module under `environments/azure-local` after the foundation, with a plan reviewed by the owner before any `apply`. Two things to settle first:
+
+- **Secrets.** The AVM cluster module takes a deployment user password, a local administrator password and a `service_principal_secret` as inputs. Pass the passwords from Key Vault (`ephemeral` or an environment variable, never a `.tfvars` file) and leave `service_principal_secret` unset: the deployment identity is a federated credential (see `modules/entra-identity`), with a certificate as the second choice.
+- **`azuread` conflict.** The cluster module requires `hashicorp/azuread ~> 2.50.0` (2.50.x only). This repository pins `azuread ~> 3.0` in the `identity` and `entra-identity` modules and the `azure-local` root. One root cannot use both: Terraform picks one version of a provider per configuration. Choices: put the cluster module in its own root with `azuread ~> 2.50.0` (the other roots keep 3.0), or wait for a cluster module release that allows 3.x. Do not lower the pin of the foundation roots to 2.x just to fit the module.
 
 ## Moving an existing landing zone state
 

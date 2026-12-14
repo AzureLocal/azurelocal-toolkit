@@ -29,12 +29,12 @@ output "vpn_gateway_id" {
 
 output "vpn_gateway_public_ip" {
   description = "VPN Gateway public IPs, comma separated (empty if not deployed)."
-  value       = join(",", azurerm_public_ip.vpn[*].ip_address)
+  value       = join(",", [for p in module.vpn_public_ip : coalesce(p.public_ip_address, "")])
 }
 
 output "bastion_public_ip" {
   description = "Bastion host public IP (empty if not deployed)."
-  value       = var.enable_bastion ? azurerm_public_ip.bastion[0].ip_address : ""
+  value       = var.enable_bastion ? coalesce(module.bastion_public_ip[0].public_ip_address, "") : ""
 }
 
 output "nat_gateway_id" {

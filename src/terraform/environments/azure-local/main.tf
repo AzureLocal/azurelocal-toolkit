@@ -5,6 +5,15 @@
 # Azure Local foundation deployment.
 #
 # Order: landing-zone → networking → identity → monitoring → security → compute
+#
+# Built from Microsoft's standard and Azure Verified Modules (AVM): this root only wires the local modules, and each module's header names the
+# AVM modules it uses. The Azure prerequisites it builds are the ones of:
+#   Microsoft Learn: Assign required permissions for Azure Local deployment (Azure prerequisites)
+#     https://learn.microsoft.com/azure/azure-local/deploy/deployment-arc-register-server-permissions
+#   Microsoft Learn: Deploy Azure Local via Azure Resource Manager deployment template (Step 1: Prepare Azure resources)
+#     https://learn.microsoft.com/azure/azure-local/deploy/deployment-azure-resource-manager-template
+# AVM Terraform modules for the Azure Local instance itself exist (avm-res-azurestackhci-cluster, -logicalnetwork, -virtualmachineinstance) and
+# are not used here yet: see the Terraform README (Azure Local cluster, logical networks and VM images).
 # =============================================================================
 
 # -----------------------------------------------------------------------------

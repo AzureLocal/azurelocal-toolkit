@@ -2,6 +2,9 @@
 # Networking Module — VNet, Subnets, NSGs, VPN, Bastion, NAT Gateway
 # =============================================================================
 # Mirrors: Implementation Part 2, Phase 4 (Stage 06) — Networking components
+# Built from Microsoft's standard and Azure Verified Modules (AVM):
+#   Microsoft Learn: Tutorial: Create a site-to-site VPN connection in the Azure portal (virtual network, VPN gateway, local network gateway, connection)
+#     https://learn.microsoft.com/azure/vpn-gateway/tutorial-site-to-site-portal
 # Every name, SKU, resource group and setting comes from landing_zone.networks[role=hub],
 # landing_zone.network_security_groups[] and landing_zone.connectivity of infrastructure.yml.
 #
@@ -15,14 +18,18 @@
 #       https://registry.terraform.io/modules/Azure/avm-res-network-natgateway/azurerm/0.4.0
 #   - Bastion host: Azure/avm-res-network-bastionhost/azurerm 0.10.0 (Available)
 #       https://registry.terraform.io/modules/Azure/avm-res-network-bastionhost/azurerm/0.10.0
+#   - Public IPs of the VPN gateway and the Bastion host: Azure/avm-res-network-publicipaddress/azurerm 0.3.0 (Available)
+#       https://registry.terraform.io/modules/Azure/avm-res-network-publicipaddress/azurerm/0.3.0
+#   - Local network gateway (the on-premises site): Azure/avm-res-network-localnetworkgateway/azurerm 0.3.0 (Available)
+#       https://registry.terraform.io/modules/Azure/avm-res-network-localnetworkgateway/azurerm/0.3.0
 # Our own azurerm resources, and why:
-#   - VPN gateway, local network gateway and the site-to-site connection: the AVM module for a virtual network gateway
+#   - VPN gateway and the site-to-site connection: the AVM module for a virtual network gateway
 #     (Azure/avm-res-network-virtualnetworkgateway, https://registry.terraform.io/modules/Azure/avm-res-network-virtualnetworkgateway/azurerm) is
 #     Proposed in the AVM index and has no registry release for azurerm; the older pattern Azure/avm-ptn-vnetgateway/azurerm is Deprecated.
-#     The local network gateway module (Azure/avm-res-network-localnetworkgateway/azurerm 0.3.0, Available) has no gateway or
-#     connection module to pair with, so the site-to-site part stays together in one place.
-#   - The public IPs of the VPN gateway and the Bastion host: the Bastion AVM module does not output the address it creates, and
-#     the module outputs bastion_public_ip, so the address is created here and passed in. (The NAT gateway's public IP is created by the NAT module.)
+#     The connection has no AVM resource module for azurerm either. Recheck each release: when the gateway module is Available, replace
+#     azurerm_virtual_network_gateway and azurerm_virtual_network_gateway_connection and move the state.
+#   - The Bastion public IP is created here (with the AVM public IP module) and passed in, because the Bastion AVM module does not output
+#     the address it creates and the module outputs bastion_public_ip. (The NAT gateway's public IP is created by the NAT module.)
 # =============================================================================
 
 terraform {
@@ -174,15 +181,8 @@ locals {
   vpn_public_ip_names = var.vpn_config.active_active == true ? [var.vpn_config.public_ip_name, var.vpn_config.secondary_public_ip_name] : [var.vpn_config.public_ip_name]
 }
 
-resource "azurerm_public_ip" "vpn" {
-  count = var.enable_vpn_gateway ? length(local.vpn_public_ip_names) : 0
-
-  name                = local.vpn_public_ip_names[count.index]
-  location            = var.location
-  resource_group_name = var.vpn_config.resource_group
-  allocation_method   = "Static"
-  sku                 = "Standard"
-  tags                = var.tags
+resource "terraform_data" "vpn_checks" {
+  count = var.enable_vpn_gateway ? 1 : 0
 
   lifecycle {
     precondition {
@@ -194,6 +194,25 @@ resource "azurerm_public_ip" "vpn" {
       error_message = "landing_zone.connectivity.vpn_gateway.network must be the hub network this module creates."
     }
   }
+}
+
+module "vpn_public_ip" {
+  source  = "Azure/avm-res-network-publicipaddress/azurerm"
+  version = "0.3.0"
+
+  count = var.enable_vpn_gateway ? length(local.vpn_public_ip_names) : 0
+
+  name              = local.vpn_public_ip_names[count.index]
+  location          = var.location
+  parent_id         = "${local.subscription_prefix}${var.vpn_config.resource_group}"
+  allocation_method = "Static"
+  sku               = "Standard"
+  # azurerm_public_ip set no zones; the module's default is all three zones, which a region without zones refuses.
+  zones            = []
+  tags             = var.tags
+  enable_telemetry = false
+
+  depends_on = [terraform_data.vpn_checks]
 }
 
 # The generation follows the SKU (Microsoft Learn: VPN Gateway SKUs): VpnGw1AZ is Generation1, VpnGw2AZ and above are Generation2.
@@ -212,10 +231,10 @@ resource "azurerm_virtual_network_gateway" "vpn" {
   enable_bgp    = var.vpn_config.bgp_enabled
 
   dynamic "ip_configuration" {
-    for_each = azurerm_public_ip.vpn
+    for_each = module.vpn_public_ip
     content {
       name                 = ip_configuration.key == 0 ? var.vpn_ip_configuration_name : var.vpn_secondary_ip_configuration_name
-      public_ip_address_id = ip_configuration.value.id
+      public_ip_address_id = ip_configuration.value.resource_id
       # Azure assigns the gateway's private address in GatewaySubnet itself.
       private_ip_address_allocation = "Dynamic"
       subnet_id                     = module.hub.subnets["gateway"].resource_id
@@ -232,8 +251,11 @@ resource "azurerm_virtual_network_gateway" "vpn" {
   tags = var.tags
 }
 
-# Local Network Gateway (on-premises site)
-resource "azurerm_local_network_gateway" "onprem" {
+# Local Network Gateway (on-premises site): the Azure Verified Module (Azure/avm-res-network-localnetworkgateway/azurerm 0.3.0).
+module "local_network_gateway" {
+  source  = "Azure/avm-res-network-localnetworkgateway/azurerm"
+  version = "0.3.0"
+
   count = var.enable_vpn_gateway ? 1 : 0
 
   name                = var.vpn_config.local_gateway_name
@@ -241,16 +263,12 @@ resource "azurerm_local_network_gateway" "onprem" {
   resource_group_name = var.vpn_config.resource_group
   gateway_address     = var.vpn_config.local_gateway_ip
   address_space       = var.vpn_config.local_address_prefixes
-
-  dynamic "bgp_settings" {
-    for_each = var.vpn_config.bgp_enabled && var.vpn_config.peer_asn != null ? [1] : []
-    content {
-      asn                 = var.vpn_config.peer_asn
-      bgp_peering_address = var.vpn_config.peer_bgp_address
-    }
-  }
-
-  tags = var.tags
+  bgp_settings = var.vpn_config.bgp_enabled && var.vpn_config.peer_asn != null ? {
+    asn                 = var.vpn_config.peer_asn
+    bgp_peering_address = var.vpn_config.peer_bgp_address
+  } : null
+  tags             = var.tags
+  enable_telemetry = false
 }
 
 # Site-to-Site VPN Connection. IPsec is the connection type of a site-to-site VPN (the other types are VNet-to-VNet and ExpressRoute).
@@ -262,7 +280,7 @@ resource "azurerm_virtual_network_gateway_connection" "s2s" {
   resource_group_name        = var.vpn_config.resource_group
   type                       = "IPsec"
   virtual_network_gateway_id = azurerm_virtual_network_gateway.vpn[0].id
-  local_network_gateway_id   = azurerm_local_network_gateway.onprem[0].id
+  local_network_gateway_id   = module.local_network_gateway[0].resource_id
   shared_key                 = var.vpn_shared_key
   enable_bgp                 = var.vpn_config.bgp_enabled
   routing_weight             = var.vpn_config.routing_weight
@@ -275,15 +293,8 @@ resource "azurerm_virtual_network_gateway_connection" "s2s" {
 # Static (Microsoft Learn: About Azure Bastion configuration settings, Public IP address,
 # https://learn.microsoft.com/azure/bastion/configuration-settings#public-ip-address).
 # -----------------------------------------------------------------------------
-resource "azurerm_public_ip" "bastion" {
+resource "terraform_data" "bastion_checks" {
   count = var.enable_bastion ? 1 : 0
-
-  name                = var.bastion_config.public_ip_name
-  location            = var.location
-  resource_group_name = var.bastion_config.resource_group
-  allocation_method   = "Static"
-  sku                 = "Standard"
-  tags                = var.tags
 
   lifecycle {
     precondition {
@@ -295,6 +306,25 @@ resource "azurerm_public_ip" "bastion" {
       error_message = "landing_zone.connectivity.bastion.network must be the hub network this module creates."
     }
   }
+}
+
+module "bastion_public_ip" {
+  source  = "Azure/avm-res-network-publicipaddress/azurerm"
+  version = "0.3.0"
+
+  count = var.enable_bastion ? 1 : 0
+
+  name              = var.bastion_config.public_ip_name
+  location          = var.location
+  parent_id         = "${local.subscription_prefix}${var.bastion_config.resource_group}"
+  allocation_method = "Static"
+  sku               = "Standard"
+  # azurerm_public_ip set no zones; the module's default is all three zones, which a region without zones refuses.
+  zones            = []
+  tags             = var.tags
+  enable_telemetry = false
+
+  depends_on = [terraform_data.bastion_checks]
 }
 
 module "bastion" {
@@ -311,7 +341,7 @@ module "bastion" {
     name                 = var.bastion_ip_configuration_name
     subnet_id            = module.hub.subnets["bastion"].resource_id
     create_public_ip     = false
-    public_ip_address_id = azurerm_public_ip.bastion[0].id
+    public_ip_address_id = module.bastion_public_ip[0].resource_id
   }
   tags             = var.tags
   enable_telemetry = false
