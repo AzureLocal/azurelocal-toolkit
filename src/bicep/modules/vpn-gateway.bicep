@@ -1,4 +1,5 @@
 // VPN gateway, local network gateway, site-to-site connection and the point-to-site configuration of the hub.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/vpn-gateway/tutorial-site-to-site-portal
 // Scripts: Deploy-VpnGateway.ps1, New-VpnConnection.ps1, Configure-P2sVpn.ps1 (phase 04, tasks 02 to 04).
 // Terraform: modules/networking (azurerm_virtual_network_gateway, azurerm_local_network_gateway, azurerm_virtual_network_gateway_connection).
 // Uses three Azure Verified Modules (AVM), each pinned to an exact version with telemetry off:

@@ -1,4 +1,5 @@
 // Management group hierarchy and the placement of subscriptions under it.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/governance/management-groups/overview
 // Scripts: Deploy-ManagementGroups.ps1 (phase 01, task 01), Deploy-Subscriptions.ps1 and Invoke-SubscriptionMove-Orchestrated.ps1 (task 02).
 // Terraform: modules/landing-zone. A group whose parent is not in the list (or has none) sits under that parent as it exists already
 // (no parent: the tenant root group). Groups are created level by level: a management group tree has at most six levels below the tenant root.
@@ -10,6 +11,8 @@
 //     no limit on depth, so the six-level check stays here.
 //   - The new subscription aliases (Microsoft.Subscription/aliases): no AVM resource module for an alias exists. The AVM pattern avm/ptn/lz/sub-vending
 //     creates aliases, but together with networking, budgets and role assignments of its own; that is a different scope than this task.
+//     The alias API stays at 2021-10-01 on purpose: it is the newest stable version; the newer 2024-08-01-preview and 2025-11-01-preview
+//     are preview only (https://learn.microsoft.com/azure/templates/microsoft.subscription/aliases).
 // The AVM group module cannot manage the tenant root group or change its display name (its README); this file never does either.
 targetScope = 'tenant'
 @export()

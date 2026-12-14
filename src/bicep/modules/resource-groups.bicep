@@ -1,4 +1,5 @@
 // Resource groups of the landing zone.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/azure-resource-manager/management/manage-resource-groups-portal
 // Scripts: Deploy-ResourceGroups.ps1 (phase 01, task 03). Terraform: modules/landing-zone (azurerm_resource_group).
 // Uses the Azure Verified Module (AVM) avm/res/resources/resource-group, version 0.4.4 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/resources/resource-group

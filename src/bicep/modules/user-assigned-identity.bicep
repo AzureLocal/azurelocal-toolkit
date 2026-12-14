@@ -1,4 +1,5 @@
 // User-assigned managed identity of the automation (azure.automation_identity, type managed identity).
+// Microsoft Learn (source of this file): https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
 // Scripts: New-AutomationManagedIdentity.ps1 (phase 03, task 01). Terraform: modules/identity (azurerm_user_assigned_identity).
 // Uses the Azure Verified Module (AVM) avm/res/managed-identity/user-assigned-identity, version 0.6.0 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/managed-identity/user-assigned-identity

@@ -1,10 +1,13 @@
 // Cost Management budgets of the landing zone (they only send e-mails; a budget never stops or deletes anything).
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets
 // Scripts: Deploy-CostBudgets.ps1 (phase 01, task 04). A budget for one resource group is a subscription budget filtered to that group.
 // Uses the Azure Verified Module (AVM) avm/res/consumption/budget/sub-scope, version 0.1.0 (exact pin, telemetry off):
 //   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/consumption/budget/sub-scope
 // An AVM budget has one threshold type (Actual or Forecasted) for all its thresholds. A budget of this toolkit that lists
 // forecastThresholds sends both kinds from one budget, which the AVM module cannot do: that budget stays on our own resource
 // (Microsoft.Consumption/budgets) in this file. A budget without forecastThresholds goes through the AVM module.
+// Checked against avm/res/consumption/budget 0.3.8 (the newest tag on MCR): its template is the same budget with one thresholdType
+// parameter, so one notification kind per budget (API 2023-11-01). It does not remove the raw resource, so the sub-scope 0.1.0 module stays.
 targetScope = 'subscription'
 
 @export()

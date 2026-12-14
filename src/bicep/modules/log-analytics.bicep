@@ -1,4 +1,5 @@
 // Log Analytics workspace and the Azure Monitor action group of the notification addresses.
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/azure-monitor/logs/log-analytics-workspace-overview
 // Scripts: Deploy-LogAnalyticsWorkspace.ps1 (phase 05 operational foundations, monitoring task 01), Deploy-ActionGroup.ps1.
 // Terraform: modules/monitoring. Creates no data collection endpoint, data collection rule or alert rule.
 // Uses two Azure Verified Modules (AVM), each pinned to an exact version with telemetry off:

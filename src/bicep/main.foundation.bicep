@@ -1,4 +1,5 @@
 // Scenario: Azure foundation of one subscription — resource groups, budgets, role assignments, the hub network (virtual network, NSGs,
+// Microsoft Learn (source of this file): https://learn.microsoft.com/azure/cloud-adoption-framework/ready/landing-zone/design-area/resource-org-management-groups
 // NAT gateway, VPN gateway, Bastion), the Arc gateway, Log Analytics and the action group, and Key Vaults.
 // Implementation guide: Azure foundation, phase 01 task 03 and 04, phase 03 (RBAC), phase 04 tasks 01 to 10, and the monitoring workspace.
 // The same tasks have PowerShell scripts under scripts/deploy and a Terraform route under src/terraform: do not run two routes for the same
