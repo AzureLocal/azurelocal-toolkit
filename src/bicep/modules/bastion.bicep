@@ -1,7 +1,9 @@
 // Azure Bastion host and its public IP address (landing_zone.connectivity.bastion).
 // Scripts: New-AzureBastion.ps1 (phase 04, task 05). Terraform: modules/networking (azurerm_bastion_host).
-// The public IP must be Standard SKU and Static (Microsoft Learn: About Azure Bastion configuration settings). The network needs a subnet
-// named AzureBastionSubnet of /26 or larger.
+// Uses the Azure Verified Module (AVM) avm/res/network/bastion-host, version 0.8.2 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/bastion-host
+// The AVM module creates the public IP (Standard, Static; Microsoft Learn: About Azure Bastion configuration settings). The network needs a
+// subnet named AzureBastionSubnet of /26 or larger.
 targetScope = 'resourceGroup'
 
 @description('Name of the virtual network that holds AzureBastionSubnet (landing_zone.connectivity.bastion.network).')
@@ -27,49 +29,22 @@ param location string = resourceGroup().location
 @description('tags (file level)')
 param tags object = {}
 
-resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
-  name: virtualNetworkName
-}
-
-resource bastionSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = {
-  parent: vnet
-  name: 'AzureBastionSubnet'
-}
-
-resource publicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
-  name: publicIpName
-  location: location
-  tags: tags
-  sku: {
-    name: 'Standard'
-  }
-  properties: {
-    publicIPAllocationMethod: 'Static'
+module bastion 'br/public:avm/res/network/bastion-host:0.8.2' = {
+  name: 'avm-bastion-host'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    virtualNetworkResourceId: resourceId('Microsoft.Network/virtualNetworks', virtualNetworkName)
+    skuName: sku
+    publicIPAddressObject: {
+      name: publicIpName
+      skuName: 'Standard'
+      publicIPAllocationMethod: 'Static'
+      tags: tags
+    }
+    enableTelemetry: false
   }
 }
 
-resource bastion 'Microsoft.Network/bastionHosts@2024-05-01' = {
-  name: name
-  location: location
-  tags: tags
-  sku: {
-    name: sku
-  }
-  properties: {
-    ipConfigurations: [
-      {
-        name: 'bastionIpConfig'
-        properties: {
-          subnet: {
-            id: bastionSubnet.id
-          }
-          publicIPAddress: {
-            id: publicIp.id
-          }
-        }
-      }
-    ]
-  }
-}
-
-output id string = bastion.id
+output id string = bastion.outputs.resourceId

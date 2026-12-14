@@ -1,5 +1,8 @@
 // Resource groups of the landing zone.
 // Scripts: Deploy-ResourceGroups.ps1 (phase 01, task 03). Terraform: modules/landing-zone (azurerm_resource_group).
+// Uses the Azure Verified Module (AVM) avm/res/resources/resource-group, version 0.4.4 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/resources/resource-group
+// This file translates the parameters of the toolkit (infrastructure.yml keys) to the parameters of the AVM module.
 targetScope = 'subscription'
 
 @export()
@@ -28,12 +31,16 @@ param tags object = {}
 
 var mine = filter(resourceGroups, g => empty(g.?subscription) || empty(subscriptionName) || g.?subscription == subscriptionName)
 
-resource groups 'Microsoft.Resources/resourceGroups@2024-03-01' = [
-  for g in mine: {
-    name: g.name
-    location: empty(g.?location) ? location : g.?location ?? location
-    tags: union(tags, g.?tags ?? {})
+module groups 'br/public:avm/res/resources/resource-group:0.4.4' = [
+  for (g, i) in mine: {
+    name: 'avm-resource-group-${i}'
+    params: {
+      name: g.name
+      location: empty(g.?location) ? location : g.?location ?? location
+      tags: union(tags, g.?tags ?? {})
+      enableTelemetry: false
+    }
   }
 ]
 
-output resourceGroupNames array = [for (g, i) in mine: groups[i].name]
+output resourceGroupNames array = [for (g, i) in mine: groups[i].outputs.name]

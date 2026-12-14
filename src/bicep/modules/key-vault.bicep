@@ -1,11 +1,13 @@
 // Key Vault: a Standard vault that authorizes data access with Azure RBAC (no access policies), with soft delete, optional purge
 // protection, optional network rules and diagnostics, and the role assignments of the deployment principal on it.
 // Scripts: Deploy-KeyVaults.ps1 (phase 04, task 10). Terraform: modules/identity (azurerm_key_vault).
+// Uses the Azure Verified Module (AVM) avm/res/key-vault/vault, version 0.15.0 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/key-vault/vault
+// The module is given the Standard SKU (its default is Premium). Its role assignments take the role definition GUID of builtin-roles.bicep.
 // It never writes a secret: set a secret with Set-AzKeyVaultSecret as someone who holds Key Vault Secrets Officer on the vault.
 targetScope = 'resourceGroup'
 
 import { builtInRoleIds } from 'builtin-roles.bicep'
-
 @description('key_vaults[].name')
 param name string
 
@@ -64,21 +66,18 @@ param tags object = {}
 var removableEnvironmentClasses = ['lab', 'test', 'dev']
 var purgeProtection = !contains(removableEnvironmentClasses, toLower(environmentClass))
 
-resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: name
-  location: location
-  tags: tags
-  properties: {
-    tenantId: tenant().tenantId
-    sku: {
-      family: 'A'
-      name: 'standard'
-    }
+module vault 'br/public:avm/res/key-vault/vault:0.15.0' = {
+  name: 'avm-key-vault'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    sku: 'standard'
     enableRbacAuthorization: true
     enableSoftDelete: true
     softDeleteRetentionInDays: softDeleteRetentionDays
-    // Purge protection cannot be set to false: leave it out when it is off.
-    enablePurgeProtection: purgeProtection ? true : null
+    // Purge protection cannot be switched off once on; the module leaves the property out when it is false.
+    enablePurgeProtection: purgeProtection
     networkAcls: empty(allowedIpRanges)
       ? null
       : {
@@ -86,40 +85,37 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
           defaultAction: 'Deny'
           ipRules: map(allowedIpRanges, range => { value: range })
         }
+    diagnosticSettings: empty(logAnalyticsWorkspaceId)
+      ? []
+      : [
+          {
+            name: 'diag-${name}'
+            workspaceResourceId: logAnalyticsWorkspaceId
+            logCategoriesAndGroups: [
+              {
+                category: 'AuditEvent'
+              }
+            ]
+            metricCategories: [
+              {
+                category: 'AllMetrics'
+              }
+            ]
+          }
+        ]
+    roleAssignments: [
+      for role in empty(principalId) ? [] : deploymentRoles: {
+        // the same name as before (vault, principal, role), so a re-run finds the assignments it made earlier
+        name: guid(resourceId('Microsoft.KeyVault/vaults', name), principalId, role)
+        principalId: principalId
+        principalType: principalType
+        roleDefinitionIdOrName: builtInRoleIds[role]
+      }
+    ]
+    enableTelemetry: false
   }
 }
 
-resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceId)) {
-  name: 'diag-${name}'
-  scope: vault
-  properties: {
-    workspaceId: logAnalyticsWorkspaceId
-    logs: [
-      {
-        category: 'AuditEvent'
-        enabled: true
-      }
-    ]
-    metrics: [
-      {
-        category: 'AllMetrics'
-        enabled: true
-      }
-    ]
-  }
-}
+output id string = vault.outputs.resourceId
+output uri string = vault.outputs.uri
 
-resource roleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
-  for role in empty(principalId) ? [] : deploymentRoles: {
-    name: guid(vault.id, principalId, role)
-    scope: vault
-    properties: {
-      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', builtInRoleIds[role])
-      principalId: principalId
-      principalType: principalType
-    }
-  }
-]
-
-output id string = vault.id
-output uri string = vault.properties.vaultUri

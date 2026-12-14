@@ -1,8 +1,10 @@
 // Network security groups with their rules.
 // Scripts: New-LandingZoneNsg.ps1 (phase 04, task 06). Terraform: modules/networking (azurerm_network_security_group, azurerm_network_security_rule).
+// Uses the Azure Verified Module (AVM) avm/res/network/network-security-group, version 0.5.4 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/network/network-security-group
 // The association with a subnet is made by virtual-network.bicep (the subnet names its group).
+// As the AVM module documents, the rules given replace all custom rules of the group on each deployment.
 targetScope = 'resourceGroup'
-
 @export()
 type nsgRuleType = {
   @description('Name of the rule (landing_zone.network_security_groups[].rules[].name).')
@@ -44,12 +46,13 @@ param location string = resourceGroup().location
 @description('tags (file level)')
 param tags object = {}
 
-resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = [
-  for g in networkSecurityGroups: {
-    name: g.name
-    location: location
-    tags: tags
-    properties: {
+module nsg 'br/public:avm/res/network/network-security-group:0.5.4' = [
+  for (g, i) in networkSecurityGroups: {
+    name: 'avm-nsg-${i}'
+    params: {
+      name: g.name
+      location: location
+      tags: tags
       securityRules: [
         for r in g.?rules ?? []: {
           name: r.name
@@ -66,6 +69,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = [
           }
         }
       ]
+      enableTelemetry: false
     }
   }
 ]
@@ -74,6 +78,6 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = [
 output networkSecurityGroups array = [
   for (g, i) in networkSecurityGroups: {
     name: g.name
-    id: nsg[i].id
+    id: nsg[i].outputs.resourceId
   }
 ]

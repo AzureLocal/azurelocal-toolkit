@@ -1,8 +1,10 @@
 // Log Analytics workspace and the Azure Monitor action group of the notification addresses.
 // Scripts: Deploy-LogAnalyticsWorkspace.ps1 (phase 05 operational foundations, monitoring task 01), Deploy-ActionGroup.ps1.
 // Terraform: modules/monitoring. Creates no data collection endpoint, data collection rule or alert rule.
+// Uses two Azure Verified Modules (AVM), each pinned to an exact version with telemetry off:
+//   avm/res/operational-insights/workspace 0.16.2  https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/operational-insights/workspace
+//   avm/res/insights/action-group          0.8.0   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/insights/action-group
 targetScope = 'resourceGroup'
-
 @description('operations.monitoring.log_analytics_workspace')
 param workspaceName string
 
@@ -26,27 +28,28 @@ param location string = resourceGroup().location
 @description('tags (file level)')
 param tags object = {}
 
-resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: workspaceName
-  location: location
-  tags: tags
-  properties: {
-    sku: {
-      name: sku
-    }
-    retentionInDays: retentionDays == 0 ? null : retentionDays
+module workspace 'br/public:avm/res/operational-insights/workspace:0.16.2' = {
+  name: 'avm-log-analytics-workspace'
+  params: {
+    name: workspaceName
+    location: location
+    tags: tags
+    skuName: sku
+    dataRetention: retentionDays == 0 ? 30 : retentionDays
+    enableTelemetry: false
   }
 }
 
 // The short name is the letters and digits of the name, at most 12 characters (the Azure limit), as Deploy-ActionGroup.ps1 makes it.
 var actionGroupShortName = take(replace(replace(replace(replace(actionGroupName, '-', ''), '_', ''), '.', ''), ' ', ''), 12)
 
-resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(actionGroupName)) {
-  name: actionGroupName
-  location: 'global'
-  tags: tags
-  properties: {
+module actionGroup 'br/public:avm/res/insights/action-group:0.8.0' = if (!empty(actionGroupName)) {
+  name: 'avm-action-group'
+  params: {
+    name: actionGroupName
     groupShortName: actionGroupShortName
+    location: 'global'
+    tags: tags
     enabled: true
     emailReceivers: [
       for (address, i) in alertEmailAddresses: {
@@ -54,8 +57,9 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(a
         emailAddress: address
       }
     ]
+    enableTelemetry: false
   }
 }
 
-output workspaceId string = workspace.id
-output workspaceName string = workspace.name
+output workspaceId string = workspace.outputs.resourceId
+output workspaceName string = workspace.outputs.name

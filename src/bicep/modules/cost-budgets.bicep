@@ -1,5 +1,10 @@
 // Cost Management budgets of the landing zone (they only send e-mails; a budget never stops or deletes anything).
 // Scripts: Deploy-CostBudgets.ps1 (phase 01, task 04). A budget for one resource group is a subscription budget filtered to that group.
+// Uses the Azure Verified Module (AVM) avm/res/consumption/budget/sub-scope, version 0.1.0 (exact pin, telemetry off):
+//   https://github.com/Azure/bicep-registry-modules/tree/main/avm/res/consumption/budget/sub-scope
+// An AVM budget has one threshold type (Actual or Forecasted) for all its thresholds. A budget of this toolkit that lists
+// forecastThresholds sends both kinds from one budget, which the AVM module cannot do: that budget stays on our own resource
+// (Microsoft.Consumption/budgets) in this file. A budget without forecastThresholds goes through the AVM module.
 targetScope = 'subscription'
 
 @export()
@@ -38,9 +43,31 @@ param subscriptionName string = ''
 param defaultStartDate string = utcNow('yyyy-MM-01')
 
 var mine = filter(budgets, b => empty(b.?subscription) || empty(subscriptionName) || b.?subscription == subscriptionName)
+var avmBudgets = filter(mine, b => empty(b.?forecastThresholds))
+var mixedBudgets = filter(mine, b => !empty(b.?forecastThresholds))
 
+module avmBudget 'br/public:avm/res/consumption/budget/sub-scope:0.1.0' = [
+  for (b, i) in avmBudgets: {
+    name: 'avm-budget-${i}'
+    params: {
+      name: b.name
+      amount: b.amount
+      resetPeriod: b.?timeGrain ?? 'Monthly'
+      startDate: '${b.?startDate ?? defaultStartDate}T00:00:00Z'
+      endDate: empty(b.?endDate) ? '' : '${b.?endDate}T00:00:00Z'
+      thresholds: b.?thresholds ?? [80, 100]
+      thresholdType: 'Actual'
+      operator: 'GreaterThan'
+      contactEmails: b.contactEmails
+      resourceGroupFilter: (b.?scope ?? 'subscription') == 'resource_group' ? [b.?resourceGroup ?? ''] : []
+      enableTelemetry: false
+    }
+  }
+]
+
+// Budgets with both actual and forecast thresholds (see the header): one budget, both notification kinds.
 resource budget 'Microsoft.Consumption/budgets@2023-05-01' = [
-  for b in mine: {
+  for b in mixedBudgets: {
     name: b.name
     properties: {
       category: 'Cost'
@@ -89,4 +116,5 @@ resource budget 'Microsoft.Consumption/budgets@2023-05-01' = [
   }
 ]
 
-output budgetNames array = [for (b, i) in mine: budget[i].name]
+// The names are the input names: both paths create the budget under the name given.
+output budgetNames array = map(mine, b => b.name)
