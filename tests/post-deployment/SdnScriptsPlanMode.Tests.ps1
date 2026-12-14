@@ -247,6 +247,15 @@ Describe 'The SDN scripts of phase 06 run alone in Plan mode' {
             Get-Change | Should -BeNullOrEmpty
         }
 
+        It '<Script> plans the network when the group is in the file but not in Azure yet under -WhatIf' -ForEach @(
+            @{ Script = 'New-LogicalNetwork.ps1' }, @{ Script = 'New-LogicalNetwork.azcli.ps1' }) {
+            $global:AzlPlanState.Groups = @{}
+            $r = Invoke-Alone $script:Paths[$Script] (New-PlanFile -Sdn) @{}
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $r.Text | Should -Match 'will be created by task 07'
+            Get-Change | Should -BeNullOrEmpty
+        }
+
         It '<Script> does not plan the network, and says why, when the group of nsg_name is not in Azure or in the file' -ForEach @(
             @{ Script = 'New-LogicalNetwork.ps1' }, @{ Script = 'New-LogicalNetwork.azcli.ps1' }) {
             $global:AzlPlanState.Groups = @{}

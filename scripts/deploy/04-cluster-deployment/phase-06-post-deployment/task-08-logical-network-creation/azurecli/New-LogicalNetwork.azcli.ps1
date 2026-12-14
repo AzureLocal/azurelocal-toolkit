@@ -309,20 +309,25 @@ foreach ($plan in $toCreate) {
     try {
         $switchUse = $plan.Switch
 
+        $nsgPending = $false
         if ($plan.Nsg) {
             $nsg = Invoke-AzCli (@('stack-hci-vm', 'network', 'nsg', 'show') + $common + @('--name', $plan.Nsg, '--output', 'json', '--only-show-errors'))
             if ($nsg.ExitCode -ne 0) {
-                if ($nsg.Detail -match $NotFound) { throw "The network security group '$($plan.Nsg)' does not exist in '$group'. Run New-NetworkSecurityGroup.azcli.ps1 (task 07) first." }
-                throw "The network security group '$($plan.Nsg)' could not be read: $($nsg.Detail)"
+                if ($nsg.Detail -notmatch $NotFound) { throw "The network security group '$($plan.Nsg)' could not be read: $($nsg.Detail)" }
+                # A plan (-WhatIf) of the whole phase runs before task 07 has created the group: the group is in networking.network_security_groups[] (checked above), so it will exist.
+                if (-not $WhatIfPreference) { throw "The network security group '$($plan.Nsg)' does not exist in '$group'. Run New-NetworkSecurityGroup.azcli.ps1 (task 07) first." }
+                $nsgPending = $true
             }
-            $nsgRules = Invoke-AzCli (@('stack-hci-vm', 'network', 'nsg', 'rule', 'list') + $common + @('--nsg-name', $plan.Nsg, '--output', 'json', '--only-show-errors'))
-            if ($nsgRules.ExitCode -ne 0) { throw "The rules of '$($plan.Nsg)' could not be read: $($nsgRules.Detail)" }
-            if (@(@(ConvertFrom-AzJson $nsgRules.Output) | Where-Object { $null -ne $_ }).Count -eq 0) {
-                throw "The network security group '$($plan.Nsg)' has no rule. An empty group denies all inbound traffic and the logical network would not be reachable (Microsoft Learn). Run New-NetworkSecurityGroup.azcli.ps1 again to create its rules."
+            if (-not $nsgPending) {
+                $nsgRules = Invoke-AzCli (@('stack-hci-vm', 'network', 'nsg', 'rule', 'list') + $common + @('--nsg-name', $plan.Nsg, '--output', 'json', '--only-show-errors'))
+                if ($nsgRules.ExitCode -ne 0) { throw "The rules of '$($plan.Nsg)' could not be read: $($nsgRules.Detail)" }
+                if (@(@(ConvertFrom-AzJson $nsgRules.Output) | Where-Object { $null -ne $_ }).Count -eq 0) {
+                    throw "The network security group '$($plan.Nsg)' has no rule. An empty group denies all inbound traffic and the logical network would not be reachable (Microsoft Learn). Run New-NetworkSecurityGroup.azcli.ps1 again to create its rules."
+                }
             }
         }
 
-        $summary = "$($plan.Method), VLAN $(if ($null -ne $plan.Vlan) { $plan.Vlan } else { 'default' }), switch $switchUse$(if ($plan.Nsg) { ", group $($plan.Nsg)" })"
+        $summary = "$($plan.Method), VLAN $(if ($null -ne $plan.Vlan) { $plan.Vlan } else { 'default' }), switch $switchUse$(if ($plan.Nsg) { ", group $($plan.Nsg)$(if ($nsgPending) { ' (will be created by task 07)' })" })"
         if ($PSCmdlet.ShouldProcess("logical network '$($plan.Name)' in '$group'", "Create ($summary)")) {
             $arguments = @('stack-hci-vm', 'network', 'lnet', 'create') + $common + @(
                 '--name', $plan.Name, '--custom-location', $customLocationId, '--location', $location, '--vm-switch-name', $switchUse, '--ip-allocation-method', $plan.Method)
