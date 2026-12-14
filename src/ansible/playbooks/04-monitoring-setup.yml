@@ -1,6 +1,8 @@
 # =============================================================================
 # Playbook 04: Monitoring Setup
 # =============================================================================
+# Microsoft Learn: Monitor a single Azure Local system with Insights (Azure Monitor Agent, data collection rules)
+#   (https://learn.microsoft.com/azure/azure-local/manage/monitor-single-23h2).
 # Part 5 — Operational Foundations, Phase 2: Monitoring & Observability
 # Run on: cluster_nodes (Azure Monitor Agent on each node)
 # =============================================================================

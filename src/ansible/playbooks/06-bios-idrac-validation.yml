@@ -1,6 +1,8 @@
 # =============================================================================
 # Playbook 06: BIOS and iDRAC settings check
 # =============================================================================
+# Microsoft Learn: Azure Local system requirements (BIOS settings, TPM 2.0, Secure Boot)
+#   (https://learn.microsoft.com/azure/azure-local/concepts/system-requirements-23h2). The OEM owns the exact iDRAC and BIOS values.
 # Part 4 — Cluster Deployment, Phase 1: Hardware Provisioning, task 04 (BIOS and iDRAC settings validation)
 # Run on: the controller (localhost). The BMCs are not Ansible hosts: the script reads their addresses from infrastructure.yml.
 #

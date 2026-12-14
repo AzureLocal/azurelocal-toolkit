@@ -6,6 +6,7 @@
 # Target: management group (WAC server host)
 # Collections: ansible.windows
 # DEFERRED: Windows Admin Center is out of scope (registry class d). No playbook runs this role.
+# Microsoft Learn: Install Windows Admin Center (https://learn.microsoft.com/windows-server/manage/windows-admin-center/deploy/install).
 # =============================================================================
 ---
 # ---------------------------------------------------------------

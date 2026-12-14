@@ -1,6 +1,9 @@
 # =============================================================================
 # Playbook 01: Active Directory Preparation
 # =============================================================================
+# Microsoft Learn: Prepare Active Directory for Azure Local deployment
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-prep-active-directory) and Custom Active Directory configuration
+#   (https://learn.microsoft.com/azure/azure-local/plan/configure-custom-settings-active-directory).
 # Part 3 — On-Premises Readiness, Phase 1: Active Directory
 # Run on: domain_controllers (a DC with RSAT-AD-Tools)
 # =============================================================================

@@ -89,6 +89,8 @@
     arguments: /qn /norestart
     state: present
 
+# community.windows.win_psmodule stays: ansible.windows has no module for the PowerShell Gallery (checked in ansible.windows 3.9.2), and
+# microsoft.ad has none either. It is a community collection, so the pin in collections/requirements.yml carries the version.
 # community.windows.win_psmodule installs from the PowerShell Gallery with Install-Module of Windows PowerShell (scope AllUsers, so the
 # modules are in C:\Program Files\WindowsPowerShell\Modules, a folder PowerShell 7 searches too). An empty version takes the
 # current release. skip_publisher_check lets Pester 5 sit next to the Pester 3 that Windows ships.
@@ -129,6 +131,7 @@
     url: "https://releases.hashicorp.com/terraform/{{ cicd_runner_terraform_version }}/terraform_{{ cicd_runner_terraform_version }}_windows_amd64.zip"
     dest: "{{ cicd_runner_windows_root }}\\downloads\\terraform-{{ cicd_runner_terraform_version }}.zip"
 
+# community.windows.win_unzip stays: ansible.windows 3.9.2 has win_file_compression (compress only) and no unarchive module.
 - name: Unpack Terraform
   community.windows.win_unzip:
     src: "{{ cicd_runner_windows_root }}\\downloads\\terraform-{{ cicd_runner_terraform_version }}.zip"

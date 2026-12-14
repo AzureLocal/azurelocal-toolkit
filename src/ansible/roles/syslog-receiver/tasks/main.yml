@@ -7,6 +7,7 @@
 # Note: This role handles BOTH Linux and Windows syslog receivers.
 #       Windows uses the NXLog agent; Linux uses rsyslog + snmpd.
 # PARKED: syslog forwarding is out of scope (registry class d). No playbook runs this role.
+# Microsoft Learn: none cited. rsyslog, NXLog and snmptrapd are third-party tools; the role is parked, so no page was verified.
 # =============================================================================
 ---
 - name: Check the SNMP community

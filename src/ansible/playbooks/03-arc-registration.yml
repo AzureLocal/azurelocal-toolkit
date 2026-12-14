@@ -1,6 +1,10 @@
 # =============================================================================
 # Playbook 03: Azure Arc Registration
 # =============================================================================
+# Microsoft Learn: Register Azure Local with Azure Arc without Arc gateway
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-without-azure-arc-gateway), with Arc gateway
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-with-azure-arc-gateway) and the permissions to assign first
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-arc-register-server-permissions).
 # Part 4 — Cluster Deployment, Phase 4: Arc Registration
 # Run on: cluster_nodes (each Azure Local node)
 #

@@ -1,6 +1,10 @@
 # =============================================================================
 # Playbook 00: CI/CD runner
 # =============================================================================
+# Microsoft Learn (Azure Pipelines agent): self-hosted Linux agents
+#   (https://learn.microsoft.com/azure/devops/pipelines/agents/linux-agent) and self-hosted Windows agents
+#   (https://learn.microsoft.com/azure/devops/pipelines/agents/windows-agent). The GitHub Actions and GitLab runners follow their
+#   vendors' documentation (not Microsoft); the roles name the vendor per runner.
 # Part 1 - CI/CD Infrastructure, Task 06: configure Linux and Windows hosts as
 # self-hosted runners for GitHub Actions, GitLab CI/CD or Azure Pipelines.
 # Use it for hosts that exist already (an on-premises VM, a Hyper-V guest, a

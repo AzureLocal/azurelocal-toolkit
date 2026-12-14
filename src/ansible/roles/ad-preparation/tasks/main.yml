@@ -138,15 +138,13 @@
 # ---------------------------------------------------------------
 - name: Pre-create the computer objects of the nodes and of the cluster
   microsoft.ad.computer:
-    name: "{{ item.name }}"
+    name: "{{ item }}"
     path: "{{ onprem_domain_join_ou }}"
-    enabled: "{{ item.enabled }}"
+    enabled: "{{ item != cluster_name }}"
     state: present
-  loop: >-
-    {{ (groups['cluster_nodes'] | default([]) | map('community.general.dict_kv', 'name') | map('combine', {'enabled': true}) | list)
-    + [{'name': cluster_name, 'enabled': false}] }}
+  loop: "{{ (groups['cluster_nodes'] | default([])) + [cluster_name] }}"
   loop_control:
-    label: "{{ item.name }}"
+    label: "{{ item }}"
   when: ad_precreate_computer_objects | bool
 
 # ---------------------------------------------------------------

@@ -145,3 +145,31 @@ yamllint .
 ```
 
 The Pester test parses the files and runs the launcher against a stub wrapper; it does not run Ansible. `src/ansible/.ansible-lint` (profile `moderate`) is the lint configuration of the whole tree, as the pipelines run it; `src/ansible/.yamllint` is the yamllint configuration of the whole tree. The other roles of `src/ansible` are Windows-host oriented and are not used by this front end.
+
+## Could these steps be Ansible modules? (evaluation, not run against any host)
+
+Why the role is a wrapper today: the nodes are not Ansible hosts. A ZTP node is reached through Azure Arc Run Command and an ISO-installed node
+through WinRM, the wrapper changes the management address of a node in the middle of a run and plans each node again before it acts, and it
+reads the node credential from Key Vault itself. A module-based play would need the nodes in the inventory with a stable address, which they do
+not have during the first runs. The wrapper is also what `tests/` and the OS configuration documentation cover. So the wrapper stays for now.
+
+What exists, checked against the module lists of `ansible.windows` 3.9.2 and `microsoft.ad` 1.12.1 (the pinned releases; Microsoft Learn describes the
+manual steps in [Install the operating system and configure it with SConfig](https://learn.microsoft.com/azure/azure-local/deploy/deployment-install-os)):
+
+| Wrapper step | Module that does the same | Note |
+| --- | --- | --- |
+| Dns | `ansible.windows.win_dns_client` | Direct fit. Learn warns that DNS cannot be changed after deployment, so the value must be right the first time |
+| Hostname | `ansible.windows.win_hostname` | Direct fit (reboot handling differs from the wrapper) |
+| DomainJoin | `microsoft.ad.membership` | Direct fit for a join with credentials; the wrapper also handles join options and the OU |
+| LocalAdmin | `ansible.windows.win_group_membership`, `ansible.windows.win_user` | Direct fit |
+| Mpio | `ansible.windows.win_feature` (Multipath-IO) | Direct fit for the feature; the SAN claim settings are not covered |
+| RemoteManagement | `ansible.windows.win_firewall_rule`, `win_regedit`, `win_service` | Partial; the security profiles and the first-contact bootstrap are not expressible while WinRM is not yet up |
+| Time | `ansible.windows.win_timezone` only | No module sets the NTP peer (`w32tm`); `win_command` would still be needed |
+| Network (static address) | none in `ansible.windows` | The module list has `win_dns_client` and `win_route` but no static-address module |
+| NicNames, UnusedAdapters | none | PowerShell (`Rename-NetAdapter`, `Disable-NetAdapter`) |
+| ClearStorage, SanVerify | `win_disk_info` reads only | The wipe is deliberately guarded and listed for approval; keep it in the wrapper |
+| Sbe, Drivers | `win_copy`, `win_package` | Partial; delivery modes (`winrm_copy`, `node_pull`, `skip`) live in the wrapper |
+| ArcRegistration | none | Microsoft documents `Invoke-AzStackHciArcInitialization` only |
+
+Next step if the owner wants it: split Dns, Hostname, DomainJoin and LocalAdmin into a module-based role that runs on the nodes once they are
+Ansible hosts, and leave the rest in the wrapper. Not done here, because it changes behaviour and cannot be tested without a node.

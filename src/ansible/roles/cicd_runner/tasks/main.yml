@@ -6,6 +6,9 @@
 # Target:  hosts in cicd_runners_linux and cicd_runners_windows
 # Idempotent: tools are version-stamped, registration is skipped when the runner
 # is already configured. The credential never reaches disk or the log.
+# Microsoft Learn (Azure Pipelines agent): https://learn.microsoft.com/azure/devops/pipelines/agents/linux-agent and
+#   https://learn.microsoft.com/azure/devops/pipelines/agents/windows-agent. GitHub Actions and GitLab runners follow their
+#   vendors' documentation (not Microsoft), which was not verified here.
 # =============================================================================
 ---
 - name: Check the role variables

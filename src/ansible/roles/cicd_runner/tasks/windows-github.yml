@@ -9,6 +9,7 @@
     checksum: "{{ cicd_runner_github_runner_windows_sha256 if cicd_runner_github_runner_windows_sha256 | length > 0 else omit }}"
     checksum_algorithm: sha256
 
+# community.windows.win_unzip stays: ansible.windows 3.9.2 has win_file_compression (compress only) and no unarchive module.
 - name: Unpack the runner
   community.windows.win_unzip:
     src: "{{ cicd_runner_windows_root }}\\downloads\\actions-runner-{{ cicd_runner_github_runner_version }}.zip"

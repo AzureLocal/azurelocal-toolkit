@@ -2,6 +2,8 @@
 # Master Playbook — site.yml
 # =============================================================================
 # Runs all playbooks in the correct deployment order.
+# Microsoft Learn: About Azure Local deployment, the deployment sequence
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-introduction).
 # Usage:
 #   ansible-playbook -i inventory/hosts.yml playbooks/site.yml -e azurelocal_os_configuration_infrastructure_file=<path>
 #
