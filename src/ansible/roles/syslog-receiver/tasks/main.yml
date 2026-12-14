@@ -95,22 +95,31 @@
 # ---------------------------------------------------------------
 # Windows Path — Windows Event Forwarding
 # ---------------------------------------------------------------
+# wecutil has no module in ansible.windows: quick-configure the Windows Event Collector service (idempotent by design).
 - name: Configure Windows Event Forwarding for syslog (Windows)
-  ansible.windows.win_powershell:
-    script: |
-      # Enable Windows Remote Management for event collection
-      wecutil qc /q
-      # Configure firewall for syslog/SNMP inbound
-      New-NetFirewallRule -DisplayName "Syslog UDP Inbound" `
-          -Direction Inbound -Protocol UDP -LocalPort {{ syslog_port }} `
-          -Action Allow -ErrorAction SilentlyContinue
-      New-NetFirewallRule -DisplayName "SNMP UDP Inbound" `
-          -Direction Inbound -Protocol UDP -LocalPort {{ snmp_port }} `
-          -Action Allow -ErrorAction SilentlyContinue
-      New-NetFirewallRule -DisplayName "SNMP Trap UDP Inbound" `
-          -Direction Inbound -Protocol UDP -LocalPort {{ snmp_trap_port }} `
-          -Action Allow -ErrorAction SilentlyContinue
-      Write-Output "Windows syslog/SNMP firewall rules configured"
+  ansible.windows.win_command: wecutil qc /q
+  changed_when: false
+  when: ansible_os_family == "Windows"
+
+# ansible.windows.win_firewall_rule: one idempotent rule each (the earlier script hid a duplicate with -ErrorAction SilentlyContinue).
+# profiles are left unset: the module then creates the rule for domain, private and public, as New-NetFirewallRule did.
+- name: Allow the syslog and SNMP UDP ports inbound (Windows)
+  ansible.windows.win_firewall_rule:
+    name: "{{ item.name }}"
+    direction: in
+    protocol: udp
+    localport: "{{ item.port }}"
+    action: allow
+    state: present
+  loop:
+    - name: Syslog UDP Inbound
+      port: "{{ syslog_port }}"
+    - name: SNMP UDP Inbound
+      port: "{{ snmp_port }}"
+    - name: SNMP Trap UDP Inbound
+      port: "{{ snmp_trap_port }}"
+  loop_control:
+    label: "{{ item.name }}"
   when: ansible_os_family == "Windows"
 
 # ---------------------------------------------------------------

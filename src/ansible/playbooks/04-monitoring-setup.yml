@@ -21,6 +21,7 @@
           - cluster_resource_group is defined
           - cluster_name is defined
           - hci_insights_enabled is defined
+          - azure_location is defined
         fail_msg: "Missing required monitoring variables — check group_vars/all.yml"
 
   roles:

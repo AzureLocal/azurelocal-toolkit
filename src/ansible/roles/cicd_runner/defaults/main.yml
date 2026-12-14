@@ -69,7 +69,7 @@ cicd_runner_yamllint_version: "1.37.1"
 cicd_runner_az_module_version: "16.3.0"
 cicd_runner_powershell_yaml_version: "0.4.12"
 cicd_runner_pester_version: "5.9.1"
-# Windows: Git for Windows (the release tag, vX.Y.Z.windows.N without the v) and PowerShell 7.
+# Windows: Git for Windows (tag vX.Y.Z.windows.N without the v) and PowerShell 7 (win_package needs a pinned release, not empty).
 cicd_runner_git_windows_version: "2.50.0.windows.1"
 cicd_runner_powershell_windows_version: "7.5.2"
 

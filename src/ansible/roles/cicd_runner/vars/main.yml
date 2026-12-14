@@ -17,3 +17,6 @@ cicd_runner_ado_capabilities: "{{ cicd_runner_labels | map('regex_replace', '[^A
 # The resource a managed identity token for Key Vault is requested for: https://<Key Vault DNS suffix of the cloud>.
 cicd_runner_imds_resource: "https://{{ cicd_runner_key_vault_dns_suffix }}"
 cicd_runner_runner_name: "{{ inventory_hostname_short | lower }}"
+
+# The asset name of a Git for Windows release: the tag v2.50.0.windows.1 is Git-2.50.0-64-bit.exe, v2.50.0.windows.2 is Git-2.50.0.2-64-bit.exe.
+cicd_runner_git_windows_asset_version: "{{ cicd_runner_git_windows_version | regex_replace('\\.windows\\.1$', '') | regex_replace('\\.windows\\.', '.') }}"

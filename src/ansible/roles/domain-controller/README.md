@@ -20,3 +20,10 @@ ansible-playbook -i inventory/hosts.yml playbooks/05-management-vms.yml -e @vaul
 ```
 
 Tags: set by the playbook.
+
+## Official modules
+
+Feature install, promotion and reboot use `ansible.windows.win_feature`, `microsoft.ad.domain`, `microsoft.ad.domain_controller` and `ansible.windows.win_reboot`. Kept as PowerShell, with the reason:
+
+- DNS server forwarders (`Set-DnsServerForwarder`): no module sets the forwarders of a DNS server (`ansible.windows.win_dns_client` sets the servers a client uses, `win_dns_zone` manages zones).
+- The wait after promotion (`Get-ADDomainController -Identity $env:COMPUTERNAME`): `microsoft.ad.object_info` could query the computer object, but the inventory name is not guaranteed to be the computer name, and the cmdlet also proves the domain controller role.

@@ -16,3 +16,13 @@ ansible-playbook -i inventory/hosts.yml playbooks/04-monitoring-setup.yml --chec
 ```
 
 Tags: `monitoring`, `operational-foundations` (set by the playbook).
+
+## Official modules
+
+| Task | Module (collection, version) | Documentation |
+| --- | --- | --- |
+| Azure Monitor Agent extension of each Arc machine | `azure.azcollection.azure_rm_arcmachineextensions` (azure.azcollection 4.3.0) | <https://docs.ansible.com/projects/ansible/latest/collections/azure/azcollection/azure_rm_arcmachineextensions_module.html> |
+
+The task runs on the controller (`delegate_to: localhost`) against the Arc machine resource `inventory_hostname_short` in `cluster_resource_group`; the node needs no Az module and no Azure sign-in. The controller signs in without a client secret: `az login` with a federated credential, or the OIDC variables `AZURE_CLIENT_ID`, `AZURE_TENANT` and `AZURE_FEDERATED_TOKEN_FILE` (the module's `oidc_token_file_path`). The role stops when `AZURE_SECRET` is set on the controller. Install the Python requirements of azure.azcollection on the controller (the roles that read Key Vault secrets need them too).
+
+`azure_rm_monitordatacollectionrules` is not used: this role creates no data collection rule (the portal creates the one Insights uses), so there is nothing for the module to manage. The Azure Local Insights task stays a note.
