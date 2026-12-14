@@ -2,6 +2,13 @@
 # cost-budgets - Cost Management budgets (task: 02-azure-foundation phase 01
 # task 04, Deploy-CostBudgets.ps1). A budget only sends e-mails: it never stops,
 # limits or deletes anything. Azure cannot change the time grain of a budget.
+#
+# Built from Microsoft's standard:
+#   Microsoft Learn: Tutorial: Create and manage budgets (Cost Management)
+#     https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets
+# Azure Verified Modules (AVM): the Terraform module Azure/avm-res-consumption-budget/azurerm is Proposed in the AVM index and has no
+# registry release, so the budgets are azurerm_consumption_budget_* resources. Recheck each release: when the module is Available,
+# replace them.
 # =============================================================================
 
 locals {

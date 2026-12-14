@@ -8,7 +8,7 @@ The Azure Arc gateway (`Microsoft.HybridCompute/gateways`), through the azapi pr
 
 ## Providers
 
-azapi `~> 2.0`. Sign-in is by the root module's provider (OpenID Connect, `use_oidc = true`): the module configures no provider and takes no credential.
+azapi `~> 2.12`. Sign-in is by the root module's provider (OpenID Connect, `use_oidc = true`): the module configures no provider and takes no credential.
 
 ## Inputs
 

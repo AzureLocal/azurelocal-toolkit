@@ -6,6 +6,29 @@
 # machines and templates/ for what runs at first boot. Every name and setting
 # comes from devops.runners[], devops.runner_network and devops.runner_access of
 # infrastructure.yml; a variable with a default is a setting of this code.
+#
+# Built from Microsoft's standard:
+#   Microsoft Learn: Deploy to Azure infrastructure with GitHub Actions (Terraform deployment with OpenID Connect sign-in)
+#     https://learn.microsoft.com/devops/deliver/iac-github-actions
+#   Microsoft Learn: Delegate Azure role assignment management to others with conditions (the role assignment condition below)
+#     https://learn.microsoft.com/azure/role-based-access-control/delegate-role-assignments-portal
+#
+# Azure Verified Modules (AVM): NOT used yet. AVM Terraform modules exist for each part (Azure/avm-res-compute-virtualmachine/azurerm,
+# avm-res-compute-virtualmachinescaleset, avm-res-network-virtualnetwork, avm-res-network-networksecuritygroup,
+# avm-res-managedidentity-userassignedidentity, avm-res-authorization-roleassignment; the last four are used in modules/networking and
+# modules/identity). The swap is not clean, and is left on purpose. What blocks it:
+#   1. State: a deployed runner has azurerm_* addresses in its state. The AVM modules create azapi resources, and Terraform cannot move state
+#      between provider types, so the identity, the NSG, the VNet and the VMs would be destroyed and created again. A new identity has a new
+#      principal ID: every role assignment and the identity of each runner VM change with it.
+#   2. Providers: the modules need an azapi provider (and an aliased one for the hub subscription); the module declares only azurerm
+#      (with the alias azurerm.hub) and random, and the root passes only those.
+#   3. Optional resources: the module can use an existing resource group (a data source), an existing VNet in another resource group, and an
+#      existing subnet (it may still associate its NSG with it), and it creates the hub side of the peering in the hub subscription. The AVM
+#      virtual network module owns its subnets and peerings and has no input for a subnet or peering on a VNet it does not own.
+#   4. The Windows bootstrap runs as azurerm_virtual_machine_run_command with a generated administrator password in Key Vault, data disks
+#      attach after the VM exists, and Linux can be a scale set: each needs its own check against the inputs of the VM and scale set modules.
+#   5. tests/runner.tftest.hcl mocks azurerm and asserts azurerm resource attributes; it would be rewritten against azapi mocks.
+# Recheck each release. Do the swap together with a state migration plan (new runners first, then retire the old ones).
 # =============================================================================
 
 locals {

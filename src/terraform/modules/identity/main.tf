@@ -3,6 +3,11 @@
 # =============================================================================
 # Mirrors: Implementation Part 2, Phase 3 (Stage 05) — RBAC & Permissions
 #          Implementation Part 2, Phase 4 (Stage 06) — Key Vault
+# Built from Microsoft's standard and Azure Verified Modules (AVM):
+#   Microsoft Learn: Deploy Azure Local via Azure Resource Manager deployment template (the cluster Key Vault)
+#     https://learn.microsoft.com/azure/azure-local/deploy/deployment-azure-resource-manager-template
+#   Role assignments: Azure/avm-res-authorization-roleassignment/azurerm 0.3.2; managed identities: Azure/avm-res-managedidentity-userassignedidentity/azurerm 0.6.0
+#   Key Vaults: our own azurerm resources (below), because the AVM module is Orphaned.
 # =============================================================================
 
 terraform {
@@ -51,7 +56,8 @@ locals {
 # Key Vault — Platform secrets store (key_vaults[purpose=management])
 # Our own azurerm resources: the AVM Key Vault module (Azure/avm-res-keyvault-vault/azurerm 0.13.2,
 # https://registry.terraform.io/modules/Azure/avm-res-keyvault-vault/azurerm) is Orphaned in the AVM index (no owner), so it
-# gets no fixes; the toolkit does not build on an unmaintained module.
+# gets no fixes; the toolkit does not build on an unmaintained module. Recheck each release (the index status was Orphaned when this was
+# written); when the module is Available again, replace both vaults and move the state.
 # -----------------------------------------------------------------------------
 resource "azurerm_key_vault" "platform" {
   name                       = var.key_vault_name

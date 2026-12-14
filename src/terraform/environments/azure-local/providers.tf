@@ -3,7 +3,7 @@
 # =============================================================================
 
 terraform {
-  # The Azure Verified Modules of the compute and monitoring modules need Terraform 1.16 or later (AVM virtual machine 0.22.1, Log Analytics workspace 0.7.0).
+  # Same constraints in every unit (see README.md, Version constraints). Terraform 1.16 is the floor of the AVM virtual machine 0.22.1 and Log Analytics workspace 0.7.0 modules.
   required_version = ">= 1.16.0, < 2.0.0"
 
   required_providers {
