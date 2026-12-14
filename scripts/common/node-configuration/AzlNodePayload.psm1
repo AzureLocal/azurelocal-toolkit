@@ -600,9 +600,10 @@ function Invoke-Action($a) {
             return ($user + ' present, enabled, in Administrators')
         }
         'mpio-feature' {
-            $r = Enable-WindowsOptionalFeature -Online -FeatureName MultipathIO -NoRestart
-            if ($r.RestartNeeded) { $Az.reboot = $true }
-            return 'MultipathIO enabled'
+            try { $feature = [string](Get-WindowsOptionalFeature -Online -FeatureName MultipathIO).State }
+            catch { throw "MultipathIO could not be read: $_" }
+            if ($feature -eq 'Enabled') { return 'MultipathIO is present (Enabled); nothing installed' }
+            throw "MPIO is '$feature' on this node. This toolkit does not install Windows features. Azure Local 2604 and later enables it by default; the node must be deployed or repaired from the Azure Local OS image (or the deployment must be run) so MPIO is present."
         }
         'msdsm-hw' {
             if ([string](Get-P $a 'mpclaim' '')) { & mpclaim.exe -n -i -d ([string]$a.mpclaim) | Out-Null }

@@ -547,6 +547,13 @@ Describe 'The node scripts' {
         $text | Should -Match 'MPIOSupportedDeviceList'
         $text | Should -Match 'Get-IscsiSession'
     }
+    It 'the Apply script only checks that MultipathIO is present and never installs a Windows feature' {
+        $text = Get-AzlNodePayload -Name Apply
+        $text | Should -Not -Match 'Enable-WindowsOptionalFeature|Install-WindowsFeature|Add-WindowsFeature|Install-WindowsOptionalFeature'
+        $text | Should -Match 'Get-WindowsOptionalFeature -Online -FeatureName MultipathIO'
+        $text | Should -Match 'does not install Windows features'
+    }
+
     It 'the Apply script knows the new actions' {
         $text = Get-AzlNodePayload -Name Apply
         foreach ($kind in 'msdsm-hw-remove', 'mpio-claim', 'mpio-claim-restart', 'iscsi-portal', 'iscsi-session') { $text | Should -Match "'$kind'" }
