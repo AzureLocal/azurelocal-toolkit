@@ -324,11 +324,17 @@ foreach ($plan in $plans) {
         if ($plan.StoragePath) {
             $path = Invoke-AzCli @('stack-hci-vm', 'storagepath', 'show', '--subscription', $subscriptionId, '--resource-group', $group, '--name', $plan.StoragePath, '--output', 'json', '--only-show-errors')
             if ($path.ExitCode -ne 0) {
-                if ($path.Detail -match $NotFound) { throw "The storage path '$($plan.StoragePath)' does not exist in '$group'. Run New-StoragePath.azcli.ps1 (task 05) first." }
-                throw "The storage path '$($plan.StoragePath)' could not be read: $($path.Detail)"
+                if ($path.Detail -match $NotFound) {
+                    # A plan (-WhatIf) of the whole phase runs before task 05 has created the path: the path is in storage.paths[] (checked above), so it will exist.
+                    if ($WhatIfPreference) { Write-Line "[plan]    storage path '$($plan.StoragePath)' does not exist yet: it will be created by task 05 (New-StoragePath.azcli.ps1)" }
+                    else { throw "The storage path '$($plan.StoragePath)' does not exist in '$group'. Run New-StoragePath.azcli.ps1 (task 05) first." }
+                }
+                else { throw "The storage path '$($plan.StoragePath)' could not be read: $($path.Detail)" }
             }
-            $storagePathId = [string](Get-Prop (ConvertFrom-AzJson $path.Output) @('id'))
-            if (-not $storagePathId) { throw "Azure gave no resource ID for the storage path '$($plan.StoragePath)'." }
+            else {
+                $storagePathId = [string](Get-Prop (ConvertFrom-AzJson $path.Output) @('id'))
+                if (-not $storagePathId) { throw "Azure gave no resource ID for the storage path '$($plan.StoragePath)'." }
+            }
         }
 
         $version = if ($plan.Version -eq 'latest') { Resolve-EdgeMarketplaceVersion $plan } else { $plan.Version }

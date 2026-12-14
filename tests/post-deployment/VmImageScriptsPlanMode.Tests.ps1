@@ -65,9 +65,10 @@ BeforeAll {
         # The image: $null = not there; otherwise a state, and the states the next reads return (to show a download that progresses).
         $global:AzlPlanState = @{ Provider = 'Registered'; Image = $null; Progress = [System.Collections.Generic.Queue[string]]::new(); PathExists = $true }
     }
-    function Invoke-Alone([string]$Script, [string]$File, [hashtable]$Extra = @{}) {
+    function Invoke-Alone([string]$Script, [string]$File, [hashtable]$Extra = @{}, [switch]$Apply) {
         $global:LASTEXITCODE = $null
-        $all = & $Script -InfrastructureFile $File @Extra -WhatIf 6>&1 3>&1 2>&1
+        $whatIfArgs = if ($Apply) { @{} } else { @{ WhatIf = $true } }
+        $all = & $Script -InfrastructureFile $File @Extra @whatIfArgs 6>&1 3>&1 2>&1
         [pscustomobject]@{
             ExitCode = $LASTEXITCODE
             Rows     = @($all | Where-Object { $_.PSObject.Properties['Action'] })
@@ -160,9 +161,19 @@ Describe 'The VM image scripts of phase 06 run alone in Plan mode' {
             Get-Change | Should -BeNullOrEmpty
         }
 
-        It 'fails (exit 1) when the storage path of the image is not in Azure yet, and creates nothing' {
+        It 'plans the image (exit 0, one WouldCreate row) and says task 05 will create the storage path, when the path is not in Azure yet under -WhatIf, and creates nothing' {
             $global:AzlPlanState.PathExists = $false
             $r = Invoke-Alone $script:This (New-PlanFile -Values) @{}
+            $r.ExitCode | Should -Be 0
+            $r.Rows.Count | Should -Be 1
+            $r.Rows[0].Action | Should -Be 'WouldCreate'
+            $r.Text | Should -Match 'will be created by task 05'
+            Get-Change | Should -BeNullOrEmpty
+        }
+
+        It 'fails (exit 1) when the storage path of the image is not in Azure yet outside -WhatIf, and creates nothing' {
+            $global:AzlPlanState.PathExists = $false
+            $r = Invoke-Alone $script:This (New-PlanFile -Values) @{} -Apply
             $r.ExitCode | Should -Be 1
             $r.Text | Should -Match 'storage path'
             Get-Change | Should -BeNullOrEmpty

@@ -18,7 +18,7 @@
          is Succeeded.
       6. Storage paths: the number of storage paths in Azure that Succeeded is not below the number in storage.paths[].
       7. VM images: the number of images that Succeeded is not below the number in storage.vm_images[].
-      8. Logical networks: the number that Succeeded is not below the number of enabled entries of networking.logical_networks[].
+      8. Logical networks: every named, enabled entry of networking.logical_networks[] exists in Azure and Succeeded.
       9. Network security groups: with sdn.enabled true, the number of groups in Azure is not below the number in networking.network_security_groups[]; skipped, with the reason, when sdn.enabled is not true.
 
     -WhatIf lists the checks and runs none. The script does not sign in: run az login --tenant <azure.tenant_id> first. It needs the Azure CLI
@@ -132,7 +132,7 @@ $storage = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'storage'
 $networking = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'networking'
 $expectedPaths = @(@(Get-Field $storage 'paths' @()) | Where-Object { $null -ne $_ }).Count
 $expectedImages = @(@(Get-Field $storage 'vm_images' @()) | Where-Object { $null -ne $_ }).Count
-$expectedNetworks = @(@(Get-Field $networking 'logical_networks' @()) | Where-Object { $_ -is [System.Collections.IDictionary] -and (Get-Field $_ 'enabled' $true) -ne $false }).Count
+$expectedNetworkNames = @(@(Get-Field $networking 'logical_networks' @()) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_.Contains('name') -and "$($_['name'])".Trim() -and (Get-Field $_ 'enabled' $true) -ne $false } | ForEach-Object { ([string]$_['name']).Trim() })
 $expectedGroups = @(@(Get-Field $networking 'network_security_groups' @()) | Where-Object { $null -ne $_ }).Count
 $sdnEnabled = (Get-Text 'sdn.enabled') -ieq 'true'
 
@@ -156,7 +156,8 @@ foreach ($node in $nodes) {
 Write-Line "Post-deployment verification (Azure): cluster '$clusterName', $($nodes.Count) machine(s), resource group '$group'"
 if (-not $PSCmdlet.ShouldProcess("the Azure checks of cluster '$clusterName'", 'Run')) {
     foreach ($line in @('Arc machines: every node is Connected', 'Arc extensions: the Azure Local and OpenSSH extensions are Succeeded', 'Cluster resource is Succeeded', 'Custom location is Succeeded',
-            'Cloud witness storage account exists', 'Storage paths, VM images, logical networks and network security groups are at least as many as the file lists')) { Write-Line "[plan]    $line" }
+            'Cloud witness storage account exists', 'Storage paths, VM images and network security groups meet or exceed the file counts',
+            'Every enabled logical network in the file exists in Azure by name and has Succeeded status')) { Write-Line "[plan]    $line" }
     Write-Line 'Planned only: run again without -WhatIf to run the checks.'
     exit 0
 }
@@ -237,7 +238,6 @@ else { Add-Check 'cloud witness storage account' 'Skipped' "cluster.witness.type
 $counts = @(
     @{ Label = 'storage paths'; Command = @('stack-hci-vm', 'storagepath', 'list'); Expected = $expectedPaths; Succeeded = $true }
     @{ Label = 'VM images'; Command = @('stack-hci-vm', 'image', 'list'); Expected = $expectedImages; Succeeded = $true }
-    @{ Label = 'logical networks'; Command = @('stack-hci-vm', 'network', 'lnet', 'list'); Expected = $expectedNetworks; Succeeded = $true }
     @{ Label = 'network security groups'; Command = @('stack-hci-vm', 'network', 'nsg', 'list'); Expected = $expectedGroups; Succeeded = $false }
 )
 foreach ($count in $counts) {
@@ -248,6 +248,25 @@ foreach ($count in $counts) {
     $items = @($list.Data | Where-Object { $null -ne $_ })
     $have = if ($count.Succeeded) { @($items | Where-Object { (Get-Reported $_ 'provisioningState') -eq 'Succeeded' }).Count } else { $items.Count }
     Add-Check "$($count.Label): $($count.Expected) expected" $(if ($have -ge $count.Expected) { 'Passed' } else { 'Failed' }) "$have$(if ($count.Succeeded) { ' Succeeded' } else { ' found' }) in '$group'"
+}
+
+$networkLabel = "logical networks: $($expectedNetworkNames.Count) expected"
+if ($expectedNetworkNames.Count -eq 0) {
+    Add-Check $networkLabel 'Skipped' 'the file lists none'
+} else {
+    $list = Read-Az (@('stack-hci-vm', 'network', 'lnet', 'list') + $scope)
+    if ($null -eq $list) {
+        Add-Check $networkLabel 'Failed' $script:ReadError
+    } else {
+        $items = @($list.Data | Where-Object { $null -ne $_ })
+        $succeededNames = @($items | Where-Object { (Get-Reported $_ 'provisioningState') -eq 'Succeeded' } | ForEach-Object { Get-Reported $_ 'name' })
+        $missingNames = @($expectedNetworkNames | Where-Object { $name = $_; -not @($items | Where-Object { (Get-Reported $_ 'name') -eq $name }).Count })
+        $notSucceeded = @($expectedNetworkNames | Where-Object { $name = $_; $missingNames -notcontains $name -and $succeededNames -notcontains $name })
+        $networkDetail = "$($expectedNetworkNames.Count - $missingNames.Count - $notSucceeded.Count) of the $($expectedNetworkNames.Count) networks of the file Succeeded in '$group'"
+        if ($missingNames.Count) { $networkDetail += "; not in Azure (created by Phase 06 task 08): $($missingNames -join ', ')" }
+        if ($notSucceeded.Count) { $networkDetail += "; not Succeeded: $($notSucceeded -join ', ')" }
+        Add-Check $networkLabel $(if ($missingNames.Count -eq 0 -and $notSucceeded.Count -eq 0) { 'Passed' } else { 'Failed' }) $networkDetail
+    }
 }
 
 $failed = @($rows | Where-Object Result -EQ 'Failed').Count

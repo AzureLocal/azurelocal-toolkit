@@ -514,6 +514,25 @@ Describe 'Invoke-VerifyPostDeployment.azcli.ps1' {
         (Invoke-AzTool $script:Verify (New-AzTestInfraFile)).ExitCode | Should -Be 1
     }
 
+    It 'ends with exit code 1 and names the logical network of the file that is not in Azure, even when Azure has another Succeeded network' {
+        Set-AzHandler 'stack-hci-vm network lnet list' { '[{"name":"the-instance-own-network","provisioningState":"Succeeded"}]' }
+        $result = Invoke-AzTool $script:Verify (New-AzTestInfraFile)
+        $row = $result.Rows | Where-Object { $_.Check -eq 'logical networks: 1 expected' }
+        $result.ExitCode | Should -Be 1
+        $row.Result | Should -Be 'Failed'
+        $row.Detail | Should -Match 'lnet-workloads'
+        $row.Detail | Should -Match 'created by Phase 06 task 08'
+    }
+
+    It 'ends with exit code 1 and names the logical network of the file that is not Succeeded' {
+        Set-AzHandler 'stack-hci-vm network lnet list' { '[{"name":"lnet-workloads","provisioningState":"Failed"}]' }
+        $result = Invoke-AzTool $script:Verify (New-AzTestInfraFile)
+        $row = $result.Rows | Where-Object { $_.Check -eq 'logical networks: 1 expected' }
+        $result.ExitCode | Should -Be 1
+        $row.Result | Should -Be 'Failed'
+        $row.Detail | Should -Match 'not Succeeded: lnet-workloads'
+    }
+
     It 'runs no check under -WhatIf' {
         $r = Invoke-AzTool $script:Verify (New-AzTestInfraFile) -DryRun
         $r.ExitCode | Should -Be 0 -Because $r.Text
