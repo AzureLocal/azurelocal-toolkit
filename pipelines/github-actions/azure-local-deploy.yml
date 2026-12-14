@@ -309,9 +309,9 @@ jobs:
         working-directory: ${{ env.ANSIBLE_ROOT }}
         run: ansible-playbook -i inventory/hosts.yml playbooks/02-os-configuration.yml -e "azurelocal_os_configuration_infrastructure_file=$env:GITHUB_WORKSPACE/$env:AZL_INFRASTRUCTURE_FILE" -e "azurelocal_os_configuration_phase=apply" -e "azurelocal_os_configuration_approved=true"
 
-      # Arc registration runs the PowerShell script (Az PowerShell signed in by the federated credential above), not the Ansible role arc-registration: that role
-      # still needs spn_client_secret (playbook 03 asserts it) and the toolkit uses no client secret. The Ansible route stays blocked until the owner decides how the
-      # role signs in without a secret; the role and playbook 03 are not changed here.
+      # Arc registration runs the PowerShell script (Az PowerShell signed in by the federated credential above), not the Ansible role arc-registration. The role
+      # takes no client secret any more (it uses the Azure sign-in of the controller), but the pipeline keeps the script route with its plan, then apply modes;
+      # playbook 03 is not run here.
       - name: Run Arc Registration (plan, then apply)
         run: |
           $report = "$env:RUNNER_TEMP/arc-registration"

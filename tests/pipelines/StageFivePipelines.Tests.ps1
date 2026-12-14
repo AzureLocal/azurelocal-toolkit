@@ -104,7 +104,7 @@ Describe 'Handover: the customer transfer needs inputs and is never part of an u
 }
 
 Describe 'Route gap 1 and 2: Arc registration by the script, explicit approval of playbook 02' {
-    It '<Platform>: no pipeline runs playbook 03 (the Ansible role needs spn_client_secret)' -ForEach @(@{ Platform = 'GitHub'; File = 'pipelines/github-actions/azure-local-deploy.yml' }, @{ Platform = 'GitLab'; File = 'pipelines/gitlab/stages/configure-onprem.yml' }) {
+    It '<Platform>: no pipeline runs playbook 03 (Arc registration runs the script, with plan and apply modes)' -ForEach @(@{ Platform = 'GitHub'; File = 'pipelines/github-actions/azure-local-deploy.yml' }, @{ Platform = 'GitLab'; File = 'pipelines/gitlab/stages/configure-onprem.yml' }) {
         $code = (Get-Text $File) -split "`r?`n" | Where-Object { $_.TrimStart() -notlike '#*' }
         ($code -join "`n") | Should -Not -Match 'playbooks/03-arc-registration'
         ($code -join "`n") | Should -Match ([regex]::Escape($script:ArcScript))
@@ -117,8 +117,10 @@ Describe 'Route gap 1 and 2: Arc registration by the script, explicit approval o
         $text | Should -Match 'azurelocal_os_configuration_approved=true'
         (($text -split "`r?`n" | Where-Object { $_.TrimStart() -notlike '#*' }) -join "`n") | Should -Not -Match 'azurelocal_os_configuration_clear_storage|approved_bootstrap'
     }
-    It 'the Ansible role and playbook 03 are unchanged in meaning: playbook 03 still asserts spn_client_secret (the route stays blocked pending the owner decision)' {
-        (Get-Text 'src/ansible/playbooks/03-arc-registration.yml') | Should -Match 'spn_client_secret is defined'
+    It 'playbook 03 takes no client secret: it asserts no spn_client_secret and refuses one (the arc-signin change: federated credential first, certificate second, never a secret)' {
+        $playbook = Get-Text 'src/ansible/playbooks/03-arc-registration.yml'
+        $playbook | Should -Not -Match 'spn_client_secret is defined'
+        $playbook | Should -Match 'A client secret is refused'
     }
 }
 
