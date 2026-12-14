@@ -154,20 +154,16 @@
 # (landing_zone.virtual_machines[].deploy_target azure): Azure DNS answers only inside Azure. The zones are the ones of
 # the cloud (scenario.cloud), in azure_cloud_endpoints.
 # ---------------------------------------------------------------
+# Module: ansible.windows.win_dns_zone, type forwarder. Its code calls Add-DnsServerConditionalForwarderZone with -Name and
+# -MasterServers (the cmdlet this task called before) and passes no ZoneFile; with replication unset it passes no
+# ReplicationScope either, so the zone is the same file-backed conditional forwarder as before. The module also converges the
+# forwarder addresses of a zone that already exists (the earlier task skipped an existing zone) and supports check mode.
 - name: Create the conditional forwarders of the Azure Arc zones to Azure DNS
-  ansible.windows.win_powershell:
-    parameters:
-      Zones: "{{ azure_cloud_endpoints[azure_cloud].arc_dns_zones }}"
-      Forwarder: "{{ azure_dns_forwarder_ip }}"
-    script: |
-      [CmdletBinding()]
-      param([string[]]$Zones, [string]$Forwarder)
-      $ErrorActionPreference = 'Stop'
-      $Ansible.Changed = $false
-      foreach ($zone in $Zones) {
-          if (-not (Get-DnsServerZone -Name $zone -ErrorAction SilentlyContinue)) {
-              Add-DnsServerConditionalForwarderZone -Name $zone -MasterServers $Forwarder
-              $Ansible.Changed = $true
-          }
-      }
+  ansible.windows.win_dns_zone:
+    name: "{{ item }}"
+    type: forwarder
+    dns_servers:
+      - "{{ azure_dns_forwarder_ip }}"
+    state: present
+  loop: "{{ azure_cloud_endpoints[azure_cloud].arc_dns_zones }}"
   when: vm_deploy_target | default('') == 'azure'

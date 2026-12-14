@@ -4,39 +4,41 @@
 # Mirrors: scripts/deploy/05-operational-foundations/phase-02-monitoring/
 # Tasks: Azure Monitor Agent, HCI Insights (no data collection rule: the portal creates the one Insights uses)
 # Target: cluster_nodes group
-# Collections: ansible.windows, azure.azcollection
+# Collections: ansible.windows, azure.azcollection (the extension is created from the controller)
 # =============================================================================
 ---
 # ---------------------------------------------------------------
 # Task 1 — Install Azure Monitor Agent Extension
 # Mirrors: task-02-configure-azure-monitor-agent
+# Runs on the controller (delegate_to localhost) against the Arc machine resource: the node needs no Az module and no Azure
+# sign-in. Module: azure.azcollection.azure_rm_arcmachineextensions (idempotent, supports check mode). It signs in with the
+# controller's identity: az login (federated), or the OIDC variables AZURE_CLIENT_ID, AZURE_TENANT and AZURE_FEDERATED_TOKEN_FILE.
 # ---------------------------------------------------------------
+- name: Check that the controller does not sign in with a client secret
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'AZURE_SECRET') | length == 0
+    fail_msg: >-
+      AZURE_SECRET is set on the controller. The toolkit signs in without a client secret: use az login with a federated credential
+      or the OIDC variables (AZURE_CLIENT_ID, AZURE_TENANT, AZURE_FEDERATED_TOKEN_FILE).
+    quiet: true
+  delegate_to: localhost
+  run_once: true
+
 - name: Install Azure Monitor Agent via Arc extension
-  ansible.windows.win_powershell:
-    script: |
-      $arcVmId = (& "$env:ProgramW6432\AzureConnectedMachineAgent\azcmagent.exe" show --json | ConvertFrom-Json).id
-      if (-not $arcVmId) {
-          Write-Error "Cannot determine Arc resource ID — is the Arc agent connected?"
-          exit 1
-      }
-      # Check if AMA extension is already installed
-      $ext = Get-AzConnectedMachineExtension -MachineName $env:COMPUTERNAME `
-          -ResourceGroupName '{{ cluster_resource_group }}' `
-          -Name "AzureMonitorWindowsAgent" -ErrorAction SilentlyContinue
-      if ($ext -and $ext.ProvisioningState -eq 'Succeeded') {
-          Write-Output "AMA extension already installed"
-      } else {
-          New-AzConnectedMachineExtension -MachineName $env:COMPUTERNAME `
-              -ResourceGroupName '{{ cluster_resource_group }}' `
-              -Location '{{ azure_location }}' `
-              -Name "AzureMonitorWindowsAgent" `
-              -Publisher "Microsoft.Azure.Monitor" `
-              -ExtensionType "AzureMonitorWindowsAgent" `
-              -EnableAutomaticUpgrade:${{ 'true' if ama_enable_automatic_upgrade | bool else 'false' }}
-          Write-Output "AMA extension installed"
-      }
-  register: ama_result
-  changed_when: "'installed' in ama_result.output[0]"
+  azure.azcollection.azure_rm_arcmachineextensions:
+    subscription_id: "{{ azure_subscription_azure_local }}"
+    resource_group: "{{ cluster_resource_group }}"
+    machine_name: "{{ inventory_hostname_short }}"
+    name: AzureMonitorWindowsAgent
+    location: "{{ azure_location }}"
+    cloud_environment: "{{ azure_cloud_endpoints[azure_cloud].arm_cloud_name }}"
+    properties:
+      publisher: Microsoft.Azure.Monitor
+      type: AzureMonitorWindowsAgent
+      enable_automatic_upgrade: "{{ ama_enable_automatic_upgrade | bool }}"
+    state: present
+  delegate_to: localhost
 
 # ---------------------------------------------------------------
 # Task 2 — Enable HCI Insights

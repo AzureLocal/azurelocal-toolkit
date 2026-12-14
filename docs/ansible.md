@@ -36,6 +36,21 @@ ansible-galaxy collection install -r src/ansible/collections/requirements.yml
 | `community.windows` | 3.3.0 |
 | `community.general` | 14.1.0 |
 
+## Official modules first
+
+A task uses the official, validated module of a collection wherever one covers it; PowerShell (`win_powershell`) is kept only where no module does the work. The documentation page of each module is linked in the README of its role. The version in each row is the pinned version of its collection; the module code was read in that version.
+
+| Task | Role | Module | Documentation |
+| --- | --- | --- | --- |
+| Conditional forwarders of the Azure Arc zones | `ad-preparation` | `ansible.windows.win_dns_zone` (`type: forwarder`) | <https://docs.ansible.com/projects/ansible/latest/collections/ansible/windows/win_dns_zone_module.html> |
+| Firewall rules of the syslog and SNMP ports (Windows) | `syslog-receiver` | `ansible.windows.win_firewall_rule` | <https://docs.ansible.com/projects/ansible/latest/collections/ansible/windows/win_firewall_rule_module.html> |
+| Git for Windows and PowerShell 7 on a Windows runner | `cicd_runner` | `ansible.windows.win_package` after `win_get_url` | <https://docs.ansible.com/projects/ansible/latest/collections/ansible/windows/win_package_module.html> |
+| Az, powershell-yaml and Pester on a Windows runner | `cicd_runner` | `community.windows.win_psmodule` | <https://docs.ansible.com/projects/ansible/latest/collections/community/windows/win_psmodule_module.html> |
+| Azure Monitor Agent extension (from the controller) | `monitoring-agents` | `azure.azcollection.azure_rm_arcmachineextensions` | <https://docs.ansible.com/projects/ansible/latest/collections/azure/azcollection/azure_rm_arcmachineextensions_module.html> |
+| WAC readiness probe | `wac-server` | `ansible.windows.win_uri` | <https://docs.ansible.com/projects/ansible/latest/collections/ansible/windows/win_uri_module.html> |
+
+Kept as PowerShell, because no official module does the work: `New-HciAdObjectsPreCreation`, DNS server forwarders (`Set-DnsServerForwarder`), the wait for AD DS after promotion, the Azure Local Arc registration (`Invoke-AzStackHciArcInitialization`; `azure.azcollection` has the generic Arc servers role `azure_arc`, not the Azure Local bootstrap), the runner registration commands, the data disk initialisation and the sleep settings of a ZTP runner, and Kerberos constrained delegation of the WAC gateway. The roles `azurelocal_os_configuration` and `azurelocal_bios_idrac_validation` start a toolkit script by design (see their READMEs). `azure_rm_monitordatacollectionrules` is not used because no role creates a data collection rule. Sign-in of every Azure module is the controller's federated or OIDC sign-in, never a client secret (the exception of `arc-registration` is described below).
+
 ## Variables and secrets
 
 Every deployment value comes from `infrastructure.yml`: `config/variables/scripts/New-IacVariableFiles.ps1 -Target Ansible` writes `inventory/hosts.yml`, `inventory/group_vars/all.yml` and `inventory/host_vars/<host>.yml`, and every key is registered in `config/variables/schema/master-registry.yaml` (`tools.ansible.variables`). No secret is in a file. Pass the few that cannot be a Key Vault reference with Ansible Vault at run time (`-e @vault.yml`, created with `ansible-vault create vault.yml`): `domain_admin_password`, `ansible_password` of a Windows runner, `cicd_runner_registration_token` (only with `cicd_runner_token_source: variable`). The LCM and DSRM passwords are read from the Key Vault secrets the file references; the BMC login of the BIOS check is read by the script from the reference in the file.
@@ -64,11 +79,11 @@ Run from `src/ansible`. Always run `--check --diff` first and read the output; a
 | Role | Guide task | Notes |
 | --- | --- | --- |
 | `domain-controller` | Part 2, Phase 4, VM configuration | AD DS promotion, DNS forwarders |
-| `ad-preparation` | Part 3, Phase 1, tasks 01, 02, 05 | OU and LCM user (`New-HciAdObjectsPreCreation`), security groups and members, optional computer objects |
+| `ad-preparation` | Part 3, Phase 1, tasks 01, 02, 05 | OU and LCM user (`New-HciAdObjectsPreCreation`), security groups and members, optional computer objects, conditional forwarders (`win_dns_zone`) |
 | `azurelocal_bios_idrac_validation` | Part 4, Phase 1, task 04 | read only; starts `Test-BiosIdracSettings.ps1` |
 | `azurelocal_os_configuration` | Part 4, Phase 3, tasks 01 to 16 | front end of `Invoke-AzureLocalOsConfiguration.ps1`; the engine stays PowerShell |
 | `arc-registration` | Part 4, Phase 4, tasks 01, 02, 04 | endpoint check, `Invoke-AzStackHciArcInitialization`, `azcmagent show`; client secret exception |
-| `monitoring-agents` | Part 5, Phase 2 | Azure Monitor Agent extension |
+| `monitoring-agents` | Part 5, Phase 2 | Azure Monitor Agent extension, created from the controller with `azure_rm_arcmachineextensions` |
 | `cicd_runner` | Part 1, CI/CD infrastructure | self-hosted runner on an existing host |
 | `wac-server`, `syslog-receiver` | none | out of scope, run by no playbook |
 

@@ -56,24 +56,18 @@
 # ---------------------------------------------------------------
 # Task 5 — Verify WAC is listening
 # ---------------------------------------------------------------
+# ansible.windows.win_uri with retries replaces the Invoke-WebRequest loop. The local
+# probe of the gateway on its own host does not validate the certificate (the same as -SkipCertificateCheck).
 - name: Verify WAC is responding on configured port
-  ansible.windows.win_powershell:
-    script: |
-      $maxRetries = 6
-      $retryDelay = 10
-      for ($i = 1; $i -le $maxRetries; $i++) {
-          try {
-              $response = Invoke-WebRequest -Uri "https://localhost:{{ wac_port }}" `
-                  -UseBasicParsing -SkipCertificateCheck -TimeoutSec 10
-              Write-Output "WAC responding on port {{ wac_port }} (HTTP $($response.StatusCode))"
-              exit 0
-          } catch {
-              Write-Output "Waiting for WAC... attempt $i/$maxRetries"
-              Start-Sleep -Seconds $retryDelay
-          }
-      }
-      Write-Error "WAC did not respond within timeout"
-      exit 1
+  ansible.windows.win_uri:
+    url: "https://localhost:{{ wac_port }}"
+    validate_certs: false
+    timeout: 10
+  register: wac_probe
+  until: wac_probe is succeeded
+  retries: 6
+  delay: 10
+  changed_when: false
 
 # ---------------------------------------------------------------
 # Task 6 — Configure Kerberos Constrained Delegation

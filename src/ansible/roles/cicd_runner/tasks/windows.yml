@@ -43,41 +43,44 @@
 
 # The tools install into the Program Files folder of the host (the ProgramFiles environment variable): Git, PowerShell 7
 # and the Azure CLI go there by default; Bicep and Terraform get a folder of their own there.
+- name: Check that the Windows tool versions are pinned
+  ansible.builtin.assert:
+    that:
+      - cicd_runner_git_windows_version | length > 0
+      - cicd_runner_powershell_windows_version | length > 0
+    fail_msg: >-
+      cicd_runner_git_windows_version and cicd_runner_powershell_windows_version must name a release: the installers are taken from the
+      pinned release URL by ansible.windows.win_package, which cannot look up "the current release".
+    quiet: true
+
+# ansible.windows.win_get_url (force: false) keeps one copy of the installer under the downloads folder; ansible.windows.win_package
+# installs it unless creates_path exists (the check the earlier script used). Git for Windows is an Inno Setup .exe (the registry
+# provider), PowerShell 7 an .msi (the msi provider; its arguments must not carry /qn or /norestart: the module adds them).
+- name: Download Git for Windows
+  ansible.windows.win_get_url:
+    url: "https://github.com/git-for-windows/git/releases/download/v{{ cicd_runner_git_windows_version }}/Git-{{ cicd_runner_git_windows_asset_version }}-64-bit.exe"
+    dest: "{{ cicd_runner_windows_root }}\\downloads\\Git-{{ cicd_runner_git_windows_asset_version }}-64-bit.exe"
+    force: false
+
 - name: Install Git for Windows
-  ansible.windows.win_powershell:
-    creates: "{{ ansible_env.ProgramFiles }}\\Git\\cmd\\git.exe"
-    parameters:
-      Version: "{{ cicd_runner_git_windows_version }}"
-      File: "{{ cicd_runner_windows_root }}\\downloads\\git.exe"
-    script: |
-      [CmdletBinding()]
-      param([string]$Version, [string]$File)
-      $ErrorActionPreference = 'Stop'
-      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-      # An empty version (cicd_runner_git_windows_version) takes the current release.
-      $tag = if ($Version) { "tags/v$Version" } else { 'latest' }
-      $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/git-for-windows/git/releases/$tag" -Headers @{ 'User-Agent' = 'ansible' }
-      $asset = $release.assets | Where-Object { $_.name -match '^Git-.*-64-bit\.exe$' } | Select-Object -First 1
-      Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $File
-      Start-Process -FilePath $File -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES' -Wait
+  ansible.windows.win_package:
+    path: "{{ cicd_runner_windows_root }}\\downloads\\Git-{{ cicd_runner_git_windows_asset_version }}-64-bit.exe"
+    creates_path: "{{ ansible_env.ProgramFiles }}\\Git\\cmd\\git.exe"
+    arguments: /VERYSILENT /NORESTART /SUPPRESSMSGBOXES
+    state: present
+
+- name: Download PowerShell 7
+  ansible.windows.win_get_url:
+    url: "https://github.com/PowerShell/PowerShell/releases/download/v{{ cicd_runner_powershell_windows_version }}/PowerShell-{{ cicd_runner_powershell_windows_version }}-win-x64.msi"
+    dest: "{{ cicd_runner_windows_root }}\\downloads\\PowerShell-{{ cicd_runner_powershell_windows_version }}-win-x64.msi"
+    force: false
 
 - name: Install PowerShell 7
-  ansible.windows.win_powershell:
-    creates: "{{ ansible_env.ProgramFiles }}\\PowerShell\\7\\pwsh.exe"
-    parameters:
-      Version: "{{ cicd_runner_powershell_windows_version }}"
-      File: "{{ cicd_runner_windows_root }}\\downloads\\pwsh.msi"
-    script: |
-      [CmdletBinding()]
-      param([string]$Version, [string]$File)
-      $ErrorActionPreference = 'Stop'
-      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-      # An empty version (cicd_runner_powershell_windows_version) takes the current release.
-      $tag = if ($Version) { "tags/v$Version" } else { 'latest' }
-      $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/PowerShell/PowerShell/releases/$tag" -Headers @{ 'User-Agent' = 'ansible' }
-      $asset = $release.assets | Where-Object { $_.name -match '^PowerShell-7\.[0-9.]+-win-x64\.msi$' } | Select-Object -First 1
-      Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $File
-      Start-Process -FilePath msiexec.exe -ArgumentList '/i', $File, '/qn', '/norestart', 'ADD_PATH=1', 'REGISTER_MANIFEST=1' -Wait
+  ansible.windows.win_package:
+    path: "{{ cicd_runner_windows_root }}\\downloads\\PowerShell-{{ cicd_runner_powershell_windows_version }}-win-x64.msi"
+    creates_path: "{{ ansible_env.ProgramFiles }}\\PowerShell\\7\\pwsh.exe"
+    arguments: ADD_PATH=1 REGISTER_MANIFEST=1
+    state: present
 
 - name: Install the Azure CLI
   ansible.windows.win_package:
@@ -86,29 +89,25 @@
     arguments: /qn /norestart
     state: present
 
-- name: Install the Az, powershell-yaml and Pester modules in PowerShell 7
-  ansible.windows.win_powershell:
-    executable: "{{ ansible_env.ProgramFiles }}\\PowerShell\\7\\pwsh.exe"
-    parameters:
-      Versions:
-        Az: "{{ cicd_runner_az_module_version }}"
-        powershell-yaml: "{{ cicd_runner_powershell_yaml_version }}"
-        Pester: "{{ cicd_runner_pester_version }}"
-    script: |
-      [CmdletBinding()]
-      param([hashtable]$Versions)
-      $ErrorActionPreference = 'Stop'
-      $Ansible.Changed = $false
-      $missing = 'Az.Accounts', 'powershell-yaml', 'Pester' | Where-Object { -not (Get-Module -ListAvailable -Name $_) }
-      if ($missing) {
-          Set-PSResourceRepository -Name PSGallery -Trusted
-          foreach ($name in 'Az', 'powershell-yaml', 'Pester') {
-              # An empty version takes the current release.
-              $version = if ($Versions[$name]) { @{ Version = $Versions[$name] } } else { @{} }
-              Install-PSResource -Name $name @version -Scope AllUsers -TrustRepository
-          }
-          $Ansible.Changed = $true
-      }
+# community.windows.win_psmodule installs from the PowerShell Gallery with Install-Module of Windows PowerShell (scope AllUsers, so the
+# modules are in C:\Program Files\WindowsPowerShell\Modules, a folder PowerShell 7 searches too). An empty version takes the
+# current release. skip_publisher_check lets Pester 5 sit next to the Pester 3 that Windows ships.
+- name: Install the Az, powershell-yaml and Pester modules
+  community.windows.win_psmodule:
+    name: "{{ item.name }}"
+    required_version: "{{ item.version if item.version | length > 0 else omit }}"
+    skip_publisher_check: "{{ item.skip_publisher_check | default(false) }}"
+    state: present
+  loop:
+    - name: Az
+      version: "{{ cicd_runner_az_module_version }}"
+    - name: powershell-yaml
+      version: "{{ cicd_runner_powershell_yaml_version }}"
+    - name: Pester
+      version: "{{ cicd_runner_pester_version }}"
+      skip_publisher_check: true
+  loop_control:
+    label: "{{ item.name }}"
 
 - name: Create the Bicep and Terraform folders
   ansible.windows.win_file:
