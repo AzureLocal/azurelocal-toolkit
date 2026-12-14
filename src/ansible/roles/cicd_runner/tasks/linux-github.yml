@@ -44,10 +44,23 @@
   become: true
 
 - name: Install the runner's operating system dependencies
-  ansible.builtin.shell: ./bin/installdependencies.sh && touch .dependencies-installed
+  ansible.builtin.command: ./bin/installdependencies.sh
   args:
     chdir: "{{ cicd_runner_linux_root }}/runners/actions-runner"
     creates: "{{ cicd_runner_linux_root }}/runners/actions-runner/.dependencies-installed"
+  register: cicd_runner_github_dependencies
+  become: true
+
+# The marker keeps the dependency script from running again (the creates argument above). It is its own task so that the
+# script runs with ansible.builtin.command (no shell features are needed) and the marker is written only after it succeeded.
+- name: Record that the runner's operating system dependencies are installed
+  ansible.builtin.file:
+    path: "{{ cicd_runner_linux_root }}/runners/actions-runner/.dependencies-installed"
+    state: touch
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+  when: cicd_runner_github_dependencies is changed
   become: true
 
 - name: Check whether the runner is already configured

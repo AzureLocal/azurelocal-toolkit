@@ -4,6 +4,9 @@
 # Install: ansible-galaxy collection install -r collections/requirements.yml
 # Every collection is pinned to the exact version the playbooks were syntax-checked and linted against
 # (ansible-core 2.21.5, ansible-lint 26.10.1, the releases pinned in devops.pipelines.tool_versions and the cicd_runner role). Raise a pin only after running tests/ansible again.
+# Checked against the Ansible Galaxy listing on 2026-12-14: every pin below is the latest release (azure.azcollection 4.3.0, microsoft.ad 1.12.1,
+# ansible.windows 3.9.2, community.windows 3.3.0, community.general 14.1.0). Prefer azure.azcollection (Microsoft), microsoft.ad (Microsoft) and
+# ansible.windows over the community collections; a community module is kept only where none of the three has one (each task says so).
 # =============================================================================
 ---
 collections:
@@ -19,10 +22,10 @@ collections:
   - name: ansible.windows
     version: "3.9.2"
 
-  # Community Windows modules (DNS, network adapters, etc.)
+  # Community Windows modules. Used only for win_unzip and win_psmodule (the cicd_runner role): ansible.windows has neither.
   - name: community.windows
     version: "3.3.0"
 
-  # General community modules
+  # General community modules. No task uses it any more (the one community.general filter of ad-preparation was replaced with plain Jinja). It stays because the runner default cicd_runner_ansible_collections, the Terraform cicd-runner module and the variable registry list it; remove it with them.
   - name: community.general
     version: "14.1.0"

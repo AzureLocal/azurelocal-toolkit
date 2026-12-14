@@ -1,3 +1,6 @@
+# Microsoft Learn: Install the Azure Stack HCI operating system and configure it with SConfig
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-install-os). The wrapper script is this repository's own;
+#   see the README of this role for which steps could become modules (ansible.windows, microsoft.ad) and why they have not.
 ---
 # Front end for Invoke-AzureLocalOsConfiguration.ps1. The wrapper decides everything (ZTP versus ISO, transport, steps, the exit
 # code); these tasks start it with pwsh on this host (the controller, an execution environment or any runner that reaches the

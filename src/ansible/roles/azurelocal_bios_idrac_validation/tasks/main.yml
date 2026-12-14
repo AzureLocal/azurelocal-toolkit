@@ -1,3 +1,5 @@
+# Microsoft Learn: Azure Local system requirements, BIOS settings (https://learn.microsoft.com/azure/azure-local/concepts/system-requirements-23h2).
+#   The exact iDRAC and BIOS values come from the OEM. See the README of this role for the dellemc.openmanage evaluation.
 ---
 # Front end for Test-BiosIdracSettings.ps1 (Part 4, Phase 1, task 04). The script decides everything: it reads
 # infrastructure.yml, signs in to each BMC with the login the file references (Key Vault or another reference), compares the

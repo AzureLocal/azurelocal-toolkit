@@ -1,6 +1,8 @@
 # =============================================================================
 # Playbook 02: OS Configuration
 # =============================================================================
+# Microsoft Learn: Install the Azure Stack HCI operating system and configure it with SConfig
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-install-os).
 # Part 4 — Cluster Deployment, Phase 3: OS Configuration
 # Run on: the controller (localhost). The nodes are not Ansible hosts here.
 #

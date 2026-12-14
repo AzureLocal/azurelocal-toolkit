@@ -1,6 +1,8 @@
 # =============================================================================
 # Playbook 05: Management VM Configuration
 # =============================================================================
+# Microsoft Learn: Install Active Directory Domain Services
+#   (https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services--level-100-).
 # Part 2 — Azure Foundation, Phase 4: Management Infrastructure
 # Run on: domain_controllers (DC promotion). The inventory groups the management VMs by
 # landing_zone.virtual_machines[].role (New-IacVariableFiles.ps1).

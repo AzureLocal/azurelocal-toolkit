@@ -6,6 +6,9 @@
 # Target: cluster_nodes group
 # Collections: ansible.windows
 # The endpoints and the cloud name are the ones of scenario.cloud (azure_cloud, azure_cloud_endpoints in group_vars).
+# Microsoft Learn: Register Azure Local with Azure Arc without Arc gateway
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-without-azure-arc-gateway) and the permissions to assign first
+#   (https://learn.microsoft.com/azure/azure-local/deploy/deployment-arc-register-server-permissions).
 # =============================================================================
 ---
 # ---------------------------------------------------------------

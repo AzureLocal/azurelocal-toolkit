@@ -9,6 +9,9 @@
 # Every value comes from inventory/group_vars/all.yml and inventory/host_vars/<host>.yml (New-IacVariableFiles.ps1):
 # dc_promotion_mode, the Key Vault reference of the DSRM password and vm_deploy_target of each machine
 # (landing_zone.virtual_machines[]). The role generates no password and stores none.
+# Microsoft Learn: Install Active Directory Domain Services
+#   (https://learn.microsoft.com/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services--level-100-) and
+#   Configure DNS forwarding in Windows Server (https://learn.microsoft.com/windows-server/networking/dns/configure-dns-forwarding).
 # =============================================================================
 ---
 - name: Check the variables of the machine
@@ -133,6 +136,9 @@
 # Task 5 — DNS forwarders: identity.active_directory.dns_forwarders; when it is empty, Azure DNS for a domain controller
 # that runs in Azure (Azure DNS answers only inside Azure); otherwise the root hints stay.
 # ---------------------------------------------------------------
+# win_powershell stays here: neither ansible.windows nor microsoft.ad nor community.windows has a module for the server-level
+# forwarders (win_dns_zone covers zones, including conditional forwarders, not Set-DnsServerForwarder). Learn:
+# https://learn.microsoft.com/powershell/module/dnsserver/set-dnsserverforwarder. $Ansible.Changed keeps it idempotent.
 - name: Configure the DNS forwarders
   ansible.windows.win_powershell:
     parameters:

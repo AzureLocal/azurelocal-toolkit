@@ -23,6 +23,7 @@
     url: "https://download.agent.dev.azure.com/agent/{{ cicd_runner_ado_version }}/vsts-agent-win-x64-{{ cicd_runner_ado_version }}.zip"
     dest: "{{ cicd_runner_windows_root }}\\downloads\\vsts-agent-{{ cicd_runner_ado_version }}.zip"
 
+# community.windows.win_unzip stays: ansible.windows 3.9.2 has win_file_compression (compress only) and no unarchive module.
 - name: Unpack the agent
   community.windows.win_unzip:
     src: "{{ cicd_runner_windows_root }}\\downloads\\vsts-agent-{{ cicd_runner_ado_version }}.zip"

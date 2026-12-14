@@ -5,6 +5,8 @@
 # Tasks: Azure Monitor Agent, HCI Insights (no data collection rule: the portal creates the one Insights uses)
 # Target: cluster_nodes group
 # Collections: ansible.windows, azure.azcollection (the extension is created from the controller)
+# Microsoft Learn: Monitor a single Azure Local system with Insights (Azure Monitor Agent, data collection rules)
+#   (https://learn.microsoft.com/azure/azure-local/manage/monitor-single-23h2).
 # =============================================================================
 ---
 # ---------------------------------------------------------------
