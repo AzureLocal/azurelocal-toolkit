@@ -20,6 +20,25 @@ cron line of the schedule) are written by the same task into the files of the re
 when a pipeline file carries a tool version, an infrastructure file path, a runner OS label, a sign-in method of its own, a deploy
 branch or a parameter default that is a choice of a deployment.
 
+## Self-hosted runner for the GitHub Actions pipelines (first run)
+
+1. **Deploy the runner.** From `src/terraform/environments/pipeline-runner`, copy `backend.hcl.example` and `terraform.tfvars.example` to local files. Fill in every value, including `runner_sha256` with the verified checksum of the pinned runner release. Then run:
+   ```sh
+   terraform init -backend-config=backend.hcl
+   terraform test
+   terraform plan
+   terraform apply
+   ```
+   See the [pipeline runner README](../src/terraform/environments/pipeline-runner/README.md).
+
+2. **Set the federated credential.** Confirm the `federated_subjects` output lists one subject for each GitHub environment, in the form `repo:<owner>/<name>:environment:<environment>`. Confirm the workflows' GitHub environments use those same names. No client secret is created. See the README's [Federated credential section](../src/terraform/environments/pipeline-runner/README.md#federated-credential).
+
+3. **Register the runner.** At boot, the runner registers itself using the `Install-PipelineRunner.ps1` bootstrap (`scripts/common/pipeline-runner/Install-PipelineRunner.ps1`). The registration credential must be a GitHub PAT or GitHub App token stored in the Key Vault secret named by `registration_secret_name`. It must not be a client secret. Confirm the runner appears online under the repository's **Settings, Actions, Runners** page. Rerunning the bootstrap does not register the runner again.
+
+4. **Run the first pipeline.** Run the `cicd-infra.yml` GitHub workflow with `workflow_dispatch`, setting `runner` to `github-hosted` for the first run. Once the runner is online, set `runner` to `self-hosted` for later runs. The workflow uses the labels `self-hosted`, the runner OS, and the infrastructure file's runner label.
+
+**Least privilege:** The deployment identity needs **Azure Stack HCI Administrator** and **Reader** on the Azure Local resource group, plus the Key Vault roles listed in the [runner README](../src/terraform/environments/pipeline-runner/README.md). See [Azure Local deployment permissions](https://learn.microsoft.com/azure/azure-local/deploy/deployment-arc-register-server-permissions).
+
 ## The route, pipeline by pipeline
 
 One pipeline per piece of the route, in the order a deployment runs them. Each exists once per platform, and each runs one entry point of the

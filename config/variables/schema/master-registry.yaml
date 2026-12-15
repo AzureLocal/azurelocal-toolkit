@@ -22150,6 +22150,11 @@ tools:
               properties:
                 Path: {"name":"Path","type":"string","declared_type":"string","required":"Y","read_at":"scripts/common/infrastructure/Test-InfrastructureFile.ps1","description":"Test-InfrastructureFile.ps1. Path (no help text for this parameter)."}
                 AsJson: {"name":"AsJson","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/infrastructure/Test-InfrastructureFile.ps1","description":"Test-InfrastructureFile.ps1. As json switch (no help text for this parameter)."}
+            scripts_common_pipeline_runner_Install_PipelineRunner_ps1_generated:
+              type: object
+              area: "scripts/common/pipeline-runner/Install-PipelineRunner.ps1"
+              properties:
+                ConfigB64: {"name":"ConfigB64","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunner.ps1","description":"Install-PipelineRunner.ps1. Config b64 (no help text for this parameter)."}
             scripts_common_utilities_helpers_Connect_AzureCliSession_ps1_generated:
               type: object
               area: "scripts/common/utilities/helpers/Connect-AzureCliSession.ps1"

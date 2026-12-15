@@ -26,6 +26,12 @@
             Reason  = 'the HashiCorp release host Terraform is downloaded from, fixed by the vendor; the version comes from AZL_TERRAFORM_VERSION (devops.pipelines.tool_versions.terraform) and the download is checked against the published SHA256SUMS'
         }
         @{
+            File    = 'scripts/common/pipeline-runner/Install-PipelineRunner.ps1'
+            Rule    = 'B'
+            Literal = 'releases.hashicorp.com'
+            Reason  = 'the HashiCorp release host Terraform is downloaded from, fixed by the vendor; the version is the pinned terraform_version key and the archive is checked against the published SHA256SUMS'
+        }
+        @{
             File    = 'scripts/deploy/02-azure-foundation/phase-04-azure-management-infrastructure/01-cicd-pipeline-deployment/phase-03-validation/task-01-verify-resources/azurecli/Test-ManagementResources.azcli.ps1'
             Rule    = 'B'
             Literal = 'vnet-gateway'
