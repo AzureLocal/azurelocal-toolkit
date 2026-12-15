@@ -79,10 +79,16 @@ function Invoke-NativeCommand {
         [Parameter()]
         [string[]]$ArgumentList = @(),
 
-        [switch]$IgnoreExitCode
+        [switch]$IgnoreExitCode,
+
+        [switch]$NoStderrMerge
     )
 
-    $output = & $FilePath @ArgumentList 2>&1
+    if ($NoStderrMerge) {
+        $output = & $FilePath @ArgumentList 2>$null
+    } else {
+        $output = & $FilePath @ArgumentList 2>&1
+    }
 
     if (-not $IgnoreExitCode -and $LASTEXITCODE -ne 0) {
         throw "'$FilePath' exited with code $LASTEXITCODE. Output: $output"
@@ -96,12 +102,14 @@ function Update-EnvironmentPath {
     .SYNOPSIS
     Refreshes the current session PATH from Machine and User environment variables.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param()
 
     $machinePath = [System.Environment]::GetEnvironmentVariable('Path', 'Machine')
     $userPath = [System.Environment]::GetEnvironmentVariable('Path', 'User')
-    $env:Path = ($machinePath, $userPath) -join ';'
+    if ($PSCmdlet.ShouldProcess('process PATH', 'Refresh environment variable Path')) {
+        $env:Path = ($machinePath, $userPath) -join ';'
+    }
 }
 
 function ConvertTo-Version {
@@ -115,23 +123,25 @@ function ConvertTo-Version {
         [string]$InputString
     )
 
-    if ([string]::IsNullOrWhiteSpace($InputString)) {
-        return $null
-    }
+    process {
+        if ([string]::IsNullOrWhiteSpace($InputString)) {
+            return $null
+        }
 
-    $match = $InputString | Select-String -Pattern '(\d+(\.\d+)+)' |
-        Select-Object -ExpandProperty Matches |
-        Select-Object -First 1
+        $match = $InputString | Select-String -Pattern '(\d+(\.\d+)+)' |
+            Select-Object -ExpandProperty Matches |
+            Select-Object -First 1
 
-    if (-not $match) {
-        return $null
-    }
+        if (-not $match) {
+            return $null
+        }
 
-    try {
-        return [version]$match.Value
-    }
-    catch {
-        return $null
+        try {
+            return [version]$match.Value
+        }
+        catch {
+            return $null
+        }
     }
 }
 
@@ -154,13 +164,13 @@ function Get-InstalledToolVersion {
         }
 
         'az' {
-            $output = Invoke-NativeCommand -FilePath 'az' -ArgumentList @('version', '--output', 'json')
+            $output = Invoke-NativeCommand -FilePath 'az' -ArgumentList @('version', '--output', 'json') -NoStderrMerge
             $json = ($output | Out-String) | ConvertFrom-Json
             return ConvertTo-Version -InputString $json.'azure-cli'
         }
 
         'terraform' {
-            $output = Invoke-NativeCommand -FilePath 'terraform' -ArgumentList @('version', '-json')
+            $output = Invoke-NativeCommand -FilePath 'terraform' -ArgumentList @('version', '-json') -NoStderrMerge
             $json = ($output | Out-String) | ConvertFrom-Json
             return ConvertTo-Version -InputString $json.terraform_version
         }
@@ -190,7 +200,7 @@ function Get-BicepVersion {
     return ConvertTo-Version -InputString ($output | Out-String)
 }
 
-function Get-WslDistributions {
+function Get-WslDistribution {
     <#
     .SYNOPSIS
     Returns the list of registered WSL distributions.
@@ -253,7 +263,7 @@ function Get-WslAnsibleCoreVersion {
     return ConvertTo-Version -InputString ($output | Out-String)
 }
 
-function Get-WslAnsibleCollections {
+function Get-WslAnsibleCollection {
     <#
     .SYNOPSIS
     Returns a hashtable of installed Ansible collections in the WSL Ansible venv.
@@ -302,7 +312,7 @@ function Assert-ManagementVmHost {
 
 # Install-Module: https://learn.microsoft.com/powershell/module/powershellget/install-module
 # Azure PowerShell install: https://learn.microsoft.com/powershell/azure/install-azure-powershell
-function Install-PowerShellModules {
+function Install-PowerShellModule {
     <#
     .SYNOPSIS
     Installs the required PowerShell modules from the PSGallery.
@@ -412,7 +422,7 @@ function Install-WingetPackage {
             '--accept-package-agreements', '--accept-source-agreements'
         ) | Out-Null
 
-        Update-EnvironmentPath
+        Update-EnvironmentPath -Confirm:$false
 
         $after = $null
         if ($commandName) {
@@ -581,7 +591,7 @@ function Install-WslDistribution {
         [string]$Distribution
     )
 
-    $installed = Get-WslDistributions
+    $installed = Get-WslDistribution
     $found = $installed | Where-Object { $_ -eq $Distribution } | Select-Object -First 1
 
     if ($found) {
@@ -631,7 +641,7 @@ function Install-AnsibleInWsl {
     $coreRequired = [version]$script:Pins.AnsibleCore
     $coreCurrent = Get-WslAnsibleCoreVersion -Distribution $Distribution
 
-    $collectionsCurrent = Get-WslAnsibleCollections -Distribution $Distribution
+    $collectionsCurrent = Get-WslAnsibleCollection -Distribution $Distribution
     $needsInstall = $false
 
     if (-not $coreCurrent -or $coreCurrent -lt $coreRequired) {
@@ -717,8 +727,8 @@ function Sync-ToolkitRepository {
             throw "ToolkitPath '$Path' exists but is not a git repository."
         }
 
-        if ($PSCmdlet.ShouldProcess($Path, 'git fetch')) {
-            Invoke-NativeCommand -FilePath 'git' -ArgumentList @('-C', $Path, 'fetch', '--all', '--prune') | Out-Null
+        if ($PSCmdlet.ShouldProcess($Path, 'git pull --ff-only')) {
+            Invoke-NativeCommand -FilePath 'git' -ArgumentList @('-C', $Path, 'pull', '--ff-only') | Out-Null
 
             return [PSCustomObject]@{
                 Component = 'Toolkit repository'
@@ -764,7 +774,7 @@ if ($MyInvocation.InvocationName -ne '.') {
 
     $summary = [System.Collections.Generic.List[object]]::new()
 
-    $summary.AddRange([array](Install-PowerShellModules))
+    $summary.AddRange([array](Install-PowerShellModule))
     $summary.Add((Install-WingetPackage -PackageId 'Git.Git' -MinimumVersion $script:Pins.Git))
     $summary.Add((Install-AzureCli))
     $summary.Add((Install-Bicep))

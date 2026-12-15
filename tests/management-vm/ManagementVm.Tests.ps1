@@ -94,14 +94,14 @@ Describe 'Install-ManagementVmTools functions' {
 
         It 'returns Present when core and collections are at pinned versions' {
             Mock Get-WslAnsibleCoreVersion { $pinnedCore }
-            Mock Get-WslAnsibleCollections { $pinnedCollections }
+            Mock Get-WslAnsibleCollection { $pinnedCollections }
             $result = Install-AnsibleInWsl -Distribution $distro
             $result.Status | Should -Be 'Present'
         }
 
         It 'installs missing collections via ansible-galaxy' {
             Mock Get-WslAnsibleCoreVersion { $pinnedCore }
-            Mock Get-WslAnsibleCollections { @{
+            Mock Get-WslAnsibleCollection { @{
                     'azure.azcollection' = $pinnedCollections['azure.azcollection']
                     'ansible.windows'    = $pinnedCollections['ansible.windows']
                 } }
@@ -132,11 +132,11 @@ Describe 'Install-ManagementVmTools functions' {
             Should -Invoke Invoke-NativeCommand -ParameterFilter { $FilePath -eq 'git' } -Times 0
         }
 
-        It 'fetches when .git exists and -WhatIf is not used' {
-            $path = Join-Path $TestDrive 'toolkit-fetch'
+        It 'pulls with --ff-only when .git exists and -WhatIf is not used' {
+            $path = Join-Path $TestDrive 'toolkit-pull'
             New-Item -ItemType Directory -Path (Join-Path $path '.git') -Force | Out-Null
             Sync-ToolkitRepository -Repository 'https://example.com/toolkit.git' -Path $path
-            Should -Invoke Invoke-NativeCommand -ParameterFilter { $FilePath -eq 'git' -and $ArgumentList -contains 'fetch' } -Times 1
+            Should -Invoke Invoke-NativeCommand -ParameterFilter { $FilePath -eq 'git' -and $ArgumentList -contains 'pull' -and $ArgumentList -contains '--ff-only' } -Times 1
         }
 
         It 'clones when path does not exist' {
@@ -161,14 +161,14 @@ Describe 'Install-ManagementVmTools functions' {
 
     Context 'Install-WslDistribution' {
         It 'returns Present when distribution exists' {
-            Mock Get-WslDistributions { @('Ubuntu', 'Debian') }
+            Mock Get-WslDistribution { @('Ubuntu', 'Debian') }
             $result = Install-WslDistribution -Distribution 'Ubuntu'
             $result.Status | Should -Be 'Present'
         }
     }
 }
 
-Describe 'Test-ManagementVmTools functions' {
+Describe 'Test-ManagementVmTool functions' {
     BeforeAll {
         Mock Get-WindowsFeature {}
     }
@@ -230,7 +230,7 @@ Describe 'Test-ManagementVmTools functions' {
         }
     }
 
-    Context 'Test-AnsibleCollections' {
+    Context 'Test-AnsibleCollection' {
         BeforeAll {
             $collectionOutput = @'
 # /home/user/.ansible/collections/ansible_collections
@@ -243,7 +243,7 @@ ansible.windows 3.9.2
 
         It 'returns Pass for all pinned collections' {
             Mock Invoke-NativeQuery { $collectionOutput }
-            $result = Test-AnsibleCollections
+            $result = Test-AnsibleCollection
             $result | Should -HaveCount 3
             $result.Status | Should -Not -Contain 'Fail'
             $result.Status | Should -Not -Contain 'Missing'
@@ -252,13 +252,13 @@ ansible.windows 3.9.2
 
         It 'returns Fail for an out-of-date collection' {
             Mock Invoke-NativeQuery { $collectionOutput -replace '1\.12\.1', '1.12.0' }
-            $result = Test-AnsibleCollections
+            $result = Test-AnsibleCollection
             $result.Status | Should -Contain 'Fail'
         }
 
         It 'returns Missing for an absent collection' {
             Mock Invoke-NativeQuery { $collectionOutput -replace 'microsoft\.ad.*', '' }
-            $result = Test-AnsibleCollections
+            $result = Test-AnsibleCollection
             $result.Status | Should -Contain 'Missing'
         }
     }
@@ -302,44 +302,44 @@ ansible.windows 3.9.2
         }
     }
 
-    Context 'Test-RsatFeatures' {
+    Context 'Test-RsatFeature' {
         It 'returns Fail rows when features are not installed' {
             Mock Get-WindowsFeature -MockWith {
                 [pscustomobject]@{ Name = $Name; Installed = $false }
             }
-            $result = Test-RsatFeatures
+            $result = Test-RsatFeature
             $result | Should -HaveCount 3
             $result.Status | Should -Not -Contain 'Pass'
             $result.Status | Should -Contain 'Fail'
         }
     }
 
-    Context 'Test-ManagementVmTools orchestrator' {
+    Context 'Test-ManagementVmTool orchestrator' {
         BeforeAll {
             Mock Test-PowerShellVersion { [pscustomobject]@{ Check = 'PowerShell 7'; Status = 'Pass' } }
             Mock Test-AzureCli { [pscustomobject]@{ Check = 'Azure CLI'; Status = 'Pass' } }
             Mock Test-Bicep { [pscustomobject]@{ Check = 'Bicep CLI'; Status = 'Pass' } }
             Mock Test-Terraform { [pscustomobject]@{ Check = 'Terraform'; Status = 'Pass' } }
             Mock Test-AnsibleControlNode { [pscustomobject]@{ Check = 'Ansible control node (WSL)'; Status = 'Pass' } }
-            Mock Test-AnsibleCollections { [pscustomobject]@{ Check = 'Ansible collection'; Status = 'Pass' } }
-            Mock Test-AzPowerShellModules { [pscustomobject]@{ Check = 'PowerShell module'; Status = 'Pass' } }
-            Mock Test-RsatFeatures { [pscustomobject]@{ Check = 'RSAT feature'; Status = 'Pass' } }
+            Mock Test-AnsibleCollection { [pscustomobject]@{ Check = 'Ansible collection'; Status = 'Pass' } }
+            Mock Test-AzPowerShellModule { [pscustomobject]@{ Check = 'PowerShell module'; Status = 'Pass' } }
+            Mock Test-RsatFeature { [pscustomobject]@{ Check = 'RSAT feature'; Status = 'Pass' } }
             Mock Test-WslDistribution { [pscustomobject]@{ Check = 'WSL distribution'; Status = 'Pass' } }
             Mock Test-GitOnPath { [pscustomobject]@{ Check = 'Git on PATH'; Status = 'Pass' } }
             Mock Test-ToolkitClone { [pscustomobject]@{ Check = 'Toolkit clone'; Status = 'Pass' } }
         }
 
         It 'returns one row per check and calls each verifier once' {
-            $result = Test-ManagementVmTools
+            $result = Test-ManagementVmTool
             $result | Should -HaveCount 11
             Should -Invoke Test-PowerShellVersion -Times 1
             Should -Invoke Test-AzureCli -Times 1
             Should -Invoke Test-Bicep -Times 1
             Should -Invoke Test-Terraform -Times 1
             Should -Invoke Test-AnsibleControlNode -Times 1
-            Should -Invoke Test-AnsibleCollections -Times 1
-            Should -Invoke Test-AzPowerShellModules -Times 1
-            Should -Invoke Test-RsatFeatures -Times 1
+            Should -Invoke Test-AnsibleCollection -Times 1
+            Should -Invoke Test-AzPowerShellModule -Times 1
+            Should -Invoke Test-RsatFeature -Times 1
             Should -Invoke Test-WslDistribution -Times 1
             Should -Invoke Test-GitOnPath -Times 1
             Should -Invoke Test-ToolkitClone -Times 1

@@ -1,4 +1,6 @@
 #Requires -Version 7.0
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'ToolkitPath', Justification = 'Read by the Test-* functions through the script scope.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'WslDistribution', Justification = 'Read by the Test-* functions through the script scope.')]
 [CmdletBinding()]
 param(
     [Parameter()]
@@ -22,9 +24,9 @@ function Invoke-NativeQuery {
         [Parameter(Mandatory)]
         [string[]]$ArgumentList
     )
-    $output = & $FilePath @ArgumentList 2>&1
+    $output = & $FilePath @ArgumentList 2>$null
     if ($LASTEXITCODE -ne 0) {
-        throw "$FilePath exited with code $LASTEXITCODE. Output: $output"
+        throw "$FilePath exited with code $LASTEXITCODE. Output: $($output -join "`n")"
     }
     return $output
 }
@@ -94,7 +96,7 @@ function Test-AzureCli {
     param()
     try {
         $output = Invoke-NativeQuery -FilePath 'az' -ArgumentList @('version', '--output', 'json')
-        $json = $output | ConvertFrom-Json
+        $json = ($output -join "`n") | ConvertFrom-Json
         $foundString = $json.'azure-cli'
         $found = ConvertTo-ToolVersion -String $foundString
         $status = if ($found -ge $script:Required.AzureCli) { 'Pass' } else { 'Fail' }
@@ -144,7 +146,7 @@ function Test-Terraform {
     param()
     try {
         $output = Invoke-NativeQuery -FilePath 'terraform' -ArgumentList @('version', '-json')
-        $json = $output | ConvertFrom-Json
+        $json = ($output -join "`n") | ConvertFrom-Json
         $foundString = $json.terraform_version
         $found = ConvertTo-ToolVersion -String $foundString
         $status = if ($found -ge $script:Required.Terraform) { 'Pass' } else { 'Fail' }
@@ -193,7 +195,7 @@ function Test-AnsibleControlNode {
 }
 
 # https://learn.microsoft.com/azure/developer/ansible/install-on-windows
-function Test-AnsibleCollections {
+function Test-AnsibleCollection {
     [CmdletBinding()]
     param()
     $collections = $script:Required.AnsibleCollections
@@ -243,7 +245,7 @@ function Test-AnsibleCollections {
 }
 
 # https://learn.microsoft.com/powershell/azure/install-azure-powershell
-function Test-AzPowerShellModules {
+function Test-AzPowerShellModule {
     [CmdletBinding()]
     param()
     $modules = $script:Required.PowerShellModules
@@ -284,7 +286,7 @@ function Test-AzPowerShellModules {
 }
 
 # https://learn.microsoft.com/windows-server/administration/server-manager/install-or-uninstall-roles-role-services-or-features
-function Test-RsatFeatures {
+function Test-RsatFeature {
     [CmdletBinding()]
     param()
     $results = @()
@@ -419,7 +421,7 @@ function Test-ToolkitClone {
     }
 }
 
-function Test-ManagementVmTools {
+function Test-ManagementVmTool {
     [CmdletBinding()]
     param()
     Write-Information -MessageData 'Starting management VM tools verification...'
@@ -429,9 +431,9 @@ function Test-ManagementVmTools {
         Test-Bicep
         Test-Terraform
         Test-AnsibleControlNode
-        Test-AnsibleCollections
-        Test-AzPowerShellModules
-        Test-RsatFeatures
+        Test-AnsibleCollection
+        Test-AzPowerShellModule
+        Test-RsatFeature
         Test-WslDistribution
         Test-GitOnPath
         Test-ToolkitClone
@@ -441,7 +443,7 @@ function Test-ManagementVmTools {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $results = Test-ManagementVmTools
+    $results = Test-ManagementVmTool
     $failed = $results | Where-Object { $_.Status -ne 'Pass' }
     if ($failed) {
         $summary = ($failed | ForEach-Object { "$($_.Check): $($_.Status) - $($_.Detail)" }) -join "`n"
