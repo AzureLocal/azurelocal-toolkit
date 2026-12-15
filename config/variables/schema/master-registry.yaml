@@ -297,15 +297,18 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.92"
+  version: "5.0.93"
   schema_version: "5.0.0"
-  infrastructure_schema_version: "5.6.46"
+  infrastructure_schema_version: "5.6.47"
   last_updated: "2026-12-14"
   total_variables: "5100+"
   maintainers:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-14"
+      version: "5.0.93"
+      change: "Added the management_vm section (Windows management VM for the automation routes: name, resource_group, size, image_sku, os_disk_type, admin_username, admin_password as a secret reference, subnet_id, toolkit_repository, toolkit_path, wsl_distribution). Infrastructure schema 5.6.47: an optional new section, no existing key changed."
     - date: "2026-12-14"
       version: "5.0.92"
       change: "Bumped the variable registry from 5.0.91 to 5.0.92 on 2026-12-14; no infrastructure key was added or removed, so the infrastructure schema remains 5.6.46. Added two tools.terraform.variables groups for src/terraform/environments/azure-local-cluster: variables.tf defines 33 variables, and backend.hcl defines 5; its backend key is a code setting (class c) defaulting to azure-local-cluster.tfstate, keeping state separate from the azure-local root. The root deploys the Azure Local cluster with the Azure Verified Module avm-res-azurestackhci-cluster, logical networks, and Marketplace VM images, reading cluster.naming_prefix, cluster.key_vault.name, identity.active_directory.domain_fqdn and ou_path, networking.management.dns_servers, gateway, subnet, and infrastructure_pool start and end, networking.intents, networking.storage.networks, scenario.storage_connectivity, as well as nodes, networking.logical_networks, storage.vm_images, and the identity and Key Vault keys; used_by for the infrastructure keys the root reads now names terraform. New-IacVariableFiles.ps1 adds the AzureLocalCluster target and forms cluster_servers, which builds the server list from nodes[], cluster_subnet_mask, which converts CIDR to a dotted mask, cluster_intents, cluster_storage_networks, and cluster_switchless; generation is skipped when the file has no networking.intents. Identity is limited to Active Directory and storage to Storage Spaces Direct because the module supports no other choices; passwords come from Key Vault data sources, never a client secret."
@@ -15842,6 +15845,95 @@ key_vaults:
         items:
           {"format":"cidr","type":"string","pattern":"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(/([0-9]|[12][0-9]|3[0-2]))?$"}
 
+management_vm:
+  description: "Windows management virtual machine used for automation routes. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet. See https://learn.microsoft.com/azure/virtual-machines/windows/overview."
+  type: object
+  required: false
+  used_by: []
+  additionalProperties: false
+  properties:
+    name:
+      description: "Windows computer name for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: true
+      pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,13}[A-Za-z0-9]$'
+      example: "vm-mgmt-01"
+      used_by: []
+    resource_group:
+      description: "Resource group for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      format: resource_group
+      pattern: '^[-\w\._\(\)]{1,90}$'
+      example: "rg-mgmt-01"
+      used_by: []
+    size:
+      description: "Azure VM size for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      default: "Standard_D4s_v5"
+      example: "Standard_D4s_v5"
+      used_by: []
+    image_sku:
+      description: "Windows Server image SKU for publisher MicrosoftWindowsServer, offer WindowsServer. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      default: "2025-datacenter-azure-edition"
+      example: "2025-datacenter-azure-edition"
+      used_by: []
+    os_disk_type:
+      description: "OS disk storage SKU for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      enum:
+        - Premium_LRS
+        - StandardSSD_LRS
+        - Standard_LRS
+      default: "Premium_LRS"
+      example: "Premium_LRS"
+      used_by: []
+    admin_username:
+      description: "Local administrator username for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      pattern: '^[a-z][a-z0-9-]{2,19}$'
+      example: "mgmtadmin"
+      used_by: []
+    admin_password:
+      description: "Secret reference for the local administrator password. A secret reference, never the value. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      format: kv_ref
+      sensitive: true
+      example: "keyvault://kv-example-01/management-vm-admin-password"
+      used_by: []
+    subnet_id:
+      description: "Full Azure resource ID of the subnet to attach the management VM to. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      pattern: '^/subscriptions/[0-9A-Fa-f-]{36}/resourceGroups/[^/]+/providers/Microsoft\.Network/virtualNetworks/[^/]+/subnets/[^/]+$'
+      example: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example-mgmt-01/providers/Microsoft.Network/virtualNetworks/vnet-example-01/subnets/snet-example-mgmt"
+      used_by: []
+    toolkit_repository:
+      description: "The Git URL the setup script clones onto the VM (public URL, no credential). Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      example: "https://example.com/org/azurelocal-toolkit.git"
+      used_by: []
+    toolkit_path:
+      description: "The folder the toolkit is cloned into on the VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      example: 'C:\src\azurelocal-toolkit'
+      used_by: []
+    wsl_distribution:
+      description: "The WSL distribution that holds the Ansible control node. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+      type: string
+      required: false
+      default: "Ubuntu"
+      example: "Ubuntu"
+      used_by: []
+
 secrets:
   description: "Schema 5.6.13. Where the toolkit reads secrets from. Every secret in this file is a reference, never a value; a reference names its own provider in its scheme: keyvault://<vault>/<secret> (Azure Key Vault, the default), env://<VARIABLE_NAME>, file://<name> or command://<name>. One file can mix providers. A file or command reference holds a NAME only: the directory of the secret files and the command are set here, so a reference in a shared file cannot point a machine at an arbitrary path or run an arbitrary command. Optional; every key has a default. See docs/secret-references.md."
   type: object
@@ -19885,6 +19977,7 @@ _schema_root:
     - network_devices
     - landing_zone
     - devops
+    - management_vm
     - extensions
   $schema: https://json-schema.org/draft/2020-12/schema
   $id: https://azurelocal.cloud/schemas/infrastructure/5/infrastructure.schema.json
@@ -22150,6 +22243,19 @@ tools:
               properties:
                 Path: {"name":"Path","type":"string","declared_type":"string","required":"Y","read_at":"scripts/common/infrastructure/Test-InfrastructureFile.ps1","description":"Test-InfrastructureFile.ps1. Path (no help text for this parameter)."}
                 AsJson: {"name":"AsJson","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/infrastructure/Test-InfrastructureFile.ps1","description":"Test-InfrastructureFile.ps1. As json switch (no help text for this parameter)."}
+            scripts_common_management_vm_Install_ManagementVmTools_ps1_generated:
+              type: object
+              area: "scripts/common/management-vm/Install-ManagementVmTools.ps1"
+              properties:
+                ToolkitRepository: {"name":"ToolkitRepository","type":"string","declared_type":"string","required":"Y","read_at":"scripts/common/management-vm/Install-ManagementVmTools.ps1","description":"Install-ManagementVmTools.ps1. The Git URL to clone (public URL, no credential)."}
+                ToolkitPath: {"name":"ToolkitPath","type":"string","declared_type":"string","required":"Y","read_at":"scripts/common/management-vm/Install-ManagementVmTools.ps1","description":"Install-ManagementVmTools.ps1. The folder the toolkit is cloned to. Must be an absolute path."}
+                WslDistribution: {"name":"WslDistribution","type":"string","declared_type":"string","default":"Ubuntu","required":"N","read_at":"scripts/common/management-vm/Install-ManagementVmTools.ps1","description":"Install-ManagementVmTools.ps1. The WSL distribution that holds the Ansible control node."}
+            scripts_common_management_vm_Test_ManagementVmTools_ps1_generated:
+              type: object
+              area: "scripts/common/management-vm/Test-ManagementVmTools.ps1"
+              properties:
+                ToolkitPath: {"name":"ToolkitPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/management-vm/Test-ManagementVmTools.ps1","description":"Test-ManagementVmTools.ps1. Toolkit path (no help text for this parameter)."}
+                WslDistribution: {"name":"WslDistribution","type":"string","declared_type":"string","default":"Ubuntu","required":"N","read_at":"scripts/common/management-vm/Test-ManagementVmTools.ps1","description":"Test-ManagementVmTools.ps1. Wsl distribution (no help text for this parameter)."}
             scripts_common_utilities_helpers_Connect_AzureCliSession_ps1_generated:
               type: object
               area: "scripts/common/utilities/helpers/Connect-AzureCliSession.ps1"

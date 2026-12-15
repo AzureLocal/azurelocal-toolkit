@@ -6541,6 +6541,72 @@
         }
       }
     },
+    "management_vm": {
+      "description": "Windows management virtual machine used for automation routes. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet. See https://learn.microsoft.com/azure/virtual-machines/windows/overview.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Windows computer name for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,13}[A-Za-z0-9]$"
+        },
+        "resource_group": {
+          "$ref": "#/$defs/resource_group",
+          "description": "Resource group for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+        },
+        "size": {
+          "description": "Azure VM size for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "default": "Standard_D4s_v5"
+        },
+        "image_sku": {
+          "description": "Windows Server image SKU for publisher MicrosoftWindowsServer, offer WindowsServer. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "default": "2025-datacenter-azure-edition"
+        },
+        "os_disk_type": {
+          "description": "OS disk storage SKU for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "default": "Premium_LRS",
+          "enum": [
+            "Premium_LRS",
+            "StandardSSD_LRS",
+            "Standard_LRS"
+          ]
+        },
+        "admin_username": {
+          "description": "Local administrator username for the management VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{2,19}$"
+        },
+        "admin_password": {
+          "$ref": "#/$defs/kv_ref",
+          "description": "Secret reference for the local administrator password. A secret reference, never the value. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet."
+        },
+        "subnet_id": {
+          "description": "Full Azure resource ID of the subnet to attach the management VM to. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "pattern": "^/subscriptions/[0-9A-Fa-f-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.Network/virtualNetworks/[^/]+/subnets/[^/]+$"
+        },
+        "toolkit_repository": {
+          "description": "The Git URL the setup script clones onto the VM (public URL, no credential). Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string"
+        },
+        "toolkit_path": {
+          "description": "The folder the toolkit is cloned into on the VM. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string"
+        },
+        "wsl_distribution": {
+          "description": "The WSL distribution that holds the Ansible control node. Read by the Bicep template src/bicep/main.management-vm.bicep (the VM) or the setup script scripts/common/management-vm/Install-ManagementVmTools.ps1 (the tools); not read by the tools yet.",
+          "type": "string",
+          "default": "Ubuntu"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
     "extensions": {
       "description": "Anything this schema doesn't define: settings for one environment or one tool, each under its own key (for example extensions.devops_runner). Tools ignore keys they don't own. Secrets here are keyvault:// references too.",
       "type": "object"
