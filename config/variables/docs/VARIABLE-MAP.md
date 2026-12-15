@@ -17,9 +17,9 @@ Registry version 5.0.92. Sources of the scan: toolkit (this repository), sonar d
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Keys of infrastructure.yml | 818 | 550 | 77 | 10 | 179 | 2 |
-| Owned by a tool (`tools.*`) | 5249 | 5046 | 0 | 0 | 203 | 0 |
+| Owned by a tool (`tools.*`) | 5250 | 5047 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7440 | 5598 | 88 | 10 | 1732 | 12 |
+| All registry leaves | 7441 | 5599 | 88 | 10 | 1732 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -45,7 +45,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | Pre-cluster verification | AzlPreClusterVerification.psm1 | 67 | azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, provisioning, scenario, storage | deployment | the verification report (verdict and check results), precluster-verification-events.jsonl |
 | ARM Validate/Deploy | Invoke-AzureLocalArmDeployment.ps1 (New-AzlArmParameterSet) | 98 | _metadata, azure, cluster, deployment, hardware, identity, key_vaults, networking, nodes, scenario, security, storage | deployment | deploymentParameters.json (the ARM parameters), arm-deployment-events.jsonl, the deployment on Azure |
 | Sonar | azurelocal-sonar | 19 | _metadata, azure, cluster, identity, nodes, provisioning, scenario | monitoring | a live view; reads the feeds above |
-| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 407 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
+| Outside the flow | cicd-infra, validator, helpers, legacy scripts | 411 | _metadata, azure, cluster, deployment, devops, hardware, identity, key_vaults, landing_zone, network_devices, networking, nodes, operations, provisioning, scenario, sdn, secrets, security, site, storage, tags | cicd_infra | CI/CD runners, the validator, shared helpers and the older numbered deploy scripts |
 
 ### Which section is read in which phase (number of keys)
 
@@ -55,7 +55,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `environment` | 4 |  |  |  |  |  |  |  |
 | `tags` |  |  |  |  |  |  |  | 1 |
 | `identity` | 11 | 3 |  | 15 | 15 | 9 | 4 | 25 |
-| `networking` | 22 |  | 9 | 12 | 24 | 20 |  | 40 |
+| `networking` | 22 |  | 9 | 12 | 24 | 20 |  | 44 |
 | `security` | 1 |  |  |  |  | 11 |  | 11 |
 | `operations` | 13 |  |  |  |  |  |  | 21 |
 | `devops` | 4 |  |  |  |  |  |  | 74 |
@@ -94,12 +94,12 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 94 | 0 | 282 |
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1182 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1183 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 90 | 0 | 972 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
 | validator | Outside the flow | 133 | 0 | 0 |
-| toolkit-legacy-scripts | Outside the flow | 293 | 0 | 0 |
+| toolkit-legacy-scripts | Outside the flow | 297 | 0 | 0 |
 
 ### trailwright
 
@@ -308,7 +308,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 
 ### toolkit-legacy-scripts
 
-**Reads (293):** the keys are listed by section; the CSV has each key with the file and function.
+**Reads (297):** the keys are listed by section; the CSV has each key with the file and function.
 
 - `azure`: 21 keys
 - `cluster`: 3 keys
@@ -318,7 +318,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 - `key_vaults`: 1 keys
 - `landing_zone`: 82 keys
 - `network_devices`: 16 keys
-- `networking`: 32 keys
+- `networking`: 36 keys
 - `nodes`: 6 keys
 - `operations`: 21 keys
 - `provisioning`: 4 keys
@@ -457,8 +457,8 @@ Ranked by how many different tools read the key, then how many places in the cod
 | `nodes[].network_adapters[].name` | The port's name in this file: the key that networking.intents[].adapters, networking.storage.networks[].adapter and networking.cluster_networks[].adapter use. | operator by hand; Dell/Redfish discovery (proposed) | arm-deployment; infrastructure-helpers; os-configuration; ztp | ARM nodes; OS Dns; Mpio; Network; NicNames; SanVerify; UnusedAdapters; ~RemoteManagement; Gate NW-001 (named) |
 | `scenario.outbound_path` | How the machines reach Azure. | operator by hand; Trailwright questionnaire | infrastructure-helpers; os-configuration; pre-cluster-verification; ztp | OS ArcRegistration; Gate NW-006 |
 | `storage.san.type` | Whether the SAN is fibre_channel or iscsi. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS Mpio; SanVerify; Gate ST-011 |
-| `scenario.cloud` | Azure public cloud or Azure Government. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS ArcRegistration; Gate NW-005 |
 | `networking.management.vlan_id` | 0 means untagged. | operator by hand; Trailwright questionnaire | infrastructure-helpers; pre-cluster-verification; toolkit-legacy-scripts; ztp | OS Dns; Network; NicNames; UnusedAdapters; Gate NW-013; NW-015 |
+| `scenario.cloud` | Azure public cloud or Azure Government. | operator by hand; Trailwright questionnaire | arm-deployment; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS ArcRegistration; Gate NW-005 |
 | `nodes[].arc_machine_name` | Name of the machine's Arc resource (Microsoft.HybridCompute/machines). | operator by hand; Trailwright questionnaire | infrastructure-helpers; sonar; toolkit-legacy-scripts; ztp | OS Network |
 | `hardware.model` | Model, for example AX-760. | operator by hand; Trailwright questionnaire | discovery; pre-cluster-verification; toolkit-legacy-scripts; ztp | Gate SB-001; SB-002; SB-003; SB-004; SB-005; SB-006; SB-007 |
 | `identity.active_directory.domain_controllers` | Addresses of domain controllers, for pre-checks and for the domain join. | operator by hand; Trailwright questionnaire | discovery; os-configuration; pre-cluster-verification; toolkit-legacy-scripts | OS DomainJoin; Gate NW-015 |
@@ -1566,8 +1566,8 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `networking.oob.vlan_id` | integer | operator |  |  |  | placeholder |
 | `networking.ntp_servers` | array | operator; Trailwright | os_configuration; deployment; ansible; trailwright; beacon | arm-deployment; os-configuration; pre-cluster-verification | OS Time; Gate ND-005 | read |
 | `networking.intents[].name` | string, required | operator | os_configuration; deployment; trailwright; ranger; beacon; draftsman | pre-cluster-verification; toolkit-legacy-scripts | ARM ~intentList; ~networkingPattern; Gate NW-001; NW-002; NW-003; NW-009; NW-010; NW-011; NW-012; NW-013; NW-014 | read |
-| `networking.intents[].traffic` | array, required, one of `management`, `compute`, `storage` | operator | os_configuration; deployment; trailwright; ranger; beacon; draftsman | os-configuration; pre-cluster-verification | ARM ~intentList; ~networkingPattern; Gate NW-001; NW-002; NW-003; NW-009; NW-010; NW-011; NW-012; NW-013; NW-014 | read |
-| `networking.intents[].adapters` | array, required | operator | os_configuration; deployment; trailwright; ranger; beacon | os-configuration; pre-cluster-verification | ARM ~intentList; ~networkingPattern; Gate NW-001; NW-002; NW-003; NW-009; NW-010; NW-011; NW-012; NW-013; NW-014 | read |
+| `networking.intents[].traffic` | array, required, one of `management`, `compute`, `storage` | operator | os_configuration; deployment; trailwright; ranger; beacon; draftsman | os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM ~intentList; ~networkingPattern; Gate NW-001; NW-002; NW-003; NW-009; NW-010; NW-011; NW-012; NW-013; NW-014 | read |
+| `networking.intents[].adapters` | array, required | operator | os_configuration; deployment; trailwright; ranger; beacon | os-configuration; pre-cluster-verification; toolkit-legacy-scripts | ARM ~intentList; ~networkingPattern; Gate NW-001; NW-002; NW-003; NW-009; NW-010; NW-011; NW-012; NW-013; NW-014 | read |
 | `networking.intents[].overrides.qos.cluster_priority` | integer, default `7` | operator; default | os_configuration; deployment; trailwright | (part: arm-deployment) | ARM ~intentList; ~networkingPattern | read-as-part |
 | `networking.intents[].overrides.qos.smb_priority` | integer, default `3` | operator; default | os_configuration; deployment; trailwright | (part: arm-deployment) | ARM ~intentList; ~networkingPattern | read-as-part |
 | `networking.intents[].overrides.qos.smb_bandwidth_percent` | integer, default `50` | operator; default | os_configuration; deployment; trailwright | (part: arm-deployment) | ARM ~intentList; ~networkingPattern | read-as-part |
@@ -1581,8 +1581,8 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `networking.storage.tor_switches` | integer | operator; Trailwright | trailwright |  |  | placeholder |
 | `networking.storage.layout` | string, one of `dedicated`, `converged` | operator; Trailwright | os_configuration; trailwright |  |  | placeholder |
 | `networking.storage.networks[].name` | string, required | operator | os_configuration; deployment; trailwright | arm-deployment | ARM nodes; storageNetworkList | read |
-| `networking.storage.networks[].adapter` | string, required | operator | os_configuration; deployment; trailwright | arm-deployment | ARM nodes; storageNetworkList | read |
-| `networking.storage.networks[].vlan_id` | integer, required | operator | os_configuration; deployment; trailwright; draftsman | arm-deployment | ARM nodes; storageNetworkList; Gate NW-014 (named) | read |
+| `networking.storage.networks[].adapter` | string, required | operator | os_configuration; deployment; trailwright | arm-deployment; toolkit-legacy-scripts | ARM nodes; storageNetworkList | read |
+| `networking.storage.networks[].vlan_id` | integer, required | operator | os_configuration; deployment; trailwright; draftsman | arm-deployment; toolkit-legacy-scripts | ARM nodes; storageNetworkList; Gate NW-014 (named) | read |
 | `networking.storage.networks[].subnet` | string (cidr) | operator | os_configuration; deployment; trailwright | arm-deployment | ARM storageNetworkList | read |
 | `networking.cluster_network_properties.bandwidth_percentage_smb` | integer, default `50` | operator; default | deployment | arm-deployment | ARM sanNetworkList | read |
 | `networking.cluster_network_properties.jumbo_packet` | integer, default `9014` | operator; default | deployment | arm-deployment | ARM sanNetworkList | read |
@@ -1956,7 +1956,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 1070 | 1070 | 0 |
+| arm_deployment | parameters | 1071 | 1071 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 43 | 43 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |
