@@ -1,0 +1,5 @@
+resource_group_name  = "rg-example-mgmt-01"
+storage_account_name = "stexampletfstate01"
+container_name       = "tfstate"
+key                  = "pipeline-runner.tfstate"
+use_azuread_auth     = true

@@ -1,0 +1,25 @@
+#cloud-config
+package_update: true
+
+write_files:
+  - path: /opt/azl-runner/Install-PipelineRunner.ps1
+    encoding: b64
+    permissions: '0600'
+    owner: root:root
+    content: ${bootstrap_script_b64}
+
+runcmd:
+  - |
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y ca-certificates curl
+    # Microsoft Learn: https://learn.microsoft.com/powershell/scripting/install/install-ubuntu
+    curl --fail --location --silent --show-error \
+      https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb \
+      --output /tmp/packages-microsoft-prod.deb
+    dpkg -i /tmp/packages-microsoft-prod.deb
+    rm -f /tmp/packages-microsoft-prod.deb
+    apt-get update
+    apt-get install -y powershell
+    pwsh -NoProfile -File /opt/azl-runner/Install-PipelineRunner.ps1 -ConfigB64 ${runner_config_b64}

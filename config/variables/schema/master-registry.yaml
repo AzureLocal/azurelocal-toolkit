@@ -22257,6 +22257,11 @@ tools:
               properties:
                 ToolkitPath: {"name":"ToolkitPath","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/management-vm/Test-ManagementVmTools.ps1","description":"Test-ManagementVmTools.ps1. Toolkit path (no help text for this parameter)."}
                 WslDistribution: {"name":"WslDistribution","type":"string","declared_type":"string","default":"Ubuntu","required":"N","read_at":"scripts/common/management-vm/Test-ManagementVmTools.ps1","description":"Test-ManagementVmTools.ps1. Wsl distribution (no help text for this parameter)."}
+            scripts_common_pipeline_runner_Install_PipelineRunner_ps1_generated:
+              type: object
+              area: "scripts/common/pipeline-runner/Install-PipelineRunner.ps1"
+              properties:
+                ConfigB64: {"name":"ConfigB64","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunner.ps1","description":"Install-PipelineRunner.ps1. Config b64 (no help text for this parameter)."}
             scripts_common_utilities_helpers_Connect_AzureCliSession_ps1_generated:
               type: object
               area: "scripts/common/utilities/helpers/Connect-AzureCliSession.ps1"

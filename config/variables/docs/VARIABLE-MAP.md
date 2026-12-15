@@ -17,9 +17,9 @@ Registry version 5.0.93. Sources of the scan: toolkit (this repository), sonar d
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Keys of infrastructure.yml | 829 | 550 | 77 | 10 | 190 | 2 |
-| Owned by a tool (`tools.*`) | 5255 | 5052 | 0 | 0 | 203 | 0 |
+| Owned by a tool (`tools.*`) | 5256 | 5053 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7457 | 5604 | 88 | 10 | 1743 | 12 |
+| All registry leaves | 7458 | 5605 | 88 | 10 | 1743 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -95,7 +95,7 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 94 | 0 | 282 |
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1188 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1189 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 90 | 0 | 972 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
@@ -1984,7 +1984,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 1076 | 1076 | 0 |
+| arm_deployment | parameters | 1077 | 1077 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 43 | 43 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |
