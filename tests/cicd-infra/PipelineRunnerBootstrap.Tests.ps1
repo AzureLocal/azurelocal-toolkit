@@ -238,9 +238,9 @@ Describe 'Bootstrap script declarations' {
     It 'requires PowerShell 7, enables strict mode and terminating errors, and cites Microsoft Learn' {
         $content = Get-Content -Path $script:bootstrapPath -Raw
 
-        $content | Should -Match '(?m)^#Requires -Version 7\.0$'
-        $content | Should -Match '(?m)^Set-StrictMode -Version Latest$'
-        $content | Should -Match "(?m)^\`$ErrorActionPreference = 'Stop'$"
+        $content | Should -Match '(?m)^#Requires -Version 7\.0\r?$'
+        $content | Should -Match '(?m)^Set-StrictMode -Version Latest\r?$'
+        $content | Should -Match "(?m)^\`$ErrorActionPreference = 'Stop'\r?$"
         $content | Should -Match 'https://learn\.microsoft\.com/'
     }
 }
