@@ -63,6 +63,33 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "identity": {
+          "description": "active_directory: machines join an AD domain (needs identity.active_directory). local_identity: no AD, secrets in Key Vault (needs identity.local_identity). https://learn.microsoft.com/azure/azure-local/deploy/deployment-local-identity-with-key-vault",
+          "type": "string",
+          "enum": [
+            "active_directory",
+            "local_identity"
+          ]
+        },
+        "storage_architecture": {
+          "description": "s2d: Storage Spaces Direct (hyperconverged). san: external SAN only (disaggregated; needs storage.san). hybrid: both (S2D plus a SAN). san and hybrid TELL THE SOLUTION THERE IS A SAN: the OS configuration then does the host-side SAN work itself (the Mpio step: MPIO, MSDSM hardware ID, the MPIO claim of the device (mpclaim -n -i -d), load balance policy, vendor MPIO settings; for iSCSI the initiator service, auto-claim, portals and sessions, except for a san design on Azure Local 2610 or later, where the deployment configures iSCSI and Microsoft Learn says not to enable it before) and checks each LUN is seen once (SanVerify). storage.san.type says whether the SAN is fibre_channel or iscsi. On every node the OS configuration also looks, read only, for FC or iSCSI LUNs that are visible while the file declares no SAN, and reports them. https://learn.microsoft.com/azure/azure-local/deploy/enable-external-storage",
+          "type": "string",
+          "default": "s2d",
+          "enum": [
+            "s2d",
+            "san",
+            "hybrid"
+          ]
+        },
+        "storage_connectivity": {
+          "description": "switched: storage traffic goes through top-of-rack switches. switchless: machines are cabled directly to each other for storage. A single machine uses switched.",
+          "type": "string",
+          "default": "switched",
+          "enum": [
+            "switched",
+            "switchless"
+          ]
+        },
         "os_install": {
           "description": "iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp automates (needs provisioning.simplified, and on every node a serial number, a BMC address and the management MAC: management.mac_address, or from 5.2 a mac_address on every network_adapters port with role management and at least one port with role provisioning).",
           "type": "string",
@@ -130,6 +157,14 @@
         "resource_group": {
           "$ref": "#/$defs/resource_group",
           "description": "Resource group of the Arc machines and the cluster: 1 to 90 characters (letters, digits, hyphen, underscore, period, parentheses). The Azure Local resource provider needs the Azure Connected Machine Resource Manager role on it; the ZTP template assigns that role."
+        },
+        "hci_resource_provider_object_id": {
+          "$ref": "#/$defs/guid",
+          "description": "Object ID of the Azure Local resource provider's service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d) in the tenant. Optional: tools look it up when they can read the directory."
+        },
+        "custom_location": {
+          "description": "Name of the custom location the deployment creates.",
+          "type": "string"
         },
         "automation_identity": {
           "description": "The identity that runs automation with no one signed in (pipelines, ZTP, the ARM deployment).",
@@ -247,6 +282,12 @@
           "$ref": "#/$defs/netbios_name",
           "description": "Cluster name: a NetBIOS name of up to 15 characters. ARM parameter clusterName."
         },
+        "naming_prefix": {
+          "description": "Prefix of the Azure resources the deployment creates. ARM parameter namingPrefix.",
+          "type": "string",
+          "default": "hci",
+          "pattern": "^[A-Za-z0-9-]{1,16}$"
+        },
         "witness": {
           "description": "The quorum witness of the cluster. A two-machine cluster and a rack aware cluster need one (rule AZL-008). See cluster.witness.type.",
           "type": "object",
@@ -260,6 +301,10 @@
                 "file_share",
                 "none"
               ]
+            },
+            "storage_account": {
+              "$ref": "#/$defs/storage_account_name",
+              "description": "Cloud witness storage account. ARM clusterWitnessStorageAccountName."
             }
           }
         },
@@ -272,6 +317,11 @@
               "$ref": "#/$defs/key_vault_name",
               "description": "Name of the Key Vault the deployment creates for the cluster (ARM keyVaultName): 3 to 24 characters, letters, digits and hyphens, starting with a letter."
             },
+            "create_new": {
+              "description": "ARM createNewKeyVault.",
+              "type": "boolean",
+              "default": true
+            },
             "soft_delete_retention_days": {
               "description": "Days a deleted secret or vault stays recoverable, 7 to 90 (ARM softDeleteRetentionDays). The Terraform identity module gives the cluster vault the same retention.",
               "type": "integer",
@@ -279,6 +329,21 @@
               "minimum": 7,
               "maximum": 90
             }
+          }
+        }
+      }
+    },
+    "nodes": {
+      "description": "The machines, one entry each. ARM physicalNodesSettings and arcNodeResourceIds. Up to 16 with Storage Spaces Direct, up to 64 disaggregated (the validator checks which applies).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/node",
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/netbios_name",
+            "description": "Host name: up to 15 characters. Also the edge machine name and, for an ISO install, the Arc machine name. With simplified provisioning the Arc machine name is arc_machine_name, which defaults to this."
           }
         }
       }
@@ -307,6 +372,103 @@
               "minItems": 1,
               "items": {
                 "$ref": "#/$defs/ipv4"
+              }
+            },
+            "infrastructure_pool": {
+              "description": "At least six contiguous addresses in the management subnet, outside the machines' addresses. ARM startingIPAddress and endingIPAddress.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "start": {
+                  "$ref": "#/$defs/ipv4",
+                  "description": "First address of the pool the Azure Local infrastructure services use (ARM startingIPAddress): inside the management subnet, outside every machine address and the gateway."
+                },
+                "end": {
+                  "$ref": "#/$defs/ipv4",
+                  "description": "Last address of the infrastructure pool (ARM endingIPAddress). The pool holds at least 6 contiguous addresses."
+                }
+              }
+            }
+          }
+        },
+        "intents": {
+          "description": "Network ATC intents. ARM intentList. https://learn.microsoft.com/azure/azure-local/concepts/host-network-requirements",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/intent",
+            "properties": {
+              "name": {
+                "description": "Name of the Network ATC intent, for example management_compute or storage. The same on every machine.",
+                "type": "string",
+                "minLength": 1
+              },
+              "traffic": {
+                "description": "Traffic types the intent carries: management, compute and storage (ARM trafficType). Management and storage can each be in one intent only; compute can be in any number.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "management",
+                    "compute",
+                    "storage"
+                  ]
+                }
+              },
+              "adapters": {
+                "description": "Adapters of the intent, by the key nodes[].network_adapters[].name (the port's name in this file, the same on every machine; the file finds the physical adapter by its MAC, so the OS may call it anything). With nodes[].network_adapters (5.2) each name must be a port in every node's list. The name the deployment sends to Azure (ARM intentList adapter) is what the OS calls that adapter on the nodes, found by MAC, or nodes[].network_adapters[].os_name_override when the file sets one. The first adapter matters: the management virtual adapter takes the MAC of the first adapter of the management intent, so that adapter owns the management address.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "storage": {
+          "description": "Storage networks (Storage Spaces Direct). ARM storageNetworkList, enableStorageAutoIp and storageConnectivitySwitchless.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "networks": {
+              "description": "The storage networks (SMB), one per storage adapter. The adapter is named by the key nodes[].network_adapters[].name, the same on every machine.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "For example StorageNetwork1.",
+                    "type": "string"
+                  },
+                  "adapter": {
+                    "description": "The adapter of this storage network, by the key nodes[].network_adapters[].name (the same on every machine). The name the deployment sends to Azure (storageNetworkList networkAdapterName) is what the OS calls that adapter, found by MAC, or its os_name_override.",
+                    "type": "string"
+                  },
+                  "vlan_id": {
+                    "description": "Network ATC defaults are 711 and 712.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4094
+                  }
+                }
+              }
+            }
+          }
+        },
+        "logical_networks": {
+          "description": "Arc VM logical networks created after deployment (task phase-06 task-08, New-LogicalNetwork.ps1: az stack-hci-vm network lnet create). Also read by the remote management security profile (purpose, address_prefix) and by the pre-cluster verification (name, vlan_id, address_prefix, purpose). The older form networking.onprem.logical_networks[] (default_gateway, ip_pools) is deprecated. A Static network needs address_prefix, gateway, dns_servers, vlan_id and ip_pool (Learn: DNS server, gateway and VLAN ID must be specified for a static logical network). Microsoft Learn: once a logical network exists you cannot change its gateway, IP pool, address space, VLAN ID or virtual switch name, so the script never changes an existing one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/logical_network",
+            "properties": {
+              "name": {
+                "description": "Name of the Azure Local logical network resource.",
+                "type": "string"
               }
             }
           }
@@ -377,6 +539,93 @@
                     "type": "string"
                   }
                 }
+              }
+            }
+          }
+        },
+        "active_directory": {
+          "description": "The Active Directory the instance joins and its accounts. Applies when scenario.identity is active_directory.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "domain_fqdn": {
+              "description": "ARM domainFqdn.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"
+            },
+            "ou_path": {
+              "description": "Distinguished name of the dedicated OU. ARM adouPath. https://learn.microsoft.com/azure/azure-local/deploy/deployment-prep-active-directory",
+              "type": "string",
+              "pattern": "^[Oo][Uu]=.+,[Dd][Cc]=.+$"
+            },
+            "lcm_user": {
+              "description": "The LCM deployment user, created in the OU by the AD preparation module. ARM AzureStackLCMAdminUsername and AzureStackLCMAdminPassword.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "username": {
+                  "description": "Name only, no domain. Up to 20 characters.",
+                  "type": "string",
+                  "pattern": "^[^@\\\\]+$",
+                  "minLength": 1,
+                  "maxLength": 20
+                },
+                "password": {
+                  "$ref": "#/$defs/kv_ref",
+                  "description": "At least 14 characters with lowercase, uppercase, a digit and a special character."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "storage": {
+      "description": "Storage of the instance: the deployment's storage mode, the volumes, and the SAN of a disaggregated or hybrid deployment (the san block applies only when scenario.storage_architecture is san or hybrid).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configuration_mode": {
+          "description": "ARM configurationMode: express (Express: the deployment creates the infrastructure volume and one workload volume per machine), infra_only (InfraOnly: the deployment creates only the infrastructure volume; no workload volumes) or keep_storage (KeepStorage: keep the existing data drives). Unset: infra_only, so the cluster deployment creates no user storage; the workload volumes come from storage.volumes after the deployment (phase 06, task 05). Owner default since 2026-11-28; Microsoft's template default is Express, set express to get it.",
+          "type": "string",
+          "default": "infra_only",
+          "enum": [
+            "express",
+            "infra_only",
+            "keep_storage"
+          ]
+        },
+        "vm_images": {
+          "description": "Schema 5.6.11. The Azure Marketplace images to download to the instance as Azure Local VM images (Learn: Create Azure Local VM image using Azure Marketplace images). New-VmImage.ps1 (phase 06, task 06) creates each image that does not exist yet in azure.resource_group, on azure.custom_location, in azure.location, with the file-level tags. An image that exists is left alone; a failed one is reported, never deleted. Needs the Microsoft.EdgeMarketplace resource provider registered in the subscription and the Azure Connected Machine Resource Manager role for the Microsoft.AzureStackHCI resource provider app on the resource group. Only Azure Marketplace images are supported: images from a local path, a storage account, an existing virtual machine or an Azure compute gallery are not (they need image preparation that this file does not describe). The list lives in storage because an image is kept on a storage path of the instance.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Name of the VM image resource, 1 to 80 characters: letters, digits, hyphen, period and underscore; it starts and ends with a letter or digit. It cannot be renamed. Learn: a newer Marketplace image is a new image with a new name (the portal increments the number), so pin the version in the name if you keep several.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9])?$"
+              },
+              "os_type": {
+                "description": "Operating system of the image, Windows or Linux (az stack-hci-vm image create --os-type). The images in Learn's Marketplace table are Windows images; for a Linux image Learn describes other procedures (Red Hat Enterprise Linux and Ubuntu: prepare the image, export the disk).",
+                "type": "string",
+                "enum": [
+                  "Windows",
+                  "Linux"
+                ]
+              },
+              "publisher": {
+                "description": "Publisher of the Marketplace image, as Learn's table gives it (lowercase).",
+                "type": "string"
+              },
+              "offer": {
+                "description": "Offer of the Marketplace image, lowercase. Learn's table (view azloc-2611) lists windowsserver for Windows Server 2025 and 2022 Datacenter: Azure Edition; the Edge Marketplace of a cluster (checked on an instance, 2026-11-23) offers the 2022 images, for example 2022-datacenter-azure-edition-core, under windowsserver2022 and the 2025 images under windowsserver. Take the offer from the Edge Marketplace of your instance (the portal list of images to download).",
+                "type": "string"
+              },
+              "sku": {
+                "description": "SKU of the Marketplace image.",
+                "type": "string"
               }
             }
           }

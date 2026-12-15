@@ -9,6 +9,7 @@
     code does not define them a second time. This script reads the file and writes the variable files the code reads:
 
         <OutputDirectory>/terraform/azure-local/terraform.tfvars.json   and backend.hcl
+        <OutputDirectory>/terraform/azure-local-cluster/terraform.tfvars.json   and backend.hcl
         <OutputDirectory>/terraform/backend/terraform.tfvars.json
         <OutputDirectory>/terraform/cicd-infra/terraform.tfvars.json    and backend.hcl
         <OutputDirectory>/ansible/inventory/hosts.yml
@@ -57,9 +58,11 @@
     Where the files go. Created when missing.
 
 .PARAMETER Target
-    What to write: AzureLocal (the azure-local Terraform environment), Backend (the state bootstrap), CicdInfra (the cicd-infra
-    environment) and Ansible. Default: all four. A target whose section is not in the file (landing_zone, devops.state, devops) is
-    skipped when you did not name it, and is an error (exit 2) when you did.
+    What to write: AzureLocal (the azure-local Terraform environment), AzureLocalCluster (the azure-local-cluster Terraform
+    environment: the Azure Local instance, logical networks and VM images with Azure Verified Modules; its section is
+    networking.intents), Backend (the state bootstrap), CicdInfra (the cicd-infra environment) and Ansible.
+    Default: all five. A target whose section is not in the file (landing_zone, networking.intents, devops.state,
+    devops) is skipped when you did not name it, and is an error (exit 2) when you did.
 
 .PARAMETER RegistryPath
     The registry. Default: config/variables/schema/master-registry.yaml of this repository.
@@ -91,7 +94,7 @@
 param(
     [string]$InfrastructureFile,
     [string]$OutputDirectory,
-    [ValidateSet('AzureLocal', 'Backend', 'CicdInfra', 'Ansible')][string[]]$Target,
+    [ValidateSet('AzureLocal', 'AzureLocalCluster', 'Backend', 'CicdInfra', 'Ansible')][string[]]$Target,
     [string]$RegistryPath,
     [object[]]$Registry,
     [string]$LogPath,
@@ -365,6 +368,144 @@ $script:Forms = [ordered]@{
     cicd_runners        = { param($Entry, $Infra, $Ctx) [pscustomobject]@{ Found = $false; Value = $null } }   # built as a whole by ConvertTo-AzlRunnerTerraformVariable
     # A number of the file as a switch: true when it is greater than 0 (devops.runners[].data_disk_gb: a data disk to initialise).
     greater_than_zero   = { param($Entry, $Infra, $Ctx) $v = Get-KeyValue $Infra $Entry.Keys[0]; $n = 0; $ok = $v.Found -and [int]::TryParse([string]$v.Value, [ref]$n); [pscustomobject]@{ Found = $true; Value = [bool]($ok -and $n -gt 0) } }
+    cluster_subnet_mask = {
+        param($Entry, $Infra, $Ctx)
+        $v = Get-KeyValue $Infra $Entry.Keys[0]
+        if (-not $v.Found) { return [pscustomobject]@{ Found = $false; Value = $null } }
+        $cidr = (Get-IacText $v.Value).Trim()
+        if ($cidr -notmatch '^(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]{0,2})/(?:0|[1-9][0-9]?)$') {
+            return [pscustomobject]@{ Found = $false; Value = $null }
+        }
+        $parts = $cidr.Split('/')
+        if ([int] $parts[1] -gt 32) { return [pscustomobject]@{ Found = $false; Value = $null } }
+        foreach ($octet in $parts[0].Split('.')) {
+            if ([int] $octet -gt 255) { return [pscustomobject]@{ Found = $false; Value = $null } }
+        }
+        $prefix = [int] $parts[1]
+        $mask = for ($i = 0; $i -lt 4; $i++) {
+            $bits = [Math]::Max(0, [Math]::Min(8, $prefix - 8 * $i))
+            [int] (256 - [Math]::Pow(2, 8 - $bits))
+        }
+        [pscustomobject]@{ Found = $true; Value = ($mask -join '.') }
+    }
+    cluster_intents = {
+        param($Entry, $Infra, $Ctx)
+        $v = Get-KeyValue $Infra $Entry.Keys[0]
+        if (-not $v.Found) { return [pscustomobject]@{ Found = $false; Value = $null } }
+        $result = [System.Collections.Generic.List[object]]::new()
+        if ($v.Value -isnot [System.Collections.IList]) {
+            $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0]) must be a list.")
+            return [pscustomobject]@{ Found = $true; Value = @() }
+        }
+        for ($i = 0; $i -lt $v.Value.Count; $i++) {
+            $item = $v.Value[$i]
+            if ($item -isnot [System.Collections.IDictionary] -or
+                -not $item.Contains('name') -or (Test-Empty $item['name']) -or
+                -not $item.Contains('traffic') -or $item['traffic'] -isnot [System.Collections.IList] -or
+                -not $item.Contains('adapters') -or $item['adapters'] -isnot [System.Collections.IList]) {
+                $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: expected a mapping with name, traffic list and adapters list.")
+                continue
+            }
+            $trafficTypes = [System.Collections.Generic.List[string]]::new()
+            $valid = $true
+            foreach ($traffic in $item['traffic']) {
+                switch -CaseSensitive (Get-IacText $traffic) {
+                    'management' { $trafficTypes.Add('Management') }
+                    'compute'    { $trafficTypes.Add('Compute') }
+                    'storage'    { $trafficTypes.Add('Storage') }
+                    default {
+                        $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: invalid traffic value.")
+                        $valid = $false
+                    }
+                }
+            }
+            if ($trafficTypes.Count -eq 0 -or $item['adapters'].Count -eq 0) {
+                $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: traffic and adapters must not be empty.")
+                $valid = $false
+            }
+            $adapters = [System.Collections.Generic.List[string]]::new()
+            foreach ($adapter in $item['adapters']) {
+                if (Test-Empty $adapter) {
+                    $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: adapter must not be empty.")
+                    $valid = $false
+                } else {
+                    $adapters.Add((Get-IacText $adapter))
+                }
+            }
+            if (-not $valid) { continue }
+            $result.Add([ordered]@{
+                name = Get-IacText $item['name']
+                trafficType = @($trafficTypes.ToArray())
+                adapter = @($adapters.ToArray())
+            })
+        }
+        [pscustomobject]@{ Found = $true; Value = @($result.ToArray()) }
+    }
+    cluster_storage_networks = {
+        param($Entry, $Infra, $Ctx)
+        $v = Get-KeyValue $Infra $Entry.Keys[0]
+        if (-not $v.Found) { return [pscustomobject]@{ Found = $false; Value = $null } }
+        $result = [System.Collections.Generic.List[object]]::new()
+        if ($v.Value -isnot [System.Collections.IList]) {
+            $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0]) must be a list.")
+            return [pscustomobject]@{ Found = $true; Value = @() }
+        }
+        for ($i = 0; $i -lt $v.Value.Count; $i++) {
+            $item = $v.Value[$i]
+            if ($item -isnot [System.Collections.IDictionary] -or
+                -not $item.Contains('name') -or (Test-Empty $item['name']) -or
+                -not $item.Contains('adapter') -or (Test-Empty $item['adapter']) -or
+                -not $item.Contains('vlan_id') -or (Test-Empty $item['vlan_id'])) {
+                $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: expected a mapping with name, adapter and vlan_id.")
+                continue
+            }
+            $vlanId = 0
+            if (-not [int]::TryParse((Get-IacText $item['vlan_id']), [ref] $vlanId)) {
+                $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: vlan_id must be an integer.")
+                continue
+            }
+            $result.Add([ordered]@{
+                name = Get-IacText $item['name']
+                networkAdapterName = Get-IacText $item['adapter']
+                vlanId = $vlanId
+            })
+        }
+        [pscustomobject]@{ Found = $true; Value = @($result.ToArray()) }
+    }
+    cluster_switchless = {
+        param($Entry, $Infra, $Ctx)
+        $v = Get-KeyValue $Infra $Entry.Keys[0]
+        [pscustomobject]@{
+            Found = $true
+            Value = ($v.Found -and ((Get-IacText $v.Value) -eq 'switchless'))
+        }
+    }
+    # Build cluster servers from nodes and report incomplete entries.
+    cluster_servers     = {
+        param($Entry, $Infra, $Ctx)
+        $v = Get-KeyValue $Infra $Entry.Keys[0]
+        if (-not $v.Found) { return [pscustomobject]@{ Found = $false; Value = $null } }
+        $out = [System.Collections.Generic.List[object]]::new()
+        $index = -1
+        foreach ($item in $v.Value) {
+            $index++
+            if ($item -isnot [System.Collections.IDictionary]) { continue }
+            $name = Get-IacText $item['name']
+            if ($item.Contains('arc_machine_name') -and -not (Test-Empty $item['arc_machine_name'])) {
+                $name = Get-IacText $item['arc_machine_name']
+            }
+            $address = $null
+            if ($item.Contains('management') -and $item['management'] -is [System.Collections.IDictionary] -and $item['management'].Contains('ip_address')) {
+                $address = Get-IacText $item['management']['ip_address']
+            }
+            if ((Test-Empty $name) -or (Test-Empty $address)) {
+                $Ctx.Errors.Add("nodes[$index]: the Arc machine name or the management.ip_address is missing ($($Entry.Name)).")
+                continue
+            }
+            $out.Add([ordered]@{ name = $name; ipv4Address = $address })
+        }
+        [pscustomobject]@{ Found = ($out.Count -gt 0); Value = $out.ToArray() }
+    }
 }
 
 if ($ListForm) { $script:Forms.Keys; exit 0 }
@@ -422,7 +563,7 @@ try { $infra = Import-AzlInfrastructure -Path $InfrastructureFile -SkipValidatio
 catch { Exit-InputProblem "Cannot read the infrastructure file: $($_.Exception.Message)" }
 
 $explicit = [bool]$Target
-if (-not $Target) { $Target = 'AzureLocal', 'Backend', 'CicdInfra', 'Ansible' }
+if (-not $Target) { $Target = 'AzureLocal', 'AzureLocalCluster', 'Backend', 'CicdInfra', 'Ansible' }
 
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 $probe = $outputRoot
@@ -744,6 +885,11 @@ foreach ($t in $Target) {
             if (-not (Test-Section 'landing_zone')) { if ($explicit) { $ctx.Errors.Add('AzureLocal: the file has no landing_zone section.') } else { $skipped.Add('AzureLocal: the file has no landing_zone section.') }; continue }
             Add-TerraformEnvironment 'AzureLocal' 'environments/azure-local/variables.tf' 'azure-local'
             Add-BackendHcl 'AzureLocal' 'environments/azure-local/backend.hcl' 'azure-local'
+        }
+        'AzureLocalCluster' {
+            if (-not (Test-Section 'networking.intents')) { if ($explicit) { $ctx.Errors.Add('AzureLocalCluster: the file has no networking.intents section.') } else { $skipped.Add('AzureLocalCluster: the file has no networking.intents section.') }; continue }
+            Add-TerraformEnvironment 'AzureLocalCluster' 'environments/azure-local-cluster/variables.tf' 'azure-local-cluster'
+            Add-BackendHcl 'AzureLocalCluster' 'environments/azure-local-cluster/backend.hcl' 'azure-local-cluster'
         }
         'Backend' {
             if (-not (Test-Section 'devops.state')) { if ($explicit) { $ctx.Errors.Add('Backend: the file has no devops.state section.') } else { $skipped.Add('Backend: the file has no devops.state section.') }; continue }

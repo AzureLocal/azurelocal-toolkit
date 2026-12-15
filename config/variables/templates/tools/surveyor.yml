@@ -29,7 +29,7 @@ scenario:
   topology: "standard"
 
 # The machines, one entry each.
-# used by: deployment, monitoring
+# used by: deployment, monitoring, terraform
 nodes:
   # Host name: up to 15 characters.
   # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor

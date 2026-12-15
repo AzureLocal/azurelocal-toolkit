@@ -1,0 +1,10 @@
+# =============================================================================
+# Azure Local cluster backend configuration example
+# =============================================================================
+# Copy this file outside source control and supply your own backend settings
+# when running terraform init. The names below are generic examples.
+resource_group_name  = "example-resource-group"
+storage_account_name = "examplestorageaccount"
+container_name       = "tfstate"
+key                  = "azure-local-cluster.tfstate"
+use_azuread_auth     = true
