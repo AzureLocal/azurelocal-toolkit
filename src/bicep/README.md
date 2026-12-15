@@ -13,6 +13,7 @@ src/bicep/
 |-- README.md                          This file: layout and the parameter-to-key mapping
 |-- main.management-groups.bicep       Scenario, tenant scope: management groups, new subscriptions, subscription placement
 |-- main.foundation.bicep              Scenario, subscription scope: resource groups, budgets, RBAC, hub network, Arc gateway, monitoring, Key Vault
+|-- main.management-vm.bicep           Scenario, resource group scope: Windows management VM for the automation routes (AVM compute/virtual-machine), system-assigned identity, no client secret
 |-- main.azure-local.bicep             Scenario, resource group scope (Bicep alternative, Part 4 and phase 06): Azure Local instance, logical networks, Marketplace images
 |-- modules/                           One module for each part (the mains call them)
 |   |-- builtin-roles.bicep            Built-in role names to role definition IDs (exported variable)
@@ -27,6 +28,7 @@ src/bicep/
 |   |-- nat-gateway.bicep
 |   |-- virtual-network.bicep
 |   |-- vpn-gateway.bicep              VPN gateway, local network gateway, site-to-site connection, point-to-site
+|   |-- management-vm.bicep            Windows management VM (AVM avm/res/compute/virtual-machine), system-assigned managed identity, no client secret
 |   |-- bastion.bicep
 |   |-- arc-gateway.bicep
 |   |-- azure-local-cluster.bicep      Azure Local instance (AVM avm/res/azure-stack-hci/cluster) from machines already registered with Azure Arc
@@ -37,6 +39,7 @@ src/bicep/
 `-- parameters/                        Example parameter files (.bicepparam), fictional Contoso names, documentation address ranges
     |-- management-groups.example.bicepparam
     |-- foundation.example.bicepparam
+    |-- management-vm.example.bicepparam   Windows management VM, example values only
     `-- azure-local.example.bicepparam
 ```
 
@@ -116,6 +119,20 @@ The table of each file lists every `param` of it. Keys with a `[]` are entries o
 | `actionGroupName` | `string` | `operations.monitoring.action_group` |
 | `alertEmailAddresses` | `array` | `operations.notifications.emails`, `operations.monitoring.alert_email` |
 | `keyVaults` | `keyVaultType[]` | `key_vaults[]` (name, subscription_id, resource_group, soft_delete_retention_days, allowed_ip_ranges) |
+
+### `main.management-vm.bicep`
+
+| Parameter | Type | infrastructure.yml key |
+|---|---|---|
+| `name` | `string` | `management_vm.name` |
+| `location` | `string` | `azure.location` |
+| `vmSize` | `string` | `management_vm.size` |
+| `adminUsername` | `string` | `management_vm.admin_username` |
+| `adminPassword` | `string` (secure) | `management_vm.admin_password` (a secret reference the caller reads; never a value in a file) |
+| `subnetResourceId` | `string` | `management_vm.subnet_id` |
+| `imageSku` | `string` | `management_vm.image_sku` |
+| `osDiskType` | `string` | `management_vm.os_disk_type` |
+| `tags` | `object` | `tags` |
 
 ### `main.azure-local.bicep`
 
@@ -264,6 +281,22 @@ The parameters that feed the instance module have the same keys as the table of 
 |---|---|---|
 | `managementGroups` | `managementGroupType[]` | `landing_zone.management_groups[]` |
 | `subscriptions` | `subscriptionType[]` | `landing_zone.subscriptions[]` |
+
+### `modules/management-vm.bicep`
+
+| Parameter | Type | infrastructure.yml key |
+|---|---|---|
+| `name` | `string` | `management_vm.name` |
+| `location` | `string` | `azure.location` |
+| `vmSize` | `string` | `management_vm.size` |
+| `adminUsername` | `string` | `management_vm.admin_username` |
+| `adminPassword` | `string` (secure) | `management_vm.admin_password` |
+| `subnetResourceId` | `string` | `management_vm.subnet_id` |
+| `imageSku` | `string` | `management_vm.image_sku` |
+| `osDiskType` | `string` | `management_vm.os_disk_type` |
+| `tags` | `object` | `tags` |
+| `enableEncryptionAtHost` | `bool` | none, a setting of the module |
+| `zone` | `int` | none, a setting of the module |
 
 ### `modules/nat-gateway.bicep`
 

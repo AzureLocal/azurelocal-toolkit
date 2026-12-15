@@ -85,8 +85,11 @@ Describe 'Bicep build (offline)' {
 
     It 'builds the parameter file <Name> against its template' -ForEach $script:DiscoveredParams -Skip:$script:SkipBuild {
         # The secrets of the example come from the environment: the build must work with none of them set.
+        # management-vm.example.bicepparam reads an admin password without a default; supply a dummy placeholder only for the build.
         $saved = @{}
         foreach ($v in 'AZL_VPN_SHARED_KEY', 'AZL_VPN_ROOT_CERTIFICATE_DATA') { $saved[$v] = [Environment]::GetEnvironmentVariable($v); [Environment]::SetEnvironmentVariable($v, $null) }
+        $saved['AZL_MANAGEMENT_VM_ADMIN_PASSWORD'] = [Environment]::GetEnvironmentVariable('AZL_MANAGEMENT_VM_ADMIN_PASSWORD')
+        [Environment]::SetEnvironmentVariable('AZL_MANAGEMENT_VM_ADMIN_PASSWORD', 'documentation-placeholder-not-a-secret')
         try { $result = Invoke-BicepCli -Arguments @('build-params', $Path, '--stdout') }
         finally { foreach ($v in $saved.Keys) { [Environment]::SetEnvironmentVariable($v, $saved[$v]) } }
         $result.ExitCode | Should -Be 0 -Because $result.Output

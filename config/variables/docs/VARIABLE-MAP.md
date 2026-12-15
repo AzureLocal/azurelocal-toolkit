@@ -10,16 +10,16 @@
 
 The machine-readable copy, one row per variable with every column, is [`reports/variable-map.csv`](../reports/variable-map.csv). This page shows the variables of `infrastructure.yml` in full; the variables owned by a tool and the older variables-file sections are summarised (their rows are in the CSV). The diagram of the same flow is [`variable-flow.drawio`](diagrams/variable-flow.drawio) ([PNG](diagrams/variable-flow.png)).
 
-Registry version 5.0.92. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
+Registry version 5.0.93. Sources of the scan: toolkit (this repository), sonar d1b7423, trailwright 7e058b9, ztp 5b75c9a.
 
 ## In numbers
 
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Keys of infrastructure.yml | 818 | 550 | 77 | 10 | 179 | 2 |
-| Owned by a tool (`tools.*`) | 5250 | 5047 | 0 | 0 | 203 | 0 |
+| Keys of infrastructure.yml | 829 | 550 | 77 | 10 | 190 | 2 |
+| Owned by a tool (`tools.*`) | 5255 | 5052 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7441 | 5599 | 88 | 10 | 1732 | 12 |
+| All registry leaves | 7457 | 5604 | 88 | 10 | 1743 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -62,6 +62,7 @@ The master `infrastructure.yml` is the one file every phase reads. Each phase re
 | `scenario` | 9 | 1 | 2 | 6 | 5 | 6 | 2 | 9 |
 | `azure` | 8 | 1 | 5 | 4 | 5 | 6 | 3 | 21 |
 | `key_vaults` |  |  | 1 |  | 3 | 3 |  | 3 |
+| `management_vm` |  |  |  |  |  |  |  |  |
 | `secrets` |  |  |  |  |  |  |  | 5 |
 | `cluster` | 9 |  |  | 1 | 1 | 11 | 1 | 4 |
 | `deployment` |  |  |  | 1 | 1 | 1 |  | 3 |
@@ -94,7 +95,7 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 94 | 0 | 282 |
 | pre-cluster-verification | Pre-cluster verification | 67 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1183 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1188 |
 | sonar | Sonar | 19 | 0 | 268 |
 | cicd-infra | Outside the flow | 90 | 0 | 972 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
@@ -472,7 +473,7 @@ Ranked by how many different tools read the key, then how many places in the cod
 
 Variables the registry documents that no tool in the scan reads by name. Each is either a key a coming phase will read, a key only the validator checks, or a name kept for compatibility. Nothing here is an error; it is the list to look at before you spend time filling a key in that nothing uses yet.
 
-### Placeholder: documented, not read by any tool in the scan (179)
+### Placeholder: documented, not read by any tool in the scan (190)
 
 | Variable | Tools | Provided by | Note |
 | --- | --- | --- | --- |
@@ -547,6 +548,17 @@ Variables the registry documents that no tool in the scan reads by name. Each is
 | `key_vaults[].purpose` | cicd_infra; trailwright; loadtools | operator by hand | documented in the registry; no tool in the scan reads it |
 | `key_vaults[].soft_delete_retention_days` | deployment; terraform | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `key_vaults[].allowed_ip_ranges` | terraform | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.name` |  | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.resource_group` |  | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.size` |  | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `management_vm.image_sku` |  | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `management_vm.os_disk_type` |  | operator by hand; default | documented in the registry; no tool in the scan reads it |
+| `management_vm.admin_username` |  | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.admin_password` |  | operator by hand; Key Vault reference (keyvault://) | documented in the registry; no tool in the scan reads it |
+| `management_vm.subnet_id` |  | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.toolkit_repository` |  | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.toolkit_path` |  | operator by hand | documented in the registry; no tool in the scan reads it |
+| `management_vm.wsl_distribution` |  | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `deployment.resume` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `deployment.require_os_configuration_report` | deployment | operator by hand; default | documented in the registry; no tool in the scan reads it |
 | `deployment.skip_preconditions` | deployment | operator by hand | documented in the registry; no tool in the scan reads it |
@@ -1515,6 +1527,22 @@ Grouped by section, in the order of the file. `req`: yes when the registry marks
 | `landing_zone.storage_accounts[].sku` | string | operator |  | infrastructure-helpers |  | read |
 | `landing_zone.storage_accounts[].purpose` | string | operator |  |  |  | placeholder |
 
+### management_vm
+
+| Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `management_vm.name` | string, required | operator |  |  |  | placeholder |
+| `management_vm.resource_group` | string (resource_group) | operator |  |  |  | placeholder |
+| `management_vm.size` | string, default `Standard_D4s_v5` | operator; default |  |  |  | placeholder |
+| `management_vm.image_sku` | string, default `2025-datacenter-azure-edition` | operator; default |  |  |  | placeholder |
+| `management_vm.os_disk_type` | string, default `Premium_LRS`, one of `Premium_LRS`, `StandardSSD_LRS`, `Standard_LRS` | operator; default |  |  |  | placeholder |
+| `management_vm.admin_username` | string | operator |  |  |  | placeholder |
+| `management_vm.admin_password` | string (kv_ref) | operator; Key Vault ref |  |  |  | placeholder |
+| `management_vm.subnet_id` | string | operator |  |  |  | placeholder |
+| `management_vm.toolkit_repository` | string | operator |  |  |  | placeholder |
+| `management_vm.toolkit_path` | string | operator |  |  |  | placeholder |
+| `management_vm.wsl_distribution` | string, default `Ubuntu` | operator; default |  |  |  | placeholder |
+
 ### network_devices
 
 | Path | Type, default, allowed | Provided by | Tools | Read by | Becomes | Status |
@@ -1956,7 +1984,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 1071 | 1071 | 0 |
+| arm_deployment | parameters | 1076 | 1076 | 0 |
 | arm_deployment | report_fields | 20 | 20 | 0 |
 | arm_deployment | run_settings | 43 | 43 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |

@@ -1,13 +1,13 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for infrastructure.yml for scenario.identity = active_directory with every variable. Schema 5.6.46. Scenario: identity=active_directory.
+# Template for infrastructure.yml for scenario.identity = active_directory with every variable. Schema 5.6.47. Scenario: identity=active_directory.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.46"
+  schema_version: "5.6.47"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
   # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation; default: "full"; used by: ztp, trailwright
   scope: "full"
@@ -2901,6 +2901,43 @@ devops:
     # (since 5.6.28) Traffic that passes the network rules of the state storage account: AzureServices (trusted Microsoft services), Logging, Metrics, or None.
     # default: ["AzureServices", "Logging", "Metrics"]; used by: terraform
     network_bypass: ["AzureServices", "Logging", "Metrics"]
+
+# Windows management virtual machine used for automation routes.
+# used by: 
+management_vm:
+  # Windows computer name for the management VM.
+  # required; used by: 
+  name: "vm-mgmt-01"
+  # Resource group for the management VM.
+  # used by: 
+  resource_group: "rg-mgmt-01"
+  # Azure VM size for the management VM.
+  # default: "Standard_D4s_v5"; used by: 
+  size: "Standard_D4s_v5"
+  # Windows Server image SKU for publisher MicrosoftWindowsServer, offer WindowsServer.
+  # default: "2025-datacenter-azure-edition"; used by: 
+  image_sku: "2025-datacenter-azure-edition"
+  # OS disk storage SKU for the management VM.
+  # one of: Premium_LRS | StandardSSD_LRS | Standard_LRS; default: "Premium_LRS"; used by: 
+  os_disk_type: "Premium_LRS"
+  # Local administrator username for the management VM.
+  # used by: 
+  admin_username: "mgmtadmin"
+  # Secret reference for the local administrator password.
+  # used by: 
+  admin_password: "keyvault://kv-example-01/management-vm-admin-password"
+  # Full Azure resource ID of the subnet to attach the management VM to.
+  # used by: 
+  subnet_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example-mgmt-01/providers/Microsoft.Network/virtualNetworks/vnet-example-01/subnets/snet-example-mgmt"
+  # The Git URL the setup script clones onto the VM (public URL, no credential).
+  # used by: 
+  toolkit_repository: "https://example.com/org/azurelocal-toolkit.git"
+  # The folder the toolkit is cloned into on the VM.
+  # used by: 
+  toolkit_path: "C:\\src\\azurelocal-toolkit"
+  # The WSL distribution that holds the Ansible control node.
+  # default: "Ubuntu"; used by: 
+  wsl_distribution: "Ubuntu"
 
 # Anything this schema doesn't define: settings for one environment or one tool, each under its own key (for example extensions.devops_runner...
 extensions: {}

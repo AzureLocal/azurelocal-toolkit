@@ -1222,6 +1222,25 @@ Part 1 of the implementation steps: the pipeline platform, the project and its s
 | `devops.state.container_soft_delete_days` | Days a deleted state container stays recoverable, 1 to 365 (Microsoft Learn: Soft delete for containers). (since 5.6.28) | integer | no / no | `30` |  | Your Azure foundation design (parts 1 and 2 of the implementation steps). | Trailwright |
 | `devops.state.network_bypass` | Traffic that passes the network rules of the state storage account: AzureServices (trusted Microsoft services), Logging, Metrics, or None. (since 5.6.28) | list of one of `AzureServices`, `Logging`, `Metrics`, `None` | no / no | `azureservices logging metrics` |  | Your Azure foundation design (parts 1 and 2 of the implementation steps). | Trailwright |
 
+### management_vm
+
+Windows management virtual machine used for automation routes.
+
+| Path | What it is | Type | Required: full / ztp | Default | Example | Where to get the value | Read by |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `management_vm` | Windows management virtual machine used for automation routes. | object | no / no |  |  |  | Trailwright |
+| `management_vm.name` | Windows computer name for the management VM. | string | if section is set / if section is set |  |  |  | Trailwright |
+| `management_vm.resource_group` | Resource group for the management VM. | resource group name | no / no |  |  |  | Trailwright |
+| `management_vm.size` | Azure VM size for the management VM. | string | no / no | `standard_d4s_v5` |  |  | Trailwright |
+| `management_vm.image_sku` | Windows Server image SKU for publisher MicrosoftWindowsServer, offer WindowsServer. | string | no / no | `2025-datacenter-azure-edition` |  |  | Trailwright |
+| `management_vm.os_disk_type` | OS disk storage SKU for the management VM. | one of `Premium_LRS`, `StandardSSD_LRS`, `Standard_LRS` | no / no | `premium_lrs` |  |  | Trailwright |
+| `management_vm.admin_username` | Local administrator username for the management VM. | string | no / no |  |  |  | Trailwright |
+| `management_vm.admin_password` (secret) | Secret reference for the local administrator password. | keyvault:// reference | no / no |  |  |  | Trailwright |
+| `management_vm.subnet_id` | Full Azure resource ID of the subnet to attach the management VM to. | string | no / no |  |  |  | Trailwright |
+| `management_vm.toolkit_repository` | The Git URL the setup script clones onto the VM (public URL, no credential). | string | no / no |  |  |  | Trailwright |
+| `management_vm.toolkit_path` | The folder the toolkit is cloned into on the VM. | string | no / no |  |  |  | Trailwright |
+| `management_vm.wsl_distribution` | The WSL distribution that holds the Ansible control node. | string | no / no | `ubuntu` |  |  | Trailwright |
+
 ### extensions
 
 Anything this schema doesn't define: settings for one environment or one tool, each under its own key (for example extensions.devops_runner).
