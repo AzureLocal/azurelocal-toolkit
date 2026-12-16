@@ -22274,6 +22274,22 @@ tools:
               area: "scripts/common/pipeline-runner/Install-PipelineRunner.ps1"
               properties:
                 ConfigB64: {"name":"ConfigB64","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunner.ps1","description":"Install-PipelineRunner.ps1. Config b64 (no help text for this parameter)."}
+            scripts_common_pipeline_runner_Install_PipelineRunnerWindows_ps1_generated:
+              type: object
+              area: "scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1"
+              properties:
+                Base: {"name":"Base","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Base (no help text for this parameter). The default in the script looks like an environment value (absolute path on a drive of this machine) and is not registered here; the script should read it from the infrastructure file."}
+                GitHubRepository: {"name":"GitHubRepository","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Git hub repository (no help text for this parameter)."}
+                ScmUrl: {"name":"ScmUrl","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Scm url (no help text for this parameter)."}
+                Labels: {"name":"Labels","type":"string","declared_type":"string","default":"azl,windows","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Labels (no help text for this parameter)."}
+                VaultName: {"name":"VaultName","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Vault name (no help text for this parameter)."}
+                SecretName: {"name":"SecretName","type":"string","declared_type":"string","default":"github-runner-registration-credential","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Secret name (no help text for this parameter)."}
+                IdentityClientId: {"name":"IdentityClientId","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Identity client id (no help text for this parameter)."}
+                RunnerVersion: {"name":"RunnerVersion","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Runner version (no help text for this parameter)."}
+                RunnerSha256: {"name":"RunnerSha256","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Runner sha256 (no help text for this parameter)."}
+                AzPsVersion: {"name":"AzPsVersion","type":"string","declared_type":"string","default":"","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Az ps version (no help text for this parameter)."}
+                TerraformVersion: {"name":"TerraformVersion","type":"string","declared_type":"string","default":"1.7.2","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Terraform version (no help text for this parameter)."}
+                Register: {"name":"Register","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunnerWindows.ps1","description":"Install-PipelineRunnerWindows.ps1. Register switch (no help text for this parameter)."}
             scripts_common_reset_Reset_AzureLocalDeployment_ps1_generated:
               type: object
               area: "scripts/common/reset/Reset-AzureLocalDeployment.ps1"
