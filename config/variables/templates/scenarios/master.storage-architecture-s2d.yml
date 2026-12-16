@@ -1202,6 +1202,9 @@ identity:
       # (since 5.6.40) Where the domain join puts the computer objects of the nodes. cluster_ou (default): the join uses ou_path, and pre-cluster check ID-AD-008...
       # one of: default_container | cluster_ou; default: "cluster_ou"; used by: os_configuration
       node_placement: "cluster_ou"
+      # (since 5.6.47) When the nodes join the domain. os_configuration (default): the DomainJoin step of the OS configuration joins every node before the pre-clu...
+      # one of: os_configuration | deployment; default: "os_configuration"; used by: os_configuration, deployment, monitoring
+      join_timing: "os_configuration"
       # true: before the deployment, a machine already joined to this domain but sitting in another OU is moved into ou_path. false (default): it i...
       # default: false; used by: os_configuration
       allow_ou_move: false

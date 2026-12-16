@@ -871,11 +871,13 @@ Add-VfIdCheck -Id 'ID-AD-010' -Title 'Domain join state of the nodes: workgroup,
     Invoke-VfIdCheck $Context {
         $lcm = Get-VfIdLcm $Context
         $yymm = Get-VfIdTargetVersionYymm $Context
+        # identity.active_directory.join_options.join_timing: deployment means the cluster deployment joins the nodes, so a workgroup node is the expected state.
+        $timing = [string](Get-AzlProp (Get-AzlProp (Get-VfIdInfra $Context) 'identity.active_directory') 'join_options.join_timing' 'os_configuration')
         Invoke-VfIdPerNode -Context $Context -Body {
             param($Name, $D)
             $joined = [bool](Get-AzlProp $D 'partOfDomain' $false)
             $domain = [string](Get-AzlProp $D 'domain' '')
-            if (-not $joined) { New-VfIdResult Passed "$Name is in the workgroup '$domain'. Learn: if the machines are not domain joined beforehand, they are joined to the domain during the deployment." -Node $Name -Evidence 'workgroup'; return }
+            if (-not $joined) { New-VfIdResult Passed "$Name is in the workgroup '$domain'. Learn: if the machines are not domain joined beforehand, they are joined to the domain during the deployment$(if ($timing -eq 'deployment') { ' (join_timing is deployment, so this is the expected state)' })." -Node $Name -Evidence "workgroup$(if ($timing -eq 'deployment') { '; join_timing=deployment' })"; return }
             if ($domain -ine $lcm.Domain) { New-VfIdResult Failed "$Name is joined to the domain $domain, not to $($lcm.Domain) of the file." "Remove-Computer -WorkgroupName WORKGROUP -Restart on the node, or fix identity.active_directory.domain_fqdn." -Node $Name -Evidence "domain=$domain"; return }
             $problems = @(); $remedy = @()
             if ($yymm -gt 0 -and $yymm -lt 2604) { $problems += "domain join before the deployment is supported from version 2604, and the target is $yymm"; $remedy += 'Remove-Computer -WorkgroupName WORKGROUP -Restart (the deployment joins the machine itself), or target 2604 or later' }

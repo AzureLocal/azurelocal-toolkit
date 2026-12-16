@@ -359,6 +359,22 @@
                   "description": "A Key Vault secret reference. The toolkit reads it on the machine that runs the OS configuration, passes it to the node as a secret and never writes it to disk, a log, the event feed or the report. (since 5.5)"
                 }
               }
+            },
+            "join_options": {
+              "description": "How the OS configuration run joins the machines to the domain. Optional. (since 5.5)",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "join_timing": {
+                  "description": "Schema 5.6.47. When the nodes join the domain. os_configuration (default): the DomainJoin step of the OS configuration joins every node before the pre-cluster verification, using the LCM credential and ou_path (or the default Computers container with node_placement default_container). deployment: the OS configuration skips the DomainJoin step (the nodes stay workgroup), and the cluster deployment joins the nodes during its validation, from the domain, OU and deployment-user parameters the ARM template already carries. With deployment, the pre-cluster verification treats workgroup nodes as the expected state, and Sonar connects to the nodes with the local administrator until the deployment joins them.",
+                  "type": "string",
+                  "default": "os_configuration",
+                  "enum": [
+                    "os_configuration",
+                    "deployment"
+                  ]
+                }
+              }
             }
           }
         }

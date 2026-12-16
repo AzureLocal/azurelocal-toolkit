@@ -1284,6 +1284,15 @@
                     "cluster_ou"
                   ]
                 },
+                "join_timing": {
+                  "description": "Schema 5.6.47. When the nodes join the domain. os_configuration (default): the DomainJoin step of the OS configuration joins every node before the pre-cluster verification, using the LCM credential and ou_path (or the default Computers container with node_placement default_container). deployment: the OS configuration skips the DomainJoin step (the nodes stay workgroup), and the cluster deployment joins the nodes during its validation, from the domain, OU and deployment-user parameters the ARM template already carries. With deployment, the pre-cluster verification treats workgroup nodes as the expected state, and Sonar connects to the nodes with the local administrator until the deployment joins them.",
+                  "type": "string",
+                  "default": "os_configuration",
+                  "enum": [
+                    "os_configuration",
+                    "deployment"
+                  ]
+                },
                 "allow_ou_move": {
                   "description": "true: before the deployment, a machine already joined to this domain but sitting in another OU is moved into ou_path. false (default): it is reported as blocked and left where it is. Microsoft does not support moving the computer objects to another OU after the deployment, so a machine that is already part of a cluster is never moved, whatever this says. (since 5.5)",
                   "type": "boolean",

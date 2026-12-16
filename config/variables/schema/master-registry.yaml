@@ -297,7 +297,7 @@
 # 1. METADATA
 # =============================================================================
 _metadata:
-  version: "5.0.93"
+  version: "5.0.94"
   schema_version: "5.0.0"
   infrastructure_schema_version: "5.6.47"
   last_updated: "2026-12-14"
@@ -306,6 +306,9 @@ _metadata:
     - name: "AzureLocal Cloud Team Team"
       email: "AzureLocalCloud@Azure Local Cloud.com"
   change_log:
+    - date: "2026-12-15"
+      version: "5.0.94"
+      change: "New key identity.active_directory.join_options.join_timing (infrastructure schema 5.6.47; optional, default os_configuration, so a file of any 5.6 version stays valid). os_configuration (default): the DomainJoin step of the OS configuration joins every node before the pre-cluster verification, as before. deployment: the OS configuration skips the DomainJoin step (the nodes stay workgroup) and the cluster deployment joins the nodes during its validation from the domain, OU and deployment-user parameters the ARM template already carries; the pre-cluster verification treats workgroup nodes as the expected state, and Sonar connects with the local administrator until the deployment joins them."
     - date: "2026-12-14"
       version: "5.0.93"
       change: "Added the management_vm section (Windows management VM for the automation routes: name, resource_group, size, image_sku, os_disk_type, admin_username, admin_password as a secret reference, subnet_id, toolkit_repository, toolkit_path, wsl_distribution). Infrastructure schema 5.6.47: an optional new section, no existing key changed."
@@ -2558,6 +2561,15 @@ identity:
             example: cluster_ou
             since: "5.6.40"
             used_by: [os_configuration]
+          join_timing:
+            description: "Schema 5.6.47. When the nodes join the domain. os_configuration (default): the DomainJoin step of the OS configuration joins every node before the pre-cluster verification, using the LCM credential and ou_path (or the default Computers container with node_placement default_container). deployment: the OS configuration skips the DomainJoin step (the nodes stay workgroup), and the cluster deployment joins the nodes during its validation, from the domain, OU and deployment-user parameters the ARM template already carries. With deployment, the pre-cluster verification treats workgroup nodes as the expected state, and Sonar connects to the nodes with the local administrator until the deployment joins them."
+            type: string
+            required: false
+            default: os_configuration
+            enum: [os_configuration, deployment]
+            example: os_configuration
+            since: "5.6.47"
+            used_by: [os_configuration, deployment, monitoring]
           allow_ou_move:
             description: "true: before the deployment, a machine already joined to this domain but sitting in another OU is moved into ou_path. false (default): it is reported as blocked and left where it is. Microsoft does not support moving the computer objects to another OU after the deployment, so a machine that is already part of a cluster is never moved, whatever this says. (since 5.5)"
             type: boolean

@@ -1580,6 +1580,22 @@
                 }
               }
             },
+            "join_options": {
+              "description": "How the OS configuration run joins the machines to the domain. Optional. (since 5.5)",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "join_timing": {
+                  "description": "Schema 5.6.47. When the nodes join the domain. os_configuration (default): the DomainJoin step of the OS configuration joins every node before the pre-cluster verification, using the LCM credential and ou_path (or the default Computers container with node_placement default_container). deployment: the OS configuration skips the DomainJoin step (the nodes stay workgroup), and the cluster deployment joins the nodes during its validation, from the domain, OU and deployment-user parameters the ARM template already carries. With deployment, the pre-cluster verification treats workgroup nodes as the expected state, and Sonar connects to the nodes with the local administrator until the deployment joins them.",
+                  "type": "string",
+                  "default": "os_configuration",
+                  "enum": [
+                    "os_configuration",
+                    "deployment"
+                  ]
+                }
+              }
+            },
             "use_gmsa": {
               "description": "Whether the instance uses group managed service accounts. Default false. Learn 2611 does not require a KDS root key for Azure Local (the Active Directory preparation never mentions one); a KDS root key matters only for gMSA, so the pre-cluster verification (ID-AD-012) checks it only when this is true. (since 5.6)",
               "type": "boolean",

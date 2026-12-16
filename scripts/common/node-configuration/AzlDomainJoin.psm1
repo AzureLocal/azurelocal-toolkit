@@ -112,13 +112,16 @@ function Get-AzlDomainJoinSpec {
     # Missing or unknown means production (fail closed).
     if ($class -notin 'lab', 'test', 'dev', 'production', 'dmz') { $class = 'production' }
     [pscustomobject]@{
-        Applicable        = ([string](Get-AzlProp $Infrastructure 'scenario.identity' '') -eq 'active_directory')
+        # identity.active_directory.join_options.join_timing: deployment skips this step entirely (the cluster deployment joins the nodes during its validation).
+        Applicable        = (([string](Get-AzlProp $Infrastructure 'scenario.identity' '')) -eq 'active_directory') -and ([string](Get-AzlProp $ad 'join_options.join_timing' 'os_configuration')) -ne 'deployment'
         Domain            = $domain
         Netbios           = $netbios
         # identity.active_directory.join_options.node_placement: default_container joins with no -OUPath (the computer object goes to the default Computers container);
         # cluster_ou (the default) joins into ou_path. ou_path stays the OU of the deployment either way (ARM adouPath).
         OuPath            = $(if ([string](Get-AzlProp $ad 'join_options.node_placement' 'cluster_ou') -eq 'default_container') { '' } else { [string](Get-AzlProp $ad 'ou_path' '') })
         DomainControllers = $dcs
+        # identity.active_directory.join_options.join_timing: deployment means the cluster deployment joins the nodes (the OS configuration skips the DomainJoin step).
+        JoinTiming        = [string](Get-AzlProp $ad 'join_options.join_timing' 'os_configuration')
         Username          = $user
         PasswordRef       = $ref
         CredentialSource  = $source
@@ -400,7 +403,7 @@ function Get-AzlDomainJoinPlanItem {
     $n = [string]$Spec.Name
     $dj = Get-AzlProp $Spec 'DomainJoin'
     if (-not $dj -or -not $dj.Applicable) {
-        return , (New-DjPlanItem $n 'domain membership' 'local identity' 'no domain' Skipped 'not applicable: local identity (scenario.identity is not active_directory), so the node is not joined to a domain.')
+        if ($dj -and $dj.JoinTiming -eq 'deployment') {             return , (New-DjPlanItem $n 'domain membership' 'workgroup (expected)' 'joined by the deployment' Skipped 'not applicable: join_timing is deployment, so the cluster deployment joins the nodes during its validation; the OS configuration leaves the nodes in a workgroup.')         }         return , (New-DjPlanItem $n 'domain membership' 'local identity' 'no domain' Skipped 'not applicable: local identity (scenario.identity is not active_directory), so the node is not joined to a domain.')
     }
     $want = if ($dj.OuPath) { "$($dj.Domain), OU $($dj.OuPath)" } else { "$($dj.Domain), default Computers container" }
     $ds = Get-AzlProp $State 'domainJoin'
