@@ -22274,6 +22274,17 @@ tools:
               area: "scripts/common/pipeline-runner/Install-PipelineRunner.ps1"
               properties:
                 ConfigB64: {"name":"ConfigB64","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/pipeline-runner/Install-PipelineRunner.ps1","description":"Install-PipelineRunner.ps1. Config b64 (no help text for this parameter)."}
+            scripts_common_reset_Reset_AzureLocalDeployment_ps1_generated:
+              type: object
+              area: "scripts/common/reset/Reset-AzureLocalDeployment.ps1"
+              properties:
+                InfrastructureFile: {"name":"InfrastructureFile","type":"string","declared_type":"string","required":"Y","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. Infrastructure file (no help text for this parameter)."}
+                Mode: {"name":"Mode","type":"string","declared_type":"string","default":"Plan","enum":["Plan","Apply"],"required":"N","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. Mode (no help text for this parameter)."}
+                ScenarioStatePath: {"name":"ScenarioStatePath","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. Scenario state path (no help text for this parameter)."}
+                RemoveOu: {"name":"RemoveOu","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. Remove ou switch (no help text for this parameter)."}
+                RemoveLcmUser: {"name":"RemoveLcmUser","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. Remove lcm user switch (no help text for this parameter)."}
+                ReportDirectory: {"name":"ReportDirectory","type":"string","declared_type":"string","required":"N","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. Report directory (no help text for this parameter)."}
+                WhatIf: {"name":"WhatIf","type":"boolean","declared_type":"switch","required":"N","read_at":"scripts/common/reset/Reset-AzureLocalDeployment.ps1","description":"Reset-AzureLocalDeployment.ps1. What if switch (no help text for this parameter)."}
             scripts_common_utilities_helpers_Connect_AzureCliSession_ps1_generated:
               type: object
               area: "scripts/common/utilities/helpers/Connect-AzureCliSession.ps1"
