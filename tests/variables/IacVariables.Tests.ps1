@@ -60,7 +60,7 @@ BeforeAll {
 
 Describe 'Every Terraform variable is registered' {
     It 'the variables of <_> are registered, and every registered variable is declared' -ForEach @(
-        'src/terraform/environments/azure-local/variables.tf', 'src/terraform/environments/azure-local-cluster/variables.tf', 'src/terraform/environments/cicd-infra/variables.tf', 'src/terraform/backend/variables.tf',
+        'src/terraform/environments/azure-local/variables.tf', 'src/terraform/environments/azure-local-cluster/variables.tf', 'src/terraform/environments/cicd-infra/variables.tf', 'src/terraform/environments/pipeline-runner/variables.tf', 'src/terraform/backend/variables.tf',
         'src/terraform/modules/landing-zone/variables.tf', 'src/terraform/modules/networking/variables.tf', 'src/terraform/modules/identity/variables.tf',
         'src/terraform/modules/monitoring/variables.tf', 'src/terraform/modules/security/variables.tf', 'src/terraform/modules/compute/variables.tf',
         'src/terraform/modules/cicd-runner/variables.tf', 'src/terraform/modules/resource-providers/variables.tf', 'src/terraform/modules/cost-budgets/variables.tf',
@@ -76,7 +76,7 @@ Describe 'Every Terraform variable is registered' {
 
     It 'finds every variables.tf under src/terraform (a new one must be listed above)' {
         $found = @(Get-ChildItem (Join-Path $script:Repo 'src\terraform') -Recurse -Filter variables.tf -File | Where-Object { $_.FullName -notmatch '\\\.terraform\\' } | ForEach-Object { Get-RelativePath $_.FullName })
-        $found.Count | Should -Be 15
+        $found.Count | Should -Be 16
     }
 
     It 'the backend settings of the cicd-infra example are the registered ones' {

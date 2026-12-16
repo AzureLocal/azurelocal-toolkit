@@ -1,28 +1,31 @@
-subscription_id       = "00000000-0000-0000-0000-000000000000"
-tenant_id             = "00000000-0000-0000-0000-000000000000"
-location              = "example-region"
-resource_group_name   = "rg-example-devops-01"
-create_resource_group = true
+# Example values only (commented): a value in an extra .tfvars file overrides the generated terraform.tfvars.json.
+# The real values come from infrastructure.yml through New-IacVariableFiles.ps1.
 
-name_prefix           = "example-runner"
-managed_identity_name = "id-example-runner-01"
-vm_size               = "Standard_D4s_v5"
-admin_username        = "azlrunner"
-admin_ssh_public_key  = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA example"
+# subscription_id       = "00000000-0000-0000-0000-000000000000"
+# tenant_id             = "00000000-0000-0000-0000-000000000000"
+# location              = "example-region"
+# resource_group_name   = "rg-example-devops-01"
+# create_resource_group = true
 
-github_repository   = "example-owner/example-repository"
-github_environments = ["operations", "deploy"]
+# name_prefix           = "example-runner"
+# managed_identity_name = "id-example-runner-01"
+# vm_size               = "Standard_D4s_v5"
+# admin_username        = "azlrunner"
+# admin_ssh_public_key  = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA example"
 
-key_vault_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example-devops-01/providers/Microsoft.KeyVault/vaults/kv-example-devops-01"
+# github_repository   = "example-owner/example-repository"
+# github_environments = ["operations", "deploy"]
 
-create_network          = true
-network_address_space   = ["192.0.2.0/24"]
-subnet_address_prefixes = ["192.0.2.0/25"]
+# key_vault_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-example-devops-01/providers/Microsoft.KeyVault/vaults/kv-example-devops-01"
 
-runner_labels  = ["azl", "linux"]
-runner_version = "2.329.0"
-runner_sha256  = ""
+# create_network          = true
+# network_address_space   = ["192.0.2.0/24"]
+# subnet_address_prefixes = ["192.0.2.0/25"]
 
-extra_outbound_cidrs = ["198.51.100.0/24"]
-role_assignments     = []
-tags                 = { environment = "example" }
+# runner_labels  = ["azl", "linux"]
+# runner_version = "2.329.0"
+# runner_sha256  = ""
+
+# extra_outbound_cidrs = ["198.51.100.0/24"]
+# role_assignments     = []
+# tags                 = { environment = "example" }

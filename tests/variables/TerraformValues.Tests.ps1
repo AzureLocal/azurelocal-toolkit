@@ -100,7 +100,32 @@ BeforeAll {
         @{ Argument = 'id'; Pattern = '^main$'; Reason = 'The for_each key of the single NAT gateway module instance (a name inside the module, not a resource name).' }
         @{ Argument = 'sku'; Pattern = '^Basic$'; Reason = 'Basic is the default Azure Bastion SKU (Microsoft Learn: About Azure Bastion configuration settings), used only when landing_zone.connectivity.bastion.sku is empty.' }
         @{ Argument = 'create_public_ip'; Pattern = '^false$'; Reason = 'The Bastion public IP is the azurerm_public_ip of the module (Standard and Static); the AVM module must not create a second one.' }
-    )
+            # ---- pipeline-runner root (src/terraform/environments/pipeline-runner): the values are fixed by Azure, GitHub or this root's naming convention
+        @{ Argument = '*'; Pattern = '^(DnsPlatformTcp|DnsPlatformUdp|HttpInternet|HttpsInternet|DenyOtherOutbound|ExtraHttps\d+)$'; Reason = 'NSG rule names of the runner subnet: the Azure platform DNS, internet HTTPS/HTTP and default-deny rules the root creates (the same names the toolkit PowerShell NSG scripts use).' }
+        @{ Argument = '*'; Pattern = '^(53|80|443|4096)$'; Reason = 'Ports of the runner NSG rules: DNS 53 (Azure platform DNS), HTTP 80 and HTTPS 443 (outbound to Azure and the package feeds), 4096 the lowest priority for the default deny. Fixed by the protocols and the Azure NSG priority range.' }
+        @{ Argument = '*'; Pattern = '^(Tcp|Udp|\*)$'; Reason = 'Protocols of the runner NSG rules: DNS runs TCP and UDP, the web rules TCP, the default deny any (*).' }
+        @{ Argument = '*'; Pattern = '^(AzurePlatformDNS|Internet|AzureActiveDirectory|AzureCloud|KeyVault|Storage)$'; Reason = 'Azure service tags of the runner NSG rules: the destination prefixes Microsoft defines (Azure platform DNS, the internet, and the tags of the services the runner reaches).' }
+        @{ Argument = '*'; Pattern = '^(110|111|200|210|300|4096|\d{3})$'; Reason = 'NSG rule priorities of the runner root: 100-series for the platform rules, 200/210 for the tag rules, 300+n for the extra CIDRs, 4096 the default deny. Fixed by the Azure NSG priority range (100-4096) and this root''s rule layout.' }
+        @{ Argument = '*'; Pattern = '^(github-|-nsg|-vnet|-subnet)$'; Reason = 'Name parts of the runner root''s resources: the federated credential name prefix github-, and the -nsg/-vnet/-subnet suffixes of the runner network resources. The naming convention of this root (the prefix itself comes from name_prefix).' }
+        @{ Argument = '*'; Pattern = '^(repo:|:environment:)$'; Reason = 'Parts of the GitHub OIDC subject format repo:<owner>/<repo>:environment:<name>: fixed by the GitHub Actions OIDC protocol (the values come from github_repository and github_environments).' }
+        @{ Argument = 'role_definition_name'; Pattern = '^Key Vault Secrets User$'; Reason = 'The Azure RBAC role name the runner identity needs on the registration vault: a fixed Azure role definition name (Microsoft Learn: Key Vault Secrets User).' }
+        @{ Argument = '*'; Pattern = '^(runner|subnet|primary)$'; Reason = 'Map keys of the runner root: the subnet key of the VNet module, the runner key of its subnets map, and the primary keys of the VM module NIC and IP configuration maps. Fixed by this root''s module call shape.' }
+        @{ Argument = '*'; Pattern = '^(Https|ExtraHttps)$'; Reason = 'Name prefixes of the runner NSG rules for the service tags and the extra CIDRs: Https<ServiceTag> and ExtraHttps<n>, the naming convention of this root (the same names the toolkit PowerShell NSG scripts use).' }
+        @{ Argument = 'type'; Pattern = '^Microsoft\.Network/virtualNetworks/subnets@2024-05-01$'; Reason = 'The azapi resource type and API version of the existing-subnet data read: fixed by the Azure resource provider (Microsoft.Network) and the API version this root pins.' }
+        @{ Argument = 'name'; Pattern = '^-vm$'; Reason = 'The -vm suffix of the runner VM name: the naming convention of this root (the prefix comes from name_prefix).' }
+        @{ Argument = 'publisher'; Pattern = '^Canonical$'; Reason = 'The Ubuntu LTS Marketplace image publisher of the runner VM (Microsoft Learn: Find and use Azure Marketplace VM images).' }
+        @{ Argument = 'offer'; Pattern = '^ubuntu-24_04-lts$'; Reason = 'The Ubuntu 24.04 LTS Marketplace offer of the runner VM image: the LTS release the runner bootstrap targets.' }
+        @{ Argument = 'sku'; Pattern = '^server$'; Reason = 'The server SKU of the Ubuntu 24.04 LTS Marketplace image: the runner needs no desktop.' }
+        @{ Argument = 'version'; Pattern = '^latest$'; Reason = 'The runner VM image tracks the latest Ubuntu 24.04 LTS patch of the Marketplace.' }
+        @{ Argument = 'caching'; Pattern = '^ReadWrite$'; Reason = 'The OS disk caching of the runner VM: ReadWrite, the Azure OS disk default (Microsoft Learn: VM disk caching).' }
+        @{ Argument = 'storage_account_type'; Pattern = '^Premium_LRS$'; Reason = 'The OS disk type of the runner VM: premium SSD, the disk the AVM module default gives a Linux runner.' }
+        @{ Argument = 'system_assigned'; Pattern = '^false$'; Reason = 'The runner VM identity is the user-assigned identity of module.identity only; no system-assigned identity.' }
+        @{ Argument = 'name'; Pattern = '^-nic$'; Reason = 'The -nic suffix of the runner NIC name: the naming convention of this root (the prefix comes from name_prefix).' }
+        @{ Argument = 'name'; Pattern = '^primary$'; Reason = 'The IP configuration name inside the AVM VM module input: the module call shape of this root (one NIC, one IP configuration, both primary).' }
+        @{ Argument = '*'; Pattern = '^/\.\./\.\./\.\./\.\./scripts/common/pipeline-runner/Install-PipelineRunner\.ps1$'; Reason = 'The relative path from this root to the toolkit bootstrap script Install-PipelineRunner.ps1: fixed by the repository layout.' }
+        @{ Argument = 'os_type'; Pattern = '^Linux$'; Reason = 'The runner VM is Linux: the GitHub Actions runner and its bootstrap are Linux (the root exists to build the Linux runner).' }
+        @{ Argument = 'disable_password_authentication'; Pattern = '^true$'; Reason = 'SSH-key-only sign-in on the runner VM: the root takes admin_ssh_public_key and disables password authentication, the security baseline of this root.' }
+)
 
     # Hard-coded cloud DNS suffixes (rule E): each depends on the cloud.
     $script:CloudSuffix = '(vault\.azure\.net|vault\.usgovcloudapi\.net|vault\.azure\.cn|core\.windows\.net|core\.usgovcloudapi\.net|core\.chinacloudapi\.cn|management\.azure\.com|management\.usgovcloudapi\.net|login\.microsoftonline\.com|login\.microsoftonline\.us|database\.windows\.net|azurecr\.io)'
