@@ -630,8 +630,6 @@ function Get-GuardNicInfo($a) {
 }
 function Clear-GuardNic($a) {
     Get-NetRoute -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction Stop
-    # IPv4 autoconfiguration off as well as DHCP: otherwise Windows keeps assigning a link-local (169.254) address to the port.
-    Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $a.InterfaceGuid) -Name IPAutoconfigurationEnabled -Value 0 -Type DWord -ErrorAction Stop
     Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction Stop
 }
 # The restore is always a STATIC configuration built from the snapshot (a DHCP lease is never relied on to come back).
@@ -887,6 +885,8 @@ function New-GuardRealOps {
                 $a = Get-GuardAdapter ([string]$i.mac); if (-not $a) { throw ('No port with MAC ' + $i.mac) }
                 Set-NetIPInterface -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -Dhcp Disabled -ErrorAction Stop
                 Clear-GuardNic $a
+                Restart-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop
+                Start-Sleep -Seconds 15
             }
             'nic-disable' { $a = Get-GuardAdapter ([string]$i.mac); if (-not $a) { throw ('No port with MAC ' + $i.mac) }; Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop }
             'nic-rename' { Set-GuardAdapterName ([string]$i.mac) ([string]$i.name) }
@@ -949,9 +949,13 @@ function New-GuardRealOps {
             }
             'icmp' { foreach ($n in 'FPS-ICMP4-ERQ-In', 'FPS-ICMP6-ERQ-In') { if (@($snap.rules) -notcontains $n) { Disable-NetFirewallRule -Name $n -ErrorAction SilentlyContinue } }; return $false }
             'ntp' {
-                $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
-                Set-ItemProperty -Path $key -Name Type -Value ([string]$snap.type) -ErrorAction Stop
-                Set-ItemProperty -Path $key -Name NtpServer -Value ([string]$snap.peers) -ErrorAction Stop
+                # The previous settings go back through w32tm, never by writing the registry.
+                $flags = switch ([string]$snap.type) { 'NT5DS' { 'domhier' } 'NTP' { 'manual' } 'AllSync' { 'all' } default { 'no' } }
+                $w32 = @('/config', "/syncfromflags:$flags")
+                if ([string]$snap.peers) { $w32 += "/manualpeerlist:$([string]$snap.peers)" }
+                $w32 += '/update'
+                & w32tm.exe @w32 | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw ('w32tm could not restore the time settings (exit ' + $LASTEXITCODE + ')') }
                 Restart-Service w32time -ErrorAction Stop
                 return $false
             }

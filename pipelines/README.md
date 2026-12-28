@@ -241,9 +241,9 @@ when the verdict is not Pass**.
 - GitLab CI: `gitlab/stages/pre-cluster-verification.yml` (job `pre-cluster-verify`; the manual job `pre-cluster-verify-changes` in the protected environment of `AZL_ENVIRONMENT_ARM_DEPLOYMENT`).
 - Azure DevOps: `azure-devops/pre-cluster-verification.yml` (stage `Verify`; stage `VerifyWithChanges`, a deployment job in the environment named by the variable `AZL_ENVIRONMENT_ARM_DEPLOYMENT` of `azure-devops/variables/approval-environments.yml`: a variable of a YAML file, bound when the pipeline is compiled, so whoever queues the run cannot choose an environment that has no approval. While it is empty the stage `ApprovalEnvironmentNotSet` fails and nothing is changed).
 
-The read-only job runs Plan or Verify. The two changes the gate can make, `-Fix` (it registers the mandatory resource providers that are not
-registered: Azure side only) and `-InstallEnvironmentChecker` (the Environment Checker on the nodes for the run, removed again at the end), run
-only in the second, approved job, selected by the inputs `fix` and `install_environment_checker`. A Skipped check blocks the verdict; the input
+The read-only job runs Plan or Verify. The one change the gate can make, `-Fix` (it registers the mandatory resource providers that are not
+registered: Azure side only), runs only in the second, approved job, selected by the input `fix`. The Environment Checker is part of the Azure
+Local image: no pipeline installs or removes it on a node. A Skipped check blocks the verdict; the input
 `accept_skipped` (ids, comma separated) accepts it and the report records that you did.
 
 The script writes its result where the ARM run reads it: `deployment.pre_cluster_verification_report_directory`, else `arm-report/verification/live` in

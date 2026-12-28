@@ -109,6 +109,8 @@ BeforeAll {
 Describe 'OS configuration run' {
 BeforeEach {
     Clear-Fake
+    # One node after the other: the fakes below are mocks of this runspace. The parallel apply has its own tests.
+    InModuleScope AzlOsConfigurationRun { $script:ApplyThrottleDefault = 1; $script:ApplyRunspaceSetup = '' }
     Mock -ModuleName AzlOsConfigurationRun Invoke-AzlSetNodeConfiguration { New-FakeSetResult $Parameters }
     Mock -ModuleName AzlOsConfigurationRun Test-AzlAzureSignedIn { $true }
     Mock -ModuleName AzlOsConfigurationRun Test-AzlWinRmPort { [bool]$global:AzlPortAnswers -or ($global:AzlOpened -contains $Address) }
@@ -393,6 +395,56 @@ Describe 'A guarded change that ended Unknown is not a converged node' {
         $infra = Get-TestInfra { param($d) $d.scenario.os_install = 'simplified' }
         $null = Invoke-Run -Infra $infra -Handoff (Get-TestHandoffDirectory) -Mode Apply
         foreach ($c in $global:AzlCalls) { $c.Params.ContainsKey('ReconcileChangeId') | Should -BeFalse }
+    }
+}
+
+Describe 'The run: nodes applied at the same time (issue 31)' {
+    BeforeEach {
+        $script:Marker = Join-Path $TestDrive "par-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
+        $null = New-Item -ItemType Directory -Path $script:Marker
+        $global:AzlMarker = $script:Marker
+        Mock -ModuleName AzlOsConfigurationRun Invoke-AzlSetNodeConfiguration {
+            foreach ($f in Get-ChildItem -LiteralPath $global:AzlMarker -Filter '*.applied') { [void]$global:AzlApplied.Add($f.BaseName) }
+            New-FakeSetResult $Parameters
+        }
+        # The fake of a parallel runspace: an apply says it started and then waits for the other node's apply to start, so it only succeeds when both run at once.
+        InModuleScope AzlOsConfigurationRun -Parameters @{ Marker = $script:Marker } {
+            param($Marker)
+            $script:ApplyThrottleDefault = 0
+            $script:ApplyRunspaceSetup = @'
+function script:Invoke-AzlSetNodeConfiguration {
+    param($Parameters, $EventContext, $EventRecord, $EventPhase)
+    $name = $Parameters.Node[0]
+    Set-Content -LiteralPath (Join-Path '__DIR__' "$name.started") -Value '1'
+    $end = [datetime]::UtcNow.AddSeconds(30)
+    while (@(Get-ChildItem -LiteralPath '__DIR__' -Filter '*.started').Count -lt 2 -and [datetime]::UtcNow -lt $end) { Start-Sleep -Milliseconds 100 }
+    if (@(Get-ChildItem -LiteralPath '__DIR__' -Filter '*.started').Count -lt 2) { return [pscustomobject]@{ ExitCode = 1; Error = 'the other node never started'; Unknown = $false; Report = $null } }
+    Set-Content -LiteralPath (Join-Path '__DIR__' "$name.applied") -Value '1'
+    $entry = [pscustomobject]@{ name = $name; restarted = $false; changes = @([pscustomobject]@{ Pass = 1; Id = 'Dns'; Status = 'changed'; Detail = 'set' }) }
+    [pscustomobject]@{ ExitCode = 0; Error = ''; Unknown = $false; Report = [pscustomobject]@{ nodes = @($entry) } }
+}
+'@.Replace('__DIR__', $Marker)
+        }
+    }
+
+    It 'applies both nodes at once, then verifies each, and both converge' {
+        $r = Invoke-Run -Infra (Get-TestInfra) -Handoff (Get-TestHandoffDirectory) -Mode Apply
+        @($r.Records | ForEach-Object { $_.errors }) | Should -BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath $script:Marker -Filter '*.applied').Count | Should -Be 2
+        @($r.Records | Where-Object { $_.converged }).Count | Should -Be 2
+        @($r.Records | ForEach-Object { @($_.changes).Count }) | Should -Be @(1, 1)
+        $r.ExitCode | Should -Be 0
+    }
+
+    It 'applyThrottle 1 applies one node after the other' {
+        $r = Invoke-Run -Infra (Get-TestInfra) -Handoff (Get-TestHandoffDirectory) -Mode Apply -Extra @{ Settings = @{ applyThrottle = 1 } }
+        @($global:AzlCalls | ForEach-Object { "$($_.Node)/$($_.Phase)" }) | Should -Contain 'iic-n02/Apply'
+        @(Get-ChildItem -LiteralPath $script:Marker -Filter '*.started').Count | Should -Be 0
+        $r.ExitCode | Should -Be 0
+    }
+
+    It 'applyThrottle must be a whole number of nodes' {
+        { InModuleScope AzlOsConfigurationRun { Get-AzlRunSetting -Settings @{ applyThrottle = 0 } } } | Should -Throw '*applyThrottle*'
     }
 }
 

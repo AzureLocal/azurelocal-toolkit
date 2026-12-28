@@ -18,7 +18,7 @@ Describe 'Contract' {
     }
     It 'every definition has Id, Category, Title, Source, Blocking, Applies and Run' {
         $defs = Get-VerDefinition -Module $script:Mod
-        $defs.Count | Should -Be 20
+        $defs.Count | Should -Be 19
         foreach ($d in $defs) {
             $d.Id | Should -Match '^(ND|RD)-\d{3}$'
             $d.Category | Should -BeIn 'nodes', 'readiness'
@@ -29,7 +29,7 @@ Describe 'Contract' {
             $d.Run | Should -BeOfType [scriptblock]
         }
         @($defs.Id | Select-Object -Unique).Count | Should -Be $defs.Count
-        (@($defs | Where-Object Category -EQ 'readiness')).Count | Should -Be 7
+        (@($defs | Where-Object Category -EQ 'readiness')).Count | Should -Be 6
     }
     It 'Applies answers a bool for the file alone' {
         $ctx = New-VerContext -Module $script:Mod -Infra (New-VerInfra) -World (New-VerWorld -Infra (New-VerInfra))
@@ -113,10 +113,15 @@ Describe 'ND-003 and ND-004 OS build' {
             $r[0].Message | Should -Match '12\.2611\.1004 or 12\.2610\.1004'
         }
     }
-    It 'ND-004 Failed for the 2611 target on the 2610 lab build 26100.33650' {
+    It 'ND-004 Passed for the 2611 target on build 26100.33650: ZTP installs that build for 2611' {
         $f = New-VerFresh
-        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra -Settings @{ solutionVersion = '12.2611.1004.9' })
-        $r[0].Status | Should -Be 'Failed'; $r[0].Message | Should -Match 'ships with solution 12\.2610\.1004 or 12\.2701\.1004, but the deployment targets 12\.2611\.1004\.9'
+        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra -Settings @{ solutionVersion = '12.2611.1004.13' })
+        $r[0].Status | Should -Be 'Passed'
+    }
+    It 'ND-004 Failed for a target line the build does not ship with' {
+        $f = New-VerFresh
+        $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra -Settings @{ solutionVersion = '12.2609.1003.7' })
+        $r[0].Status | Should -Be 'Failed'; $r[0].Message | Should -Match 'but the deployment targets 12\.2609'
     }
     It 'ND-004 is a Warning without a target: the deployment installs the version chosen at Arc registration, not the image version (#207)' {
         $f = New-VerFresh; $f.Infra.provisioning = @{}
@@ -133,10 +138,10 @@ Describe 'ND-003 and ND-004 OS build' {
         $r[0].Message | Should -Match 'the solution version the deployment installs'
     }
     It 'ND-004 Failed when deployment.solution_version is another line than the nodes OS image (the lab case: image 12.2701, version 12.2610) (#207)' {
-        $f = New-VerFresh; $f.Infra.provisioning = @{}; $f.Infra.deployment = @{ solution_version = '12.2611.1004.9' }
+        $f = New-VerFresh; $f.Infra.provisioning = @{}; $f.Infra.deployment = @{ solution_version = '12.2609.1003.7' }
         $r = @(Invoke-VerRun 'ND-004' $f.World $f.Infra)
         $r[0].Status | Should -Be 'Failed'
-        $r[0].Message | Should -Match 'the deployment targets 12\.2611\.1004\.9'
+        $r[0].Message | Should -Match 'the deployment targets 12\.2609\.1003\.7'
     }
     It 'the Settings value wins over deployment.solution_version' {
         $f = New-VerFresh; $f.Infra.deployment = @{ solution_version = '12.2611.1004.9' }
@@ -220,13 +225,14 @@ Describe 'ND-010 features, ND-011 firmware, ND-012 cluster membership' {
 
 Describe 'READINESS: Environment Checker validators' {
     It 'RD-001 Passed when the module is on the node' { $f = New-VerFresh; (Invoke-VerRun 'RD-001' $f.World $f.Infra).Status | Should -Not -Contain 'Skipped' }
-    It 'RD-001 Skipped with the exact install command when the module is not on the node' {
+    It 'RD-001 Skipped when the module is not on the node, and never tells anyone to install it there' {
         $f = New-VerFresh; $f.World.Snapshot['n01'].ec = @()
         $r = Invoke-VerRun 'RD-001' $f.World $f.Infra | Where-Object Node -EQ 'n01'
         $r.Status | Should -Be 'Skipped'
-        $r.Remedy | Should -Match 'Install-Module -Name AzStackHci.EnvironmentChecker -Repository PSGallery'
+        $r.Remedy | Should -Match 'part of the Azure Local image\. Never install or remove it on a node'
+        $r.Remedy | Should -Not -Match 'Install-Module'
     }
-    It 'RD-002..RD-005, RD-007 Passed when the validator ran clean' {
+    It 'RD-002..RD-005 Passed when the validator ran clean' {
         $f = New-VerFresh
         foreach ($id in 'RD-002', 'RD-003', 'RD-004', 'RD-005') { (Invoke-VerRun $id $f.World $f.Infra).Status | Should -Not -Contain 'Failed' -Because $id }
     }
@@ -245,18 +251,24 @@ Describe 'READINESS: Environment Checker validators' {
         $f = New-VerFresh
         $f.World.Ec = @{ Connectivity = @{ Available = $false; Reason = 'the module AzStackHci.EnvironmentChecker is not installed on this node' } }
         $r = Invoke-VerRun 'RD-002' $f.World $f.Infra
-        $r[0].Status | Should -Be 'Skipped'; $r[0].Message | Should -Match 'not installed'; $r[0].Remedy | Should -Match 'Install-Module'
+        $r[0].Status | Should -Be 'Skipped'; $r[0].Message | Should -Match 'not installed'; $r[0].Remedy | Should -Match 'Never install or remove it on a node'; $r[0].Remedy | Should -Not -Match 'Install-Module'
         (Get-VerDefinition -Module $script:Mod -Id 'RD-002').Blocking | Should -BeTrue
+    }
+    It 'RD-004 and RD-005 that this host cannot run at all are Skipped and marked non-blocking' {
+        $f = New-VerFresh
+        foreach ($id in 'RD-004', 'RD-005') {
+            $r = @(Invoke-VerRun $id $f.World $f.Infra -Adapter @{ Readiness = @{ Run = { @{ Available = $false; NonBlocking = $true; Reason = 'no module here' } } } })
+            $r[0].Status | Should -Be 'Skipped'; $r[0].NonBlocking | Should -BeTrue
+        }
     }
     It 'RD-004 Skipped when the adapter has no Readiness.Run' {
         $f = New-VerFresh
         (Invoke-VerRun 'RD-004' $f.World $f.Infra -Adapter @{ Readiness = @{} })[0].Status | Should -Be 'Skipped'
     }
-    It 'RD-006 NotApplicable for local identity; RD-006 and RD-007 are not blocking when they cannot run' {
+    It 'RD-006 NotApplicable for local identity; RD-006 blocks' {
         $f = New-VerFresh; $f.Infra.scenario.identity = 'local_identity'
         (Invoke-VerRun 'RD-006' $f.World $f.Infra)[0].Status | Should -Be 'NotApplicable'
-        (Get-VerDefinition -Module $script:Mod -Id 'RD-006').Blocking | Should -BeFalse
-        (Get-VerDefinition -Module $script:Mod -Id 'RD-007').Blocking | Should -BeFalse
+        (Get-VerDefinition -Module $script:Mod -Id 'RD-006').Blocking | Should -BeTrue
     }
     It 'the default Readiness.Run says why Software cannot run without the credential' {
         $f = New-VerFresh

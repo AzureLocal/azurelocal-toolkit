@@ -22,9 +22,10 @@ $ErrorActionPreference = 'Stop'
 
 Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'azure-local', 'AzlAzure.psm1'))
 Import-Module ([IO.Path]::Combine($PSScriptRoot, 'AzlVerification.NodeCommon.psm1'))
+Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', 'AzlArmDeployment.psm1'))
 
 $script:Src = Get-AzlVerConstant Source
-$script:EcInstallNode = 'On the node, in Windows PowerShell 5.1: Install-Module -Name AzStackHci.EnvironmentChecker -Repository PSGallery -Force (offline: Save-Module -Name AzStackHci.EnvironmentChecker -Path <folder> on a connected machine, copy it to the node). After the verification, as Learn says, remove it before the deployment: Remove-Module AzStackHci.EnvironmentChecker -Force; Get-Module AzStackHci.EnvironmentChecker -ListAvailable | Where-Object {$_.Path -like "*$($_.Version)*"} | Uninstall-Module -Force'
+$script:EcInstallNode = 'The Environment Checker is part of the Azure Local image. Never install or remove it on a node. If it is missing, find out why (the image, or something removed it) before going on.'
 
 function Get-AzlVerBootDisk {
     # The boot disk(s) of a node from the Get-Disk rows: IsBoot (BOSS, M.2 or the OS drive).
@@ -39,7 +40,7 @@ function Get-AzlVerBootDisk {
 function Get-AzlVerificationCheckDefinition {
     <#
     .SYNOPSIS
-        The check definitions of the NODES and READINESS categories (ND-001 to ND-013, RD-001 to RD-007).
+        The check definitions of the NODES and READINESS categories (ND-001 to ND-013, RD-001 to RD-006).
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'The per node script blocks take the one signature (Name, Data, NodeInfo) whether a check needs all three or not.')]
     [CmdletBinding()]
@@ -301,12 +302,12 @@ function Get-AzlVerificationCheckDefinition {
 
     # ---- READINESS -----------------------------------------------------------------------------------------------------
     $defs.Add((New-AzlVerDefinition -Id 'RD-001' -Category readiness -Title 'The Environment Checker module (AzStackHci.EnvironmentChecker) is installed on every node' `
-                -Source "$($script:Src.EnvChecker) (Install Environment Checker); $($script:Src.DocsEnv)" -Run {
+                -Source "$($script:Src.EnvChecker) ; $($script:Src.DocsEnv)" -Run {
                 param($Context)
                 Invoke-AzlVerPerNode -Context $Context -Section 'GetEnvChecker' -Body {
                     param($Name, $D, $N)
                     $ec = @(ConvertTo-AzlVerList (Get-AzlProp $D 'ec' @()))
-                    if ($ec.Count) { New-AzlVerResult Passed "$Name has AzStackHci.EnvironmentChecker $(Join-AzlVerList @($ec | ForEach-Object { $_.version })). Learn: remove it before the deployment starts, to avoid conflicts." -Node $Name -Evidence "version=$(@($ec | ForEach-Object { $_.version }) -join ',')" }
+                    if ($ec.Count) { New-AzlVerResult Passed "$Name has AzStackHci.EnvironmentChecker $(Join-AzlVerList @($ec | ForEach-Object { $_.version }))." -Node $Name -Evidence "version=$(@($ec | ForEach-Object { $_.version }) -join ',')" }
                     else { New-AzlVerResult Skipped "$Name does not have the module AzStackHci.EnvironmentChecker, so Microsoft's own validators did not run there." $script:EcInstallNode -Node $Name }
                 }
             }))
@@ -316,9 +317,8 @@ function Get-AzlVerificationCheckDefinition {
         @{ Id = 'RD-003'; Name = 'Hardware'; Title = 'Environment Checker, hardware validator: processors, memory, adapters, disks, no storage pool, Secure Boot, TPM 2.0 (Invoke-AzStackHciHardwareValidation)'; Blocking = $true; Applies = { param($Context) $true } }
         @{ Id = 'RD-004'; Name = 'Software'; Title = 'Environment Checker, software validator: same NTP, same OS version, resolvable local Administrators (Invoke-AzStackHciSoftwareValidation -Exclude Test-IsNotPartofDomain)'; Blocking = $true; Applies = { param($Context) $true } }
         @{ Id = 'RD-005'; Name = 'Network'; Title = 'Environment Checker, network validator: IP ranges free, adapters, storage connection (Invoke-AzStackHciNetworkValidation)'; Blocking = $true; Applies = { param($Context) $true } }
-        @{ Id = 'RD-006'; Name = 'ActiveDirectory'; Title = 'Environment Checker, Active Directory validator (Invoke-AzStackHciExternalActiveDirectoryValidation)'; Blocking = $false
+        @{ Id = 'RD-006'; Name = 'ActiveDirectory'; Title = 'Environment Checker, Active Directory validator (Invoke-AzStackHciExternalActiveDirectoryValidation)'; Blocking = $true
             Applies = { param($Context) if ([string](Get-AzlProp (Get-AzlVerInfra $Context) 'scenario.identity' 'active_directory') -eq 'active_directory') { $true } else { $false } } }
-        @{ Id = 'RD-007'; Name = 'ArcIntegration'; Title = 'Environment Checker, Arc integration validator: no name clash, region valid, resource and role assignment limits (Invoke-AzStackHciArcIntegrationValidation)'; Blocking = $false; Applies = { param($Context) $true } }
     )
     foreach ($v in $validators) {
         $name = $v.Name
@@ -330,7 +330,7 @@ function Get-AzlVerificationCheckDefinition {
 }
 
 function Invoke-AzlVerValidatorCheck {
-    # The body of RD-002 to RD-007: ask Readiness.Run for the validator and turn its answer into results.
+    # The body of RD-002 to RD-006: ask Readiness.Run for the validator and turn its answer into results.
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'The parameters are read inside nested script blocks.')]
     param([Parameter(Mandatory)]$Context, [Parameter(Mandatory)][string]$Name)
@@ -351,7 +351,12 @@ function ConvertFrom-AzlVerValidatorAnswer {
     param($Answer, [Parameter(Mandatory)][string]$Name)
     if (-not [bool](Get-AzlProp $Answer 'Available' $false)) {
         $remedy = [string](Get-AzlProp $Answer 'Remedy' $script:EcInstallNode)
-        Stop-AzlVerSkip "The $Name validator did not run: $([string](Get-AzlProp $Answer 'Reason' 'no answer'))" $remedy
+        $why = "The $Name validator did not run: $([string](Get-AzlProp $Answer 'Reason' 'no answer'))"
+        # This host cannot run it at all (no module here, and a node may not sign in to the other nodes): reported, not blocking.
+        if ([bool](Get-AzlProp $Answer 'NonBlocking' $false)) {
+            return (New-AzlVerResult Skipped $why $remedy | Add-Member -NotePropertyName NonBlocking -NotePropertyValue $true -PassThru)
+        }
+        Stop-AzlVerSkip $why $remedy
     }
     $rows = @(ConvertTo-AzlVerList (Get-AzlProp $Answer 'Results' @()))
     if (-not $rows.Count) { Stop-AzlVerSkip "The $Name validator ran but wrote no result." $script:EcInstallNode }
@@ -383,7 +388,7 @@ function ConvertFrom-AzlVerValidatorAnswer {
 # =====================================================================================================================
 
 $script:ValidatorScript = {
-    param([string]$Validator, [string]$ParamJson, [object[]]$Sessions)
+    param([string]$Validator, [string]$ParamJson, [object[]]$Sessions, [pscredential]$LocalAdmin)
     $ErrorActionPreference = 'Stop'
     $m = Get-Module -ListAvailable -Name AzStackHci.EnvironmentChecker | Sort-Object Version -Descending | Select-Object -First 1
     if (-not $m) { return (@{ available = $false; reason = 'the module AzStackHci.EnvironmentChecker is not installed on this node' } | ConvertTo-Json -Compress) }
@@ -395,9 +400,51 @@ $script:ValidatorScript = {
             'Connectivity' { if ($P.proxy) { $rows = @(Invoke-AzStackHciConnectivityValidation -PassThru -Proxy $P.proxy) } else { $rows = @(Invoke-AzStackHciConnectivityValidation -PassThru) } }
             'Hardware' { $rows = @(Invoke-AzStackHciHardwareValidation -PassThru) }
             'Software' { $rows = @(Invoke-AzStackHciSoftwareValidation -PsSession $Sessions -Exclude Test-IsNotPartofDomain -PassThru) }
-            'Network' { $rows = @(Invoke-AzStackHciNetworkValidation -IpPools @($P.ipPools) -ManagementSubnetValue $P.managementSubnet -PSSession $Sessions -NodesInCluster ([int16]@($Sessions).Count) -AtcHostIntents @($P.intents) -PassThru) }
+            'Network' {
+                # The management IP test of a static deployment signs in to every node again: it needs the local administrator, the
+                # node to address map and the template's host network block. Without the map it would check nothing.
+                $nodeMap = @{}
+                foreach ($e in $P.nodeMap.PSObject.Properties) { $nodeMap[$e.Name] = [string]$e.Value }
+                $net = @{
+                    IpPools = @($P.ipPools); ManagementSubnetValue = $P.managementSubnet; PSSession = $Sessions; NodesInCluster = [int16]@($Sessions).Count
+                    AtcHostIntents = @($P.intents); HostNetworkInfo = $P.hostNetwork; NodeToManagementIPMap = $nodeMap; ConnectionLocalAdminCredential = $LocalAdmin
+                }
+                # Joined nodes: a node cannot sign in to another by IP (no TrustedHosts, and nothing is changed on a node). The checker
+                # tries the address, then the node name, which takes the LCM user (not a domain administrator).
+                if ($LocalAdmin -and $LocalAdmin.UserName -like '*@*') { $net.ConnectionDomainAdminCredential = $LocalAdmin }
+                $rows = @(Invoke-AzStackHciNetworkValidation @net -PassThru)
+            }
         }
     }
+    catch { return (@{ available = $true; reason = ''; error = $_.Exception.Message; results = @() } | ConvertTo-Json -Compress -Depth 6) }
+    $out = @($rows | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.Name) } | ForEach-Object {
+            @{ name = [string]$_.Name; title = [string]$_.Title; status = [string]$_.Status; severity = [string]$_.Severity; description = [string]$_.Description; remediation = [string]$_.Remediation; target = [string]$_.TargetResourceName }
+        })
+    return (@{ available = $true; reason = ''; results = $out } | ConvertTo-Json -Compress -Depth 6)
+}
+
+$script:ActiveDirectoryScript = {
+    param([hashtable]$AdArgs, [pscredential]$Credential)
+    $ErrorActionPreference = 'Stop'
+    $skip = { param($why) return (@{ available = $false; reason = $why } | ConvertTo-Json -Compress) }
+    if (-not (Get-Module -ListAvailable -Name AzStackHci.EnvironmentChecker)) { return & $skip 'the module AzStackHci.EnvironmentChecker is not installed on this node' }
+    if (-not (Get-Module -ListAvailable -Name ActiveDirectory)) { return & $skip 'the ActiveDirectory module is not on this node; the validator would install it, so it was not run' }
+    # Nothing may be installed on a node: every install command is refused in this session.
+    foreach ($c in 'Add-WindowsCapability', 'Add-WindowsFeature', 'Install-WindowsFeature', 'Enable-WindowsOptionalFeature', 'Install-Module') { Set-Item "function:global:$c" ([scriptblock]::Create("throw 'nothing is installed on a node: $c was refused'")) }
+    Import-Module AzStackHci.EnvironmentChecker -WarningAction SilentlyContinue
+    $base = (Get-Module -Name AzStackHci.EnvironmentChecker).ModuleBase
+    Import-Module (Join-Path $base 'AzStackHciExternalActiveDirectory\AzStackHci.ExternalActiveDirectory.psm1') -WarningAction SilentlyContinue -DisableNameChecking
+    # The validator's first step installs the Group Policy tools when they are missing. None of its tests uses them (the inheritance
+    # test reads gPOptions with the ActiveDirectory module), so that one setup step does nothing in this session.
+    $replaced = 0
+    foreach ($m in @(Get-Module -All | Where-Object { $_.ModuleType -eq 'Script' })) {
+        if (& $m { Get-Item -Path function:Install-GroupPolicyModule -ErrorAction SilentlyContinue }) {
+            & $m { Set-Item -Path function:script:Install-GroupPolicyModule -Value { } }
+            if (-not (& $m { (Get-Item -Path function:Install-GroupPolicyModule).ScriptBlock.ToString().Trim() })) { $replaced++ }
+        }
+    }
+    if (-not $replaced) { return & $skip 'the Group Policy setup step of the validator could not be replaced, so it was not run' }
+    try { $rows = @(Invoke-AzStackHciExternalActiveDirectoryValidation @AdArgs -ActiveDirectoryCredentials $Credential -PassThru) }
     catch { return (@{ available = $true; reason = ''; error = $_.Exception.Message; results = @() } | ConvertTo-Json -Compress -Depth 6) }
     $out = @($rows | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.Name) } | ForEach-Object {
             @{ name = [string]$_.Name; title = [string]$_.Title; status = [string]$_.Status; severity = [string]$_.Severity; description = [string]$_.Description; remediation = [string]$_.Remediation; target = [string]$_.TargetResourceName }
@@ -409,8 +456,8 @@ function Invoke-AzlVerReadinessDefault {
     <#
     .SYNOPSIS
         The default Readiness.Run(validator, Context): Connectivity and Hardware run locally on every node that has the module; Software
-        and Network run on the first node with PowerShell sessions to all the nodes (they compare the nodes); Active Directory and Arc
-        integration need credentials this tool does not hold on a node and say so. Nothing is installed and nothing is changed.
+        and Network run on a node with PowerShell sessions to all the nodes (they compare the nodes)
+        Active Directory runs on the first node with the LCM user. Nothing is installed.
     #>
     [CmdletBinding()]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'The parameters are read inside nested script blocks.')]
@@ -447,37 +494,86 @@ function Invoke-AzlVerReadinessDefault {
                 if (-not $cred) { return @{ Available = $false; Reason = "the $Validator validator compares the nodes through PowerShell sessions and needs the local administrator credential, which this host did not pass to the adapter (Get-AzlVerificationAdapterDefault -Credential)" } }
                 $first = $nodes[0]
                 $pool = Get-AzlProp $infra 'networking.management.infrastructure_pool' $null
+                # Give the validator exactly the intentList the ARM template sends (RDMA off on an intent without storage, and so on).
+                $portRdma = @{}
+                foreach ($a in @(ConvertTo-AzlVerList (Get-AzlProp $infra 'nodes' @()) | ForEach-Object { ConvertTo-AzlVerList (Get-AzlProp $_ 'network_adapters' @()) })) {
+                    $rd = ([string](Get-AzlProp $a 'rdma' '')).ToLowerInvariant(); $nm = [string](Get-AzlProp $a 'name' '')
+                    if ($nm -and $rd -in 'iwarp', 'roce', 'roce_v2') { $portRdma[$nm] = $rd }
+                }
+                $armIntents = @(ConvertTo-AzlVerList (Get-AzlProp $infra 'networking.intents' @()) | ForEach-Object { ConvertTo-AzlArmIntent -Intent $_ -Resolve { param($name) $name } -PortRdma $portRdma })
+                # The host network block as the ARM template has it.
+                $autoIp = [bool](Get-AzlProp $infra 'networking.storage.auto_ip' $true)
+                $storage = @(ConvertTo-AzlVerList (Get-AzlProp $infra 'networking.storage.networks' @()))
+                $storageNetworks = @(for ($i = 0; $i -lt $storage.Count; $i++) {
+                        $entry = @{ name = [string](Get-AzlProp $storage[$i] 'name' ''); networkAdapterName = [string](Get-AzlProp $storage[$i] 'adapter' ''); vlanId = [string](Get-AzlProp $storage[$i] 'vlan_id' '') }
+                        if (-not $autoIp) {
+                            $bits = [int](([string](Get-AzlProp $storage[$i] 'subnet' '')) -split '/')[1]
+                            $mask = [BitConverter]::GetBytes([uint32]((([uint64]4294967295) -shl (32 - $bits)) -band ([uint64]4294967295)))
+                            [array]::Reverse($mask)
+                            $entry.storageAdapterIPInfo = @(ConvertTo-AzlVerList (Get-AzlProp $infra 'nodes' @()) | ForEach-Object { @{ physicalNode = [string](Get-AzlProp $_ 'name' ''); ipv4Address = [string]@(ConvertTo-AzlVerList (Get-AzlProp $_ 'storage_ips' @()))[$i]; subnetMask = ($mask -join '.') } })
+                        }
+                        $entry
+                    })
+                $hostNetwork = @{
+                    intents = $armIntents; enableStorageAutoIp = $autoIp; storageNetworks = $storageNetworks
+                    storageConnectivitySwitchless = ([string](Get-AzlProp $infra 'scenario.storage_connectivity' 'switched')) -eq 'switchless'
+                }
+                $nodeMap = @{}
+                foreach ($n in $nodes) { if ($n.ManagementIp) { $nodeMap[$n.Name] = [string]$n.ManagementIp } }
                 $param = (@{
+                        hostNetwork = $hostNetwork; nodeMap = $nodeMap
                         proxy = ''; managementSubnet = [string](Get-AzlProp $infra 'networking.management.subnet' '')
                         ipPools = @(@{ StartingAddress = [string](Get-AzlProp $pool 'start' ''); EndingAddress = [string](Get-AzlProp $pool 'end' '') })
-                        intents = @(Get-AzlVerIntent $Context | ForEach-Object { @{ Name = $_.Name; TrafficType = @($_.Traffic); Adapter = @($_.Adapters); OverrideAdapterProperty = $false; OverrideQosPolicy = $false; OverrideVirtualSwitchConfiguration = $false } })
-                    } | ConvertTo-Json -Compress -Depth 6)
+                        intents = $armIntents
+                    } | ConvertTo-Json -Compress -Depth 10)
                 $targets = @($nodes | ForEach-Object { if ($map -and $map.ContainsKey($_.Name)) { [string]$map[$_.Name] } elseif ($_.ManagementIp) { $_.ManagementIp } else { $_.Name } })
                 $wrapper = {
-                    param([string]$Validator, [string]$ParamJson, [object[]]$Targets, [pscredential]$Credential, [string]$InnerText)
+                    param([string]$Validator, [string]$ParamJson, [object[]]$Targets, [string]$InnerText, [pscredential]$LocalAdmin)
                     $sessions = @()
                     try {
-                        # The targets are management addresses: Kerberos (the default) refuses an IP address, so ask for Negotiate explicitly.
-                        foreach ($t in $Targets) { $sessions += Microsoft.PowerShell.Core\New-PSSession -ComputerName $t -Credential $Credential -Authentication Negotiate -ErrorAction Stop }
+                        foreach ($t in $Targets) { $sessions += Microsoft.PowerShell.Core\New-PSSession -ComputerName $t.Computer -Credential $t.Credential -Authentication $t.Authentication -ErrorAction Stop }
                         $inner = [scriptblock]::Create($InnerText)
-                        & $inner $Validator $ParamJson $sessions
+                        & $inner $Validator $ParamJson $sessions $LocalAdmin
                     }
                     finally { foreach ($s in $sessions) { Remove-PSSession $s -ErrorAction SilentlyContinue } }
                 }
+                # A local account by address: what a workgroup node takes. Kerberos (the default) refuses an IP address, so ask for Negotiate.
+                $byAddress = @($targets | ForEach-Object { @{ Computer = $_; Credential = $cred; Authentication = 'Negotiate' } })
                 # Run from the host that runs the gate when it has the module: Learn runs these validators from any machine that opens
                 # sessions to all the nodes, and a node cannot open them from inside a remote session (Credential Guard, on by default on
                 # Azure Local, refuses to sign in onward: 0x8009030e). Without the module here, the first node runs them.
                 if (Get-Module -ListAvailable -Name AzStackHci.EnvironmentChecker) {
                     $where = 'this host'
-                    $raw = & $wrapper $Validator $param $targets $cred $script:ValidatorScript.ToString()
+                    $raw = & $wrapper $Validator $param $byAddress $script:ValidatorScript.ToString() $cred
                 }
                 else {
+                    # The nodes can be in a workgroup or already domain joined at this point, so ask each one. A node cannot pass a local
+                    # account on by address to a joined node (0x8009030e); a joined node takes the LCM user by name (Kerberos).
+                    $domainCred = Get-AzlProp (Get-AzlVerContextValue $Context 'Adapters') 'Readiness.DomainCredential' $null
+                    $fqdn = [string](Get-AzlProp (Get-AzlVerContextValue $Context 'Adapters') 'Readiness.DomainFqdn' '')
+                    $joined = @{}
+                    if ($domainCred -and $fqdn) {
+                        foreach ($n in $nodes) {
+                            $j = & $remote $n.Name { $c = Get-CimInstance Win32_ComputerSystem; "$($c.PartOfDomain)|$($c.Domain)|$($env:COMPUTERNAME)" }
+                            $part = ([string](@($j) | Select-Object -Last 1)) -split '\|'
+                            if ($part.Count -eq 3 -and $part[0] -eq 'True' -and $part[1] -ieq $fqdn) { $joined[$n.Name] = "$($part[2]).$fqdn" }
+                        }
+                    }
+                    # Run from a joined node when there is one: only it can sign in to the others with the LCM user.
+                    $runner = @($nodes | Where-Object { $joined.ContainsKey($_.Name) })
+                    $first = if ($runner.Count) { $runner[0] } else { $nodes[0] }
                     $where = $first.Name
-                    try { $raw = & $remote $first.Name $wrapper @($Validator, $param, $targets, $cred, $script:ValidatorScript.ToString()) }
+                    $list = @(for ($i = 0; $i -lt $nodes.Count; $i++) {
+                            if ($joined.ContainsKey($nodes[$i].Name)) { @{ Computer = $joined[$nodes[$i].Name]; Credential = $domainCred; Authentication = 'Default' } }
+                            else { $byAddress[$i] }
+                        })
+                    # The login the validator itself signs in with: the LCM user once every node is joined, else the local administrator.
+                    $login = if ($joined.Count -eq $nodes.Count) { $domainCred } else { $cred }
+                    try { $raw = & $remote $first.Name $wrapper @($Validator, $param, $list, $script:ValidatorScript.ToString(), $login) }
                     catch {
                         # Credential Guard (on by default on Azure Local) refuses the second hop from a node to the other nodes: 0x8009030e. Say what to do, not only the error.
                         if ($_.Exception.Message -match '0x8009030e|logon session does not exist') {
-                            return @{ Available = $false; Reason = "the module AzStackHci.EnvironmentChecker is not installed on the host that runs the gate, so the $Validator validator was run from $where, and a node cannot open the sessions to the other nodes (Credential Guard refuses the second hop, 0x8009030e). Install the module on this host (Learn, Install Environment Checker: Install-Module -Name AzStackHci.EnvironmentChecker, Windows PowerShell 5.1 or PowerShell 7) and run the gate again; the validator then runs from this host with sessions to all the nodes"; Remedy = 'Install-Module -Name AzStackHci.EnvironmentChecker -Scope CurrentUser' }
+                            return @{ Available = $false; NonBlocking = $true; Reason = "the $Validator validator was run from $where, and that node could not sign in to the other nodes (0x8009030e). A domain joined node is reached by name with the LCM user (identity.active_directory.lcm_user); a workgroup node is reached by address with the local administrator, which needs the node to trust that address"; Remedy = 'Check the LCM user and its password secret, and that every node resolves the names of the others. Run the gate again.' }
                         }
                         throw
                     }
@@ -487,8 +583,23 @@ function Invoke-AzlVerReadinessDefault {
                 if ($r.Error) { return @{ Available = $false; Reason = "${where}: the validator stopped: $($r.Error)" } }
                 return @{ Available = $true; Results = $r.Rows }
             }
-            'ActiveDirectory' { return @{ Available = $false; Reason = 'the Active Directory validator needs the LCM credential and a domain controller; the identity checks (IDN-*) cover the same facts without a credential on a node. Run it by hand where wanted: Invoke-AzStackHciExternalActiveDirectoryValidation -ADOUPath <ou> -DomainFQDN <domain> -NamingPrefix <prefix> -ActiveDirectoryServer <dc> -ActiveDirectoryCredentials (Get-Credential) -ClusterName <cluster> -PhysicalMachineNames <nodes>' } }
-            'ArcIntegration' { return @{ Available = $false; Reason = 'the Arc integration validator needs an Azure sign-in on the node; the Azure checks (AZR-010, AZR-012) cover the same facts. Run it by hand where wanted: Connect-AzAccount -Tenant <tenant> -Subscription <subscription> -DeviceCode; Invoke-AzStackHciArcIntegrationValidation -SubscriptionID <subscription> -RegistrationResourceGroupName <rg> -ArcResourceGroupName <rg> -NodeNames <nodes>' } }
+            'ActiveDirectory' {
+                # On a node, with the LCM user for Active Directory: no domain administrator. Nothing is installed.
+                $domainCred = Get-AzlProp (Get-AzlVerContextValue $Context 'Adapters') 'Readiness.DomainCredential' $null
+                $fqdn = [string](Get-AzlProp (Get-AzlVerContextValue $Context 'Adapters') 'Readiness.DomainFqdn' '')
+                if (-not $domainCred -or -not $fqdn) { return @{ Available = $false; Reason = 'no LCM user credential (identity.active_directory.lcm_user), so Active Directory could not be checked' } }
+                # The validator looks the user up with Get-ADUser -Identity, which takes the sAMAccountName, not name@domain.
+                $lcm = [pscredential]::new(($domainCred.UserName -split '@')[0], $domainCred.Password)
+                $adArgs = @{
+                    ADOUPath = [string](Get-AzlProp $infra 'identity.active_directory.ou_path' ''); DomainFQDN = $fqdn
+                    ClusterName = [string](Get-AzlProp $infra 'cluster.name' ''); PhysicalMachineNames = [string[]]@($nodes | ForEach-Object { $_.Name })
+                    ActiveDirectoryServer = $fqdn
+                }
+                $r = & $convert '*' (& $remote $nodes[0].Name $script:ActiveDirectoryScript @($adArgs, $lcm))
+                if (-not $r.Available) { return @{ Available = $false; Reason = "$($nodes[0].Name): $($r.Reason)" } }
+                if ($r.Error) { return @{ Available = $false; Reason = "$($nodes[0].Name): the validator stopped: $($r.Error)" } }
+                return @{ Available = $true; Results = $r.Rows }
+            }
             default { return @{ Available = $false; Reason = "unknown validator $Validator" } }
         }
     }

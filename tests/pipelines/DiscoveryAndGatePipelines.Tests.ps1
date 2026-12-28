@@ -129,18 +129,17 @@ Describe 'The discovery pipelines' {
 }
 
 Describe 'The pre-cluster verification pipelines' {
-    It 'GitHub: the read-only job has no environment and runs neither -Fix nor -InstallEnvironmentChecker; the job that does is approved' {
+    It 'GitHub: the read-only job has no environment and does not run -Fix; the job that does is approved' {
         $doc = Get-Yaml 'pipelines/github-actions/pre-cluster-verification.yml'
         $read = $doc['jobs']['verify']
         $read.Contains('environment') | Should -BeFalse
-        (($read['steps'] | ForEach-Object { $_['run'] }) -join "`n") | Should -Not -Match 'Fix|InstallEnvironmentChecker'
+        (($read['steps'] | ForEach-Object { $_['run'] }) -join "`n") | Should -Not -Match 'Fix'
         $changes = $doc['jobs']['verify-with-changes']
         [string]$changes['environment'] | Should -Be '${{ vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT }}'
         (($changes['steps'] | ForEach-Object { $_['run'] }) -join "`n") | Should -Match '\$p\.Fix = \$true'
-        (($changes['steps'] | ForEach-Object { $_['run'] }) -join "`n") | Should -Match '\$p\.InstallEnvironmentChecker = \$true'
         # exactly one of the two jobs runs
-        [string]$read['if'] | Should -Match '!inputs\.fix && !inputs\.install_environment_checker'
-        [string]$changes['if'] | Should -Match 'inputs\.fix \|\| inputs\.install_environment_checker'
+        [string]$read['if'] | Should -Match '!inputs\.fix'
+        [string]$changes['if'] | Should -Match 'inputs\.fix && vars\.AZL_ENVIRONMENT_ARM_DEPLOYMENT'
     }
     It 'GitLab: the job with changes is manual, in the protected environment, and cannot fail quietly' {
         $doc = Get-Yaml 'pipelines/gitlab/stages/pre-cluster-verification.yml'
@@ -164,14 +163,13 @@ Describe 'The pre-cluster verification pipelines' {
         @([regex]::Matches($text, '(?m)^\s+environment:')).Count | Should -Be 1
         $names = @((Get-Yaml 'pipelines/azure-devops/pre-cluster-verification.yml')['parameters'] | ForEach-Object { $_['name'] })
         $names | Should -Not -Contain 'approval_environment'
-        # Fix and InstallEnvironmentChecker are passed in the second stage only
+        # Fix is passed in the second stage only
         $parts = $text -split '- stage: VerifyWithChanges'
         $parts.Count | Should -Be 2
-        $parts[0] | Should -Not -Match '\$p\.Fix = \$true|\$p\.InstallEnvironmentChecker = \$true'
+        $parts[0] | Should -Not -Match '\$p\.Fix = \$true'
         $parts[1] | Should -Match '\$p\.Fix = \$true'
-        $parts[1] | Should -Match '\$p\.InstallEnvironmentChecker = \$true'
-        $text | Should -Match 'if and\(not\(parameters\.fix\), not\(parameters\.install_environment_checker\)\)'
-        $text | Should -Match 'if and\(or\(parameters\.fix, parameters\.install_environment_checker\)'
+        $text | Should -Match 'if not\(parameters\.fix\)'
+        $text | Should -Match 'if and\(parameters\.fix,'
     }
     It 'Azure DevOps: the variables template defines the environment, empty in the toolkit, and the pipeline refuses the change stage while it is empty' {
         $template = Get-Yaml 'pipelines/azure-devops/variables/approval-environments.yml'
@@ -180,17 +178,17 @@ Describe 'The pre-cluster verification pipelines' {
         [string]$defined[0]['value'] | Should -Be '' -Because 'no value of a deployment is written in the toolkit'
         $text = Get-Text 'pipelines/azure-devops/pre-cluster-verification.yml'
         # the change stage exists only when the variable is set; when it is not, a stage fails and says which file to edit
-        $text | Should -Match "(?m)^\s+- \`$\{\{ if and\(or\(parameters\.fix, parameters\.install_environment_checker\), ne\(variables\.AZL_ENVIRONMENT_ARM_DEPLOYMENT, ''\)\) \}\}:\r?$"
-        $text | Should -Match "(?m)^\s+- \`$\{\{ if and\(or\(parameters\.fix, parameters\.install_environment_checker\), eq\(variables\.AZL_ENVIRONMENT_ARM_DEPLOYMENT, ''\)\) \}\}:\r?$"
+        $text | Should -Match "(?m)^\s+- \`$\{\{ if and\(parameters\.fix, ne\(variables\.AZL_ENVIRONMENT_ARM_DEPLOYMENT, ''\)\) \}\}:\r?$"
+        $text | Should -Match "(?m)^\s+- \`$\{\{ if and\(parameters\.fix, eq\(variables\.AZL_ENVIRONMENT_ARM_DEPLOYMENT, ''\)\) \}\}:\r?$"
         $guard = ($text -split '- stage: ApprovalEnvironmentNotSet')[1] -split '- stage: VerifyWithChanges' | Select-Object -First 1
         $guard | Should -Match 'approval-environments\.yml'
         $guard | Should -Match '(?m)^\s+exit 1\r?$'
-        $guard | Should -Not -Match '\$p\.Fix|InstallEnvironmentChecker|AzurePowerShell@'
+        $guard | Should -Not -Match '\$p\.Fix|AzurePowerShell@'
     }
     It 'Azure DevOps: no pipeline run form can name the approval environment of the gate (the only parameters are the ones listed)' {
         $names = @((Get-Yaml 'pipelines/azure-devops/pre-cluster-verification.yml')['parameters'] | ForEach-Object { [string]$_['name'] })
         # D126: the pool, the service connection, the variable group and the file path are variables of variables/pipeline-settings.yml, not run parameters
-        $names | Should -Be @('mode', 'os_configuration_pipeline_id', 'os_configuration_run_id', 'os_configuration_report', 'handoff_file', 'accept_skipped', 'allow_revalidate', 'fix', 'install_environment_checker')
+        $names | Should -Be @('mode', 'os_configuration_pipeline_id', 'os_configuration_run_id', 'os_configuration_report', 'handoff_file', 'accept_skipped', 'allow_revalidate', 'fix')
     }
     It 'Azure DevOps: lockBehavior is described as what Learn says it is (it governs Exclusive lock checks), and each stage that must not overlap sets it' -ForEach @(
         @{ File = 'pipelines/azure-devops/pre-cluster-verification.yml'; Stages = @('Verify', 'VerifyWithChanges') }
@@ -225,7 +223,7 @@ Describe 'The pre-cluster verification pipelines' {
         $text | Should -Match 'deployment\.pre_cluster_verification_report_directory'
     }
     It 'the entry point has the parameters the pipelines pass' {
-        foreach ($p in 'InfrastructureFile', 'Mode', 'PassThru', 'OsConfigurationReport', 'HandoffFile', 'AcceptSkipped', 'AllowRevalidate', 'Fix', 'InstallEnvironmentChecker') { $script:GateParam.Keys | Should -Contain $p }
+        foreach ($p in 'InfrastructureFile', 'Mode', 'PassThru', 'OsConfigurationReport', 'HandoffFile', 'AcceptSkipped', 'AllowRevalidate', 'Fix') { $script:GateParam.Keys | Should -Contain $p }
         $script:GateParam['Mode'] | Should -Be @('Plan', 'Verify')
     }
 }

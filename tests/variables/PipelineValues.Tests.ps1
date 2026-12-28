@@ -84,7 +84,7 @@ BeforeAll {
         ANSIBLE_HOST_KEY_CHECKING = '^False$'; TF_IN_AUTOMATION = '^true$'; APPROVED_BOOTSTRAP = '^false$'; ARM_RESUME = '^false$'; ARM_ACKNOWLEDGE = '^$'
         DISCOVERY_SCOPE = '^all$'; DISCOVERY_MANAGEMENT_PORT = '^$'; DISCOVERY_WRITE_BACK = '^false$'; DISCOVERY_INCLUDE_RBAC = '^false$'
         PRECLUSTER_MODE = '^Plan$'; PRECLUSTER_ACCEPT_SKIPPED = '^$'; PRECLUSTER_ALLOW_REVALIDATE = '^false$'; PRECLUSTER_FIX = '^false$'
-        PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER = '^false$'; PRECLUSTER_CHANGES = '^(true|false)$'
+        PRECLUSTER_CHANGES = '^(true|false)$'
         HANDOFF_FILE = '^$'; ARM_MODE = '^Plan$'; ARM_STEP_MODE = '^(Plan|Validate|Deploy)$'; ARM_STEP_DIRECTORY = '^(plan|validate|deploy)$'
         # the approval environment an Azure DevOps pipeline binds at compile time (a template expression sees only the variables of YAML files): the toolkit ships it empty
         # the day 2 pipelines (stage 07 validation and stage 08): the toolkit's own script paths, report folders and the safe first choice of each run variable

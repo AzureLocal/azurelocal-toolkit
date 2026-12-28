@@ -800,12 +800,10 @@ function Compare-AzlNodeState {
             }
             switch ($port.IpAssignment) {
                 'none' {
-                    # Link-local (169.254) autoconfiguration is on by default even with DHCP off; a state without the field (an older read) is not changed for it.
-                    $autoconf = Get-AzlProp $nic 'autoconf' $null
-                    $linkLocal = @($nic.ips | Where-Object { $_ -like '169.254.*' }).Count -gt 0
-                    $dirty = $nic.dhcp -eq 'Enabled' -or $routable.Count -gt 0 -or $hasGw -or $linkLocal -or ($null -ne $autoconf -and [int]$autoconf -ne 0)
-                    $current = "dhcp $($nic.dhcp), $(if ($null -ne $autoconf) { "link-local autoconfiguration $(if ([int]$autoconf -eq 0) { 'off' } else { 'on' }), " })$(if ($routable.Count) { $routable -join ',' } else { 'no address' }), $(if ($hasGw) { 'gateway' } else { 'no gateway' })"
-                    & $add (New-AzlPlanItem $n 'Network' $label $current 'dhcp off, link-local autoconfiguration off, no address, no gateway' $(if ($dirty) { 'Change' } else { 'Ok' }) '' $(if ($dirty) { @{ id = "Network/$($nic.mac)"; kind = 'nic-clean'; mac = $nic.mac } }))
+                    # A link-local (169.254) address is not a change: Windows assigns one to a port with DHCP off.
+                    $dirty = $nic.dhcp -eq 'Enabled' -or $routable.Count -gt 0 -or $hasGw
+                    $current = "dhcp $($nic.dhcp), $(if ($routable.Count) { $routable -join ',' } else { 'no address' }), $(if ($hasGw) { 'gateway' } else { 'no gateway' })"
+                    & $add (New-AzlPlanItem $n 'Network' $label $current 'dhcp off, no address, no gateway'$(if ($dirty) { 'Change' } else { 'Ok' }) '' $(if ($dirty) { @{ id = "Network/$($nic.mac)"; kind = 'nic-clean'; mac = $nic.mac } }))
                 }
                 'static' {
                     $want = "$($port.IpAddress)/$($port.PrefixLength)"

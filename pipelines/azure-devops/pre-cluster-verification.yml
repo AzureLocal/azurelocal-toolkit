@@ -11,12 +11,12 @@
 #
 # Stages (exactly one of them runs)
 #   Verify             Read only. Plan (what would be checked, offline) or Verify (every check, against Azure, Active Directory and the nodes).
-#   VerifyWithChanges  Runs instead of Verify when the parameter fix or install_environment_checker is set, as a deployment job in the approval
-#                      environment (add an Approvals check to it): fix registers the mandatory resource providers that are not registered (Azure
-#                      side only); install_environment_checker puts the Environment Checker on the nodes for this run and removes it again at
-#                      the end. The environment is fixed when the pipeline is compiled (the variable AZL_ENVIRONMENT_ARM_DEPLOYMENT of
-#                      variables/approval-environments.yml), never a run parameter: whoever queues the run cannot pick an environment that has no
-#                      approval. While the variable is empty, the stage ApprovalEnvironmentNotSet fails and nothing is changed.
+#   VerifyWithChanges  Runs instead of Verify when the parameter fix is set, as a deployment job in the approval environment (add an Approvals
+#                      check to it): fix registers the mandatory resource providers that are not registered (Azure side only). The environment is
+#                      fixed when the pipeline is compiled (the variable AZL_ENVIRONMENT_ARM_DEPLOYMENT of variables/approval-environments.yml),
+#                      never a run parameter: whoever queues the run cannot pick an environment that has no approval. While the variable is empty,
+#                      the stage ApprovalEnvironmentNotSet fails and nothing is changed. The Environment Checker is part of the Azure Local image:
+#                      no stage installs or removes it on a node.
 #
 # Where the result goes. The script writes report.json, summary.md and the event feed where the ARM run reads them: the folder of
 # deployment.pre_cluster_verification_report_directory, else arm-report/verification/live in the environment data folder of the master file.
@@ -94,10 +94,6 @@ parameters:
     displayName: 'Verify only: register the mandatory resource providers that are not registered (Azure side only; needs the approval of the environment)'
     type: boolean
     default: false
-  - name: install_environment_checker
-    displayName: 'Verify only: install the Environment Checker on the nodes for this run and remove it again (needs the approval of the environment)'
-    type: boolean
-    default: false
 
 variables:
   # AZL_AGENT_POOL, AZL_SERVICE_CONNECTION, AZL_INFRASTRUCTURE_FILE, AZL_HANDOFF_PATH and the variable group: generated from infrastructure.yml, bound at compile time.
@@ -109,7 +105,7 @@ variables:
 
 stages:
   # ---------------------------------------------------------------------------------------------------------------------------
-  - ${{ if and(not(parameters.fix), not(parameters.install_environment_checker)) }}:
+  - ${{ if not(parameters.fix) }}:
       - stage: Verify
         displayName: 'Verify (read only)'
         lockBehavior: sequential
@@ -188,7 +184,7 @@ stages:
 
   # ---------------------------------------------------------------------------------------------------------------------------
   # A change was asked for, but no approval environment is set in variables/approval-environments.yml: nothing is changed, and the run says why.
-  - ${{ if and(or(parameters.fix, parameters.install_environment_checker), eq(variables.AZL_ENVIRONMENT_ARM_DEPLOYMENT, '')) }}:
+  - ${{ if and(parameters.fix, eq(variables.AZL_ENVIRONMENT_ARM_DEPLOYMENT, '')) }}:
       - stage: ApprovalEnvironmentNotSet
         displayName: 'Verify with changes: no approval environment is set'
         jobs:
@@ -202,12 +198,12 @@ stages:
             timeoutInMinutes: 5
             steps:
               - pwsh: |
-                  Write-Error 'fix and install_environment_checker change a system, so they run only behind the approval environment. Set AZL_ENVIRONMENT_ARM_DEPLOYMENT (devops.pipelines.environments.arm_deployment) in pipelines/azure-devops/variables/approval-environments.yml, then run again. Nothing was changed.'
+                  Write-Error 'fix changes a system, so it runs only behind the approval environment. Set AZL_ENVIRONMENT_ARM_DEPLOYMENT (devops.pipelines.environments.arm_deployment) in pipelines/azure-devops/variables/approval-environments.yml, then run again. Nothing was changed.'
                   exit 1
                 displayName: 'No approval environment is set: nothing is changed'
 
   # ---------------------------------------------------------------------------------------------------------------------------
-  - ${{ if and(or(parameters.fix, parameters.install_environment_checker), ne(variables.AZL_ENVIRONMENT_ARM_DEPLOYMENT, '')) }}:
+  - ${{ if and(parameters.fix, ne(variables.AZL_ENVIRONMENT_ARM_DEPLOYMENT, '')) }}:
       - stage: VerifyWithChanges
         displayName: 'Verify with changes (needs approval)'
         lockBehavior: sequential
@@ -263,9 +259,8 @@ stages:
                           if ($env:GATE_HANDOFF_FILE -and $env:GATE_HANDOFF_FILE -ne 'none') { $p.HandoffFile = $env:GATE_HANDOFF_FILE }
                           if ($env:GATE_ACCEPT_SKIPPED -and $env:GATE_ACCEPT_SKIPPED -ne 'none') { $p.AcceptSkipped = @($env:GATE_ACCEPT_SKIPPED -split '[,;\s]+' | Where-Object { $_ }) }
                           if ($env:GATE_ALLOW_REVALIDATE -eq 'true') { $p.AllowRevalidate = $true }
-                          # the two changes the reviewer approved: the resource providers (Azure side), and the Environment Checker on the nodes for this run
+                          # the change the reviewer approved: the resource providers (Azure side)
                           if ($env:GATE_FIX -eq 'true') { $p.Fix = $true }
-                          if ($env:GATE_INSTALL_ENVIRONMENT_CHECKER -eq 'true') { $p.InstallEnvironmentChecker = $true }
                           $result = @(& $env:GATE_SCRIPT @p) | Where-Object { $_ -and $_.PSObject.Properties['ReportDirectory'] } | Select-Object -Last 1
                           $code = $LASTEXITCODE
                           New-Item -ItemType Directory -Path $env:GATE_ARTIFACT_DIRECTORY -Force | Out-Null
@@ -282,7 +277,6 @@ stages:
                         GATE_ACCEPT_SKIPPED: ${{ parameters.accept_skipped }}
                         GATE_ALLOW_REVALIDATE: ${{ parameters.allow_revalidate }}
                         GATE_FIX: ${{ parameters.fix }}
-                        GATE_INSTALL_ENVIRONMENT_CHECKER: ${{ parameters.install_environment_checker }}
                         GATE_ARTIFACT_DIRECTORY: $(Build.ArtifactStagingDirectory)/pre-cluster-verification
 
                     - task: PublishPipelineArtifact@1

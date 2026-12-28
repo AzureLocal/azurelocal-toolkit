@@ -23,10 +23,7 @@ current result of this gate for the same infrastructure file.
 # 3. Optional: also register the mandatory resource providers that are not registered (Azure side only):
 ./Invoke-AzureLocalPreClusterVerification.ps1 -InfrastructureFile <infrastructure.yml> -Mode Verify -Fix
 
-# 4. Optional: put the Environment Checker on the nodes for this run (removed again at the end), so RD-002 to RD-005 can run:
-./Invoke-AzureLocalPreClusterVerification.ps1 -InfrastructureFile <infrastructure.yml> -Mode Verify -InstallEnvironmentChecker
-
-# 4b. Optional: accept a Validate on an instance whose deployment failed (the license-sync risk Learn names; AZ-018 becomes a Warning that records it):
+# 4. Optional: accept a Validate on an instance whose deployment failed (the license-sync risk Learn names; AZ-018 becomes a Warning that records it):
 ./Invoke-AzureLocalPreClusterVerification.ps1 -InfrastructureFile <infrastructure.yml> -Mode Verify -AllowRevalidate
 
 # 5. The ARM Validate then goes ahead:
@@ -46,17 +43,17 @@ Exit codes: 0 Plan done, or Verify of all categories with the verdict Pass; 1 Ve
 | WinRM (5985 or 5986) from this host to the management address of every node | the NODES, NETWORK and STORAGE checks; the same transport as the OS configuration. A transient script file is written under `C:\ProgramData\AzureLocal\osconfig` on the node and removed again; nothing else on the node is touched |
 | LDAP (TCP 389) from this host to a domain controller (`identity.active_directory.domain_controllers`) | the IDENTITY checks; the LCM credential from Key Vault, search filters only |
 | DNS (UDP/TCP 53) from this host to the DNS servers of the file | the DNS record checks |
-| For READINESS (RD-002 to RD-005): the module `AzStackHci.EnvironmentChecker` on the nodes | see "The Environment Checker" below |
+| For READINESS (RD-002 to RD-005): the module `AzStackHci.EnvironmentChecker` on the nodes | it ships with the Azure Local image; see "The Environment Checker" below |
 
 A check that cannot be asked (for example Active Directory from a host that cannot reach a domain controller, or a node section whose read failed) is **Skipped** with the reason, and a Skipped check blocks the
 verdict: it is never read as fine. Run the gate from a host that can ask, or accept the ids you cannot ask with `-AcceptSkipped` (the report records that you did, and the ARM run shows it).
 
 ### The Environment Checker
 
-Learn says to run the Environment Checker before the deployment and to uninstall it from the nodes before the deployment starts. The readiness checks RD-002 to RD-005 run its validators on the nodes, so the gate
-**never installs it by default**: without the module those checks are Skipped (and block until you accept them). With `-InstallEnvironmentChecker` the gate installs the module on every node for this run only and
-removes it again in a `finally` block at the end, also when the run fails; `-KeepEnvironmentChecker` skips the removal. `report.json` (`environmentChecker`) and `summary.md` say whether the module was installed, removed or
-kept, and on which nodes. The nodes need to reach the PowerShell Gallery. Only an explicit success status of a validator counts as a pass; ERROR, SKIPPED or an unknown status never does.
+The module `AzStackHci.EnvironmentChecker` is part of the Azure Local image. It is **never installed or removed on a node**, by the gate, a pipeline or an
+operator. The gate has no option to do so. RD-001 checks that every node has it; the readiness checks RD-002 to RD-005 run its validators. If a node does
+not have it, those checks are Skipped there (and block until you accept them): find out why it is missing (the image, or something removed it) before you go
+on. Only an explicit success status of a validator counts as a pass; ERROR, SKIPPED or an unknown status never does.
 
 ## Run it in a pipeline
 
@@ -66,14 +63,15 @@ with the sign-in of `devops.authentication.method`, publishes `report.json`, `su
 when the verdict is not Pass** (exit code 1, or 3 for a partial run). It passes no `-ReportDirectory`: the result goes where the ARM run reads it, so the ARM run must run
 on the same runner, or `deployment.pre_cluster_verification_report_directory` must be a folder both runs reach.
 
-The read-only job runs Plan or Verify. `-Fix` (the resource provider registration, Azure side only) and `-InstallEnvironmentChecker` (the Environment Checker on the nodes for
-the run) run only in a second job behind the approval environment of the ARM deployment (`devops.pipelines.environments.arm_deployment`). A Skipped check blocks the verdict; the
+The read-only job runs Plan or Verify. `-Fix` (the resource provider registration, Azure side only) runs only in a second job behind the approval
+environment of the ARM deployment (`devops.pipelines.environments.arm_deployment`). No pipeline installs or removes the Environment Checker on a node.
+A Skipped check blocks the verdict; the
 pipeline input `accept_skipped` takes the ids to accept, and the report records that you did.
 
 The approval environment is not something the person who starts a run can choose. GitHub reads it from the repository variable `AZL_ENVIRONMENT_ARM_DEPLOYMENT`. Azure DevOps reads it from
 the variable of the same name in `pipelines/azure-devops/variables/approval-environments.yml`, a YAML file of the repository (a template expression sees only the variables of YAML files, so a
 run parameter would have let the person who queues the run type the name of an environment with no approval check). The toolkit ships it empty: write the name once, in a pull request. While
-it is empty and `fix` or `install_environment_checker` is set, the stage `ApprovalEnvironmentNotSet` fails and nothing is changed. GitHub and GitLab read it from the repository or project variable of the same
+it is empty and `fix` is set, the stage `ApprovalEnvironmentNotSet` fails and nothing is changed. GitHub and GitLab read it from the repository or project variable of the same
 name, and refuse the same way: with the variable empty the job that changes something does not run and the job `approval-environment-not-set` fails and changes nothing; a person who starts a GitLab pipeline by hand can override a variable in the run form, so restrict who may set pipeline variables (project Settings > CI/CD > Variables, the minimum role to use pipeline variables) and protect the environment.
 
 ## Statuses and the verdict
@@ -137,7 +135,6 @@ summary and in the ARM event feed. There is no infrastructure.yml key for it, a 
 | `preClusterVerificationMaxAgeHours` | `deployment.pre_cluster_verification_max_age_hours` | 4 (1 to 168) |
 | `preClusterVerificationReportDirectory` | `deployment.pre_cluster_verification_report_directory` | the environment data folder, `arm-report\verification\live` |
 | `skipPreClusterVerification` | none, on purpose | switch `-SkipPreClusterVerification` only |
-| `installEnvironmentChecker`, `keepEnvironmentChecker` | none, on purpose | false, false (switches `-InstallEnvironmentChecker`, `-KeepEnvironmentChecker`) |
 | `verificationMinMemoryGiB` | `deployment.verification_min_memory_gib` | 32 (Learn) |
 | `verificationMinBootDiskGB` | `deployment.verification_min_boot_disk_gb` | 200 (Learn) |
 | `verificationMinDataDiskGB` | `deployment.verification_min_data_disk_gb` | 500 (Learn) |
@@ -405,4 +402,5 @@ from this host is Skipped, because another host may reach it.
 | RD-004 | Environment Checker, software validator: same NTP, same OS version, resolvable local Administrators (Invoke-AzStackHciSoftwareValidation -Exclude Test-IsNotPartofDomain) | verification module AzlVerification.Nodes | yes | [Learn: manage/use-environment-checker](https://learn.microsoft.com/en-us/azure/azure-local/manage/use-environment-checker?view=azloc-2611 (Software validator); https://azurelocal.cloud/docs/implementation/03-onprem-readiness/phase-02-enterprise-readiness/task-05-environment-checker-readiness) |
 | RD-005 | Environment Checker, network validator: IP ranges free, adapters, storage connection (Invoke-AzStackHciNetworkValidation) | verification module AzlVerification.Nodes | yes | [Learn: manage/use-environment-checker](https://learn.microsoft.com/en-us/azure/azure-local/manage/use-environment-checker?view=azloc-2611 (Network validator); https://azurelocal.cloud/docs/implementation/03-onprem-readiness/phase-02-enterprise-readiness/task-05-environment-checker-readiness) |
 | RD-006 | Environment Checker, Active Directory validator (Invoke-AzStackHciExternalActiveDirectoryValidation) | verification module AzlVerification.Nodes | no | [Learn: manage/use-environment-checker](https://learn.microsoft.com/en-us/azure/azure-local/manage/use-environment-checker?view=azloc-2611 (ActiveDirectory validator); https://azurelocal.cloud/docs/implementation/03-onprem-readiness/phase-02-enterprise-readiness/task-05-environment-checker-readiness) |
-| RD-007 | Environment Checker, Arc integration validator: no name clash, region valid, resource and role assignment limits (Invoke-AzStackHciArcIntegrationValidation) | verification module AzlVerification.Nodes | no | [Learn: manage/use-environment-checker](https://learn.microsoft.com/en-us/azure/azure-local/manage/use-environment-checker?view=azloc-2611 (ArcIntegration validator); https://azurelocal.cloud/docs/implementation/03-onprem-readiness/phase-02-enterprise-readiness/task-05-environment-checker-readiness) |
+
+RD-004 and RD-005 stop blocking in one case only: the host that runs the gate has no `AzStackHci.EnvironmentChecker` module and the first node may not sign in to the other nodes (`0x8009030e`). They are then reported as Skipped and do not block. When they run, their findings block as before.

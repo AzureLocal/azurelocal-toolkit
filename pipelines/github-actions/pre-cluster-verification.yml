@@ -10,10 +10,10 @@
 #
 # Jobs (exactly one of them runs)
 #   verify               Read only. Plan (what would be checked, offline) or Verify (every check, against Azure, Active Directory and the nodes).
-#   verify-with-changes  Runs instead of `verify` when the input fix or install_environment_checker is set, and only after a reviewer of the
-#                        GitHub environment named by the repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT approved it: fix registers the
-#                        mandatory resource providers that are not registered (Azure side only); install_environment_checker puts the Environment
-#                        Checker on the nodes for this run and removes it again at the end.
+#   verify-with-changes  Runs instead of `verify` when the input fix is set, and only after a reviewer of the GitHub environment named by the
+#                        repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT approved it: fix registers the mandatory resource providers that are
+#                        not registered (Azure side only). The Environment Checker is part of the Azure Local image: no job installs or removes it
+#                        on a node.
 #
 # Where the result goes. The script writes report.json, summary.md and the event feed where the ARM run reads them: the folder of
 # deployment.pre_cluster_verification_report_directory, else arm-report/verification/live in the environment data folder of the master file.
@@ -80,10 +80,6 @@ on:
         description: 'Verify only: register the mandatory resource providers that are not registered (Azure side only; needs the approval of the environment)'
         type: boolean
         default: false
-      install_environment_checker:
-        description: 'Verify only: install the Environment Checker on the nodes for this run and remove it again (needs the approval of the environment)'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -112,12 +108,11 @@ env:
   ACCEPT_SKIPPED: ${{ inputs.accept_skipped }}
   ALLOW_REVALIDATE: ${{ inputs.allow_revalidate }}
   GATE_FIX: ${{ inputs.fix }}
-  GATE_INSTALL_ENVIRONMENT_CHECKER: ${{ inputs.install_environment_checker }}
 
 jobs:
   verify:
     name: Verify (read only)
-    if: ${{ !inputs.fix && !inputs.install_environment_checker }}
+    if: ${{ !inputs.fix }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Read-only checks that make no long wait: the toolkit's limit for them, not a figure from Microsoft.
     timeout-minutes: 30
@@ -188,7 +183,7 @@ jobs:
 
   verify-with-changes:
     name: Verify with changes (needs approval)
-    if: ${{ (inputs.fix || inputs.install_environment_checker) && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT != '' }}
+    if: ${{ inputs.fix && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT != '' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Required reviewers on this environment are the approval gate.
     environment: ${{ vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT }}
@@ -234,9 +229,8 @@ jobs:
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
           if ($env:ACCEPT_SKIPPED) { $p.AcceptSkipped = @($env:ACCEPT_SKIPPED -split '[,;\s]+' | Where-Object { $_ }) }
           if ($env:ALLOW_REVALIDATE -eq 'true') { $p.AllowRevalidate = $true }
-          # the two changes the reviewer approved: the resource providers (Azure side), and the Environment Checker on the nodes for this run
+          # the change the reviewer approved: the resource providers (Azure side)
           if ($env:GATE_FIX -eq 'true') { $p.Fix = $true }
-          if ($env:GATE_INSTALL_ENVIRONMENT_CHECKER -eq 'true') { $p.InstallEnvironmentChecker = $true }
           $result = @(& $env:GATE_SCRIPT @p) | Where-Object { $_ -and $_.PSObject.Properties['ReportDirectory'] } | Select-Object -Last 1
           $code = $LASTEXITCODE
           $copy = "$env:RUNNER_TEMP/pre-cluster-verification"
@@ -265,7 +259,7 @@ jobs:
   # Nothing is sent to any machine. Azure DevOps does the same with the stage ApprovalEnvironmentNotSet.
   approval-environment-not-set:
     name: Refuse, no approval environment is set
-    if: ${{ (inputs.fix || inputs.install_environment_checker) && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT == '' }}
+    if: ${{ inputs.fix && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT == '' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 5
@@ -273,5 +267,5 @@ jobs:
       - name: No approval environment is set, so nothing is changed
         shell: pwsh
         run: |
-          Write-Error 'AZL_ENVIRONMENT_ARM_DEPLOYMENT (devops.pipelines.environments.arm_deployment) is empty, and the job that runs -Fix and -InstallEnvironmentChecker changes a system, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed.' -ErrorAction Continue
+          Write-Error 'AZL_ENVIRONMENT_ARM_DEPLOYMENT (devops.pipelines.environments.arm_deployment) is empty, and the job that runs -Fix changes a system, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed.' -ErrorAction Continue
           exit 1

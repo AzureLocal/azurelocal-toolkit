@@ -76,7 +76,7 @@ Describe 'Azure DevOps: <Name> binds its approval environment at compile time' -
     }
     It 'has no run parameter for an environment' {
         $names = @($script:Doc['parameters'] | Where-Object { $_ } | ForEach-Object { [string]$_['name'] })
-        @($names | Where-Object { $_ -match '(?i)environment' -and $_ -ne 'install_environment_checker' }) | Should -BeNullOrEmpty
+        @($names | Where-Object { $_ -match '(?i)environment' }) | Should -BeNullOrEmpty
         $names | Should -Not -Contain 'approvalEnvironment'
         $names | Should -Not -Contain 'approval_environment'
         $names | Should -Not -Contain 'clear_storage_approval_environment'

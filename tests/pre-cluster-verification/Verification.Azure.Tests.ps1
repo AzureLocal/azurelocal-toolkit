@@ -46,7 +46,7 @@ BeforeAll {
             }
             GetDeploymentState = { $null }
             GetSubscription   = { [pscustomobject]@{ State = 'Enabled'; TenantId = '00000000-0000-0000-0000-000000000000'; DisplayName = 'lab' } }
-            GetCallerRoles    = { param($Scope) , @([pscustomobject]@{ Role = 'Owner'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }, [pscustomobject]@{ Role = 'Key Vault Secrets Officer'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) }
+            GetCallerRoles    = { param($Scope) , @('Contributor', 'User Access Administrator', 'Azure Stack HCI Administrator', 'Reader', 'Key Vault Data Access Administrator', 'Key Vault Secrets Officer', 'Key Vault Contributor', 'Storage Account Contributor', 'Azure Connected Machine Onboarding', 'Azure Connected Machine Resource Administrator' | ForEach-Object { [pscustomobject]@{ Role = $_; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' } }) }
             GetPrincipalRoles = { param($ObjectId, $Scope) , @([pscustomobject]@{ Role = 'Azure Connected Machine Resource Manager'; Scope = $Scope }) }
             ListRoleAssignments = { param($Scope) , @([pscustomobject]@{ Role = 'Owner'; PrincipalId = '11111111-0000-0000-0000-000000000001'; PrincipalType = 'User'; DisplayName = 'Tester'; Scope = $Scope }) }
             GetHciResourceProviderObjectId = { '00000000-0000-0000-0000-000000000001' }
@@ -220,7 +220,14 @@ Describe 'AZ-004 the 13 mandatory resource providers (ARM precondition ResourceP
 }
 
 Describe 'AZ-005 the subscription roles' {
-    It 'passes for Owner' { (Invoke-AzCheck 'AZ-005' (New-AzContext))[0].Status | Should -Be 'Passed' }
+    It 'fails for Owner alone: Owner never stands in for a named role' {
+        $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Owner'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) } }
+        (Invoke-AzCheck 'AZ-005' $ctx)[0].Status | Should -Be 'Failed'
+    }
+    It 'counts roles inherited from a management group' {
+        $ctx = New-AzContext -Override @{ GetCallerRoles = { , @('Contributor', 'User Access Administrator' | ForEach-Object { [pscustomobject]@{ Role = $_; Scope = '/providers/Microsoft.Management/managementGroups/root' } }) } }
+        (Invoke-AzCheck 'AZ-005' $ctx)[0].Status | Should -Be 'Passed'
+    }
     It 'passes for Contributor and User Access Administrator' {
         $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Contributor'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }, [pscustomobject]@{ Role = 'User Access Administrator'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) } }
         (Invoke-AzCheck 'AZ-005' $ctx)[0].Status | Should -Be 'Passed'
@@ -259,12 +266,13 @@ Describe 'AZ-006 the effective permissions (ARM precondition Permissions)' {
 }
 
 Describe 'AZ-007 the roles Learn lists for the deploying user' {
-    It 'passes for Owner plus Key Vault Secrets Officer (a data plane role Owner does not carry)' { (Invoke-AzCheck 'AZ-007' (New-AzContext))[0].Status | Should -Be 'Passed' }
-    It 'fails for Owner alone, naming only Key Vault Secrets Officer' {
+    It 'passes when the roles are inherited from the subscription' { (Invoke-AzCheck 'AZ-007' (New-AzContext))[0].Status | Should -Be 'Passed' }
+    It 'fails for Owner alone and names the roles' {
         $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Owner'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000' }) } }
         $r = (Invoke-AzCheck 'AZ-007' $ctx)[0]
         $r.Status | Should -Be 'Failed'
-        $r.Message | Should -Match 'Missing on resource group rg-iic-azl-01 \(or above\): Key Vault Secrets Officer\.'
+        $r.Message | Should -Match 'Azure Stack HCI Administrator'
+        $r.Message | Should -Match 'Storage Account Contributor'
     }
     It 'passes when every role is held by name at the resource group' {
         $roles = 'Azure Stack HCI Administrator', 'Reader', 'Key Vault Data Access Administrator', 'Key Vault Secrets Officer', 'Key Vault Contributor', 'Storage Account Contributor'
@@ -291,7 +299,10 @@ Describe 'AZ-007 the roles Learn lists for the deploying user' {
 }
 
 Describe 'AZ-008 the roles Learn lists for registering the machines with Azure Arc' {
-    It 'passes for Owner' { (Invoke-AzCheck 'AZ-008' (New-AzContext))[0].Status | Should -Be 'Passed' }
+    It 'is NotApplicable when ZTP registers the machines' {
+        $infra = Get-TestInfra; $infra['scenario']['os_install'] = 'simplified'
+        (Invoke-AzCheck 'AZ-008' (New-AzContext -Infra $infra))[0].Status | Should -Be 'NotApplicable'
+    }
     It 'passes for the two Arc roles' {
         $ctx = New-AzContext -Override @{ GetCallerRoles = { , @([pscustomobject]@{ Role = 'Azure Connected Machine Onboarding'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-iic-azl-01' }, [pscustomobject]@{ Role = 'Azure Connected Machine Resource Administrator'; Scope = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-iic-azl-01' }) } }
         (Invoke-AzCheck 'AZ-008' $ctx)[0].Status | Should -Be 'Passed'

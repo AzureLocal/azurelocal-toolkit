@@ -59,7 +59,7 @@ Dell Technologies recommends that you use DCB (PFC/ETS) for all Mellanox and Int
 >
 > - Dell Technologies has updated its guidance for all Mellanox and Intel E810-based deployments. If you have existing deployments that followed our earlier guidance, when using Network ATC with Azure Stack HCI OS 23H2 and later, we recommend that you configure PFC/ETS for all RDMA ports, including the ones using Qlogic 41262 cards with iWarp traffic.
 > - For brownfield deployments where DCB is already configured on the switch, changing the cluster-traffic priority to 7 is optional.
-> - Historically, Dell Technologies used Priority 5 for cluster traffic. Microsoft supports both Priority 5 and Priority 7. This guide references Priority 5, but Priority 7 is also supported. You can implement either priority.
+> - Historically, Dell Technologies used Priority 5 for cluster traffic. Microsoft supports both Priority 5 and Priority 7. This guide uses Priority 7, the Network ATC default that Microsoft Learn recommends. The host setting and the switch must match.
 
 ### ToR switches
 
@@ -95,21 +95,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -121,7 +121,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 policy-map type network-qos pfc-policy
@@ -221,21 +221,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -247,7 +247,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 policy-map type network-qos pfc-policy
@@ -471,21 +471,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -497,7 +497,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 policy-map type network-qos pfc-policy
@@ -597,21 +597,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -623,7 +623,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 policy-map type network-qos pfc-policy
@@ -847,21 +847,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -874,7 +874,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -886,7 +886,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -986,21 +986,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -1013,7 +1013,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -1025,7 +1025,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -1248,21 +1248,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -1275,7 +1275,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -1287,7 +1287,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -1389,21 +1389,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -1416,7 +1416,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -1428,7 +1428,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -1654,21 +1654,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -1681,7 +1681,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -1693,7 +1693,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -1792,21 +1792,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -1819,7 +1819,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -1831,7 +1831,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -2054,21 +2054,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -2081,7 +2081,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -2093,7 +2093,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy
@@ -2195,21 +2195,21 @@ class-map type network-qos S2DManagement
 class-map type network-qos SmbStorage
  match qos-group 3
 !
-class-map type queuing Q5
- match queue 5
+class-map type queuing Q7
+ match queue 7
 !
 class-map type network-qos NodeHeartBeat
- match qos-group 5
+ match qos-group 7
 !
 trust dot1p-map trust_map
- qos-group 0 dot1p 0-2,4,6-7
+ qos-group 0 dot1p 0-2,4-6
  qos-group 3 dot1p 3
- qos-group 5 dot1p 5
+ qos-group 7 dot1p 7
 !
 qos-map traffic-class queue-map
- queue 0 qos-group 0-2,4,6-7
+ queue 0 qos-group 0-2,4-6
  queue 3 qos-group 3
- queue 5 qos-group 5
+ queue 7 qos-group 7
 !
 policy-map type application policy-iscsi
 !
@@ -2222,7 +2222,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 2
 !
 ! For 25 GbE bandwidth
@@ -2234,7 +2234,7 @@ policy-map type queuing ets-policy
  class Q3
   bandwidth percent 50
  !
- class Q5
+ class Q7
   bandwidth percent 1
 !
 policy-map type network-qos pfc-policy

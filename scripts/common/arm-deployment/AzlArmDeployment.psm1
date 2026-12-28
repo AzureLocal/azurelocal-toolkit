@@ -1045,4 +1045,4 @@ function Invoke-AzlArmDeployment {
     }
 }
 
-Export-ModuleMember -Function Get-AzlArmNestedSecret, Get-AzlArmDisplayParameter, Get-AzlArmTemplateCatalog, Select-AzlArmTemplate, Resolve-AzlAdapterName, Get-AzlNetworkingPattern, Resolve-AzlSanLunId, New-AzlArmParameterSet, Test-AzlArmParameterSet, ConvertTo-AzlArmParameterFile, Get-AzlAdapterMapFromReport, Get-AzlTemplateParameterDefinition, Get-AzlHciResourceProviderObjectId, Get-AzlDeploymentState, Invoke-AzlArmDeployment
+Export-ModuleMember -Function ConvertTo-AzlArmIntent, Get-AzlArmNestedSecret, Get-AzlArmDisplayParameter, Get-AzlArmTemplateCatalog, Select-AzlArmTemplate, Resolve-AzlAdapterName, Get-AzlNetworkingPattern, Resolve-AzlSanLunId, New-AzlArmParameterSet, Test-AzlArmParameterSet, ConvertTo-AzlArmParameterFile, Get-AzlAdapterMapFromReport, Get-AzlTemplateParameterDefinition, Get-AzlHciResourceProviderObjectId, Get-AzlDeploymentState, Invoke-AzlArmDeployment

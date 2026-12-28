@@ -6,8 +6,8 @@ this page lists what the scripts must change to follow it. Nothing below is a re
 ## 1. The `deployment` block of the file accepts more keys than the registry lists
 
 `Get-AzlArmRunSetting` (`scripts/common/arm-deployment/AzlArmDeploymentRun.psm1`) applies **every** key of the `deployment` block of the file
-(snake_case turned into camelCase), so `poll_factor`, `transient_error_limit`, `revalidate`, `allow_revalidate`, `install_environment_checker`,
-`keep_environment_checker`, `require_validated_parameter_hash`, `os_report_max_age_hours`, `stale_skew_minutes` and `known_issues_file` are accepted
+(snake_case turned into camelCase), so `poll_factor`, `transient_error_limit`, `revalidate`, `allow_revalidate`,
+`require_validated_parameter_hash`, `os_report_max_age_hours`, `stale_skew_minutes` and `known_issues_file` are accepted
 by the code. The registry (and so the schema, which has `additionalProperties: false` on `deployment`) lists them as `-Settings` / `-SettingsFile`
 only. Change the function to apply only the keys the registry lists for the file (20), and keep the rest for `-Settings` and `-SettingsFile`.
 (`skip_pre_cluster_verification` is already refused from a file.)

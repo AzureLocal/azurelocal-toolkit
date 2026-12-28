@@ -212,8 +212,8 @@ foreach ($node in $nodes) {
         $idracResults = Test-IdracSettings -iDRACIp $iDRACIp -Credential $bmcCredential -DesiredSettings $desiredIdrac
 
         $allResults = $biosResults + $idracResults
-        $pass = ($allResults | Where-Object { $_.Status -eq "PASS" }).Count
-        $fail = ($allResults | Where-Object { $_.Status -eq "FAIL" }).Count
+        $pass = @($allResults | Where-Object { $_.Status -eq "PASS" }).Count
+        $fail = @($allResults | Where-Object { $_.Status -eq "FAIL" }).Count
 
         $totalPass += $pass
         $totalFail += $fail

@@ -177,7 +177,7 @@ function New-AzlPclAdapter {
         Starts from the ARM run's adapter (New-AzlArmAzureAdapter: Now, Sleep, GetContext, GetResourceGroup, GetProviderState,
         RegisterProvider, GetPermission, TestNameAvailable, TestSecret, GetSecret, GetHciResourceProviderObjectId, GetArcMachine,
         GetDeploymentState) and adds: GetSubscription, GetCallerRoles, ListRoleAssignments, ListArcExtensions, FindArcMachines,
-        GetArcGateway, LdapSearch, ResolveDns, ReadNode, EnvChecker. Everything is a read, except RegisterProvider, which only
+        GetArcGateway, LdapSearch, ResolveDns, ReadNode. Everything is a read, except RegisterProvider, which only
         -Fix reaches. A member that is $null is "not available here": the check that needs it is Skipped with that reason.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Builds an in-memory table; changes no system state.')]
@@ -432,7 +432,7 @@ function ConvertTo-AzlPclResultObject {
     $node = [string](& $get 'Node'); if (-not $node) { $node = '*' }
     $canon = $script:Statuses | Where-Object { $_ -ieq $status } | Select-Object -First 1
     if (-not $canon) { return [pscustomobject]@{ Status = 'Failed'; Message = "The check returned the status '$status', which is not one of $($script:Statuses -join ', '). $message"; Remedy = [string](& $get 'Remedy'); Node = $node; Details = $details } }
-    [pscustomobject]@{ Status = $canon; Message = $message; Remedy = [string](& $get 'Remedy'); Node = $node; Details = $details }
+    [pscustomobject]@{ Status = $canon; Message = $message; Remedy = [string](& $get 'Remedy'); Node = $node; Details = $details; NonBlocking = [bool](& $get 'NonBlocking') }
 }
 
 function Merge-AzlPclAdapter {
@@ -549,7 +549,6 @@ function Format-AzlPclSummary {
     $l.Add("- **Valid until:** $($Report.expiresUtc) ($($Report.maxAgeHours) hours), for the infrastructure file with SHA-256 $($Report.fileHash)")
     $l.Add("- **Counts:** " + (($Report.counts.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '))
     if (@($Report.acceptedSkipped).Count) { $l.Add("- **Accepted as Skipped by the operator:** $(@($Report.acceptedSkipped) -join ', ')") }
-    if ($Report.environmentChecker) { $l.Add("- **Environment Checker on the nodes:** $($Report.environmentChecker.note)") }
     if ($Report.partial) { $l.Add('- **Partial run:** only some categories ran, so the ARM run does not accept this result.') }
     if ($Report.fixesApplied) { $l.Add('- **-Fix was given:** the safe fixes were allowed (Azure side only).') }
     $l.Add('')
@@ -762,7 +761,8 @@ function Set-AzlPclReadinessCredential {
     .SYNOPSIS
         Gives the readiness adapter (Adapters.Readiness.Credential and .Address) the local administrator credential the engine already uses for Remote.Invoke
         and the management address of every node, unless the module or the caller already brought them. The Software and Network validators compare the nodes
-        through PowerShell sessions opened from one node and need exactly that credential (a local account: .\user). Returns $true when it set them.
+        through PowerShell sessions opened from one node. A workgroup node takes that credential (a local account: .\user). With Active Directory identity it
+        also sets .DomainCredential (the LCM user) and .DomainFqdn, which a node that is already domain joined takes, by name. Returns $true when it set them.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Fills an in-memory table; changes no system state.')]
     param([Parameter(Mandatory)]$Ctx)
@@ -778,48 +778,22 @@ function Set-AzlPclReadinessCredential {
     }
     $readiness['Credential'] = [pscredential]::new(".\$user", $secure)
     if (-not $readiness.Contains('Address') -or -not $readiness['Address'] -or -not @($readiness['Address'].Keys).Count) { $readiness['Address'] = $map }
+    if ([string](Get-AzlProp $Ctx.Infra 'scenario.identity' 'active_directory') -eq 'active_directory') {
+        $fqdn = [string](Get-AzlProp $Ctx.Infra 'identity.active_directory.domain_fqdn' '')
+        $lcm = [string](Get-AzlProp $Ctx.Infra 'identity.active_directory.lcm_user.username' '')
+        $lcmRef = [string](Get-AzlProp $Ctx.Infra 'identity.active_directory.lcm_user.password' '')
+        if ($fqdn -and $lcm -and $lcmRef) {
+            try {
+                $plain = [string](Invoke-AzlPclAdapter $Ctx GetSecret @($lcmRef, $Ctx.Infra))
+                Register-AzlPclSecret $plain
+                $readiness['DomainCredential'] = [pscredential]::new("$lcm@$fqdn", (ConvertTo-SecureString -String $plain -AsPlainText -Force))
+                $readiness['DomainFqdn'] = $fqdn
+                $plain = $null
+            }
+            catch { Write-Verbose "No LCM credential for the readiness validators: $($_.Exception.Message)" }
+        }
+    }
     return $true
-}
-
-function Set-AzlPclEnvironmentChecker {
-    <#
-    .SYNOPSIS
-        Installs (-Action Install) or removes (-Action Remove) the Environment Checker module on every node, through Remote.Invoke. Only with
-        -InstallEnvironmentChecker; the gate never installs it otherwise. Learn says to remove it from the nodes before the deployment, so the
-        run removes what it installed in a finally block (unless -KeepEnvironmentChecker). Returns the nodes it acted on and the errors.
-    #>
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Only called for the explicit -InstallEnvironmentChecker switch, which is the operator confirmation; it is removed again at the end.')]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][ValidateSet('Install', 'Remove')][string]$Action)
-    $install = {
-        $ErrorActionPreference = 'Stop'
-        $had = [bool](Get-Module -ListAvailable -Name AzStackHci.EnvironmentChecker)
-        if (-not $had) {
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            if (-not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue)) { $null = Install-PackageProvider -Name NuGet -Force -Scope AllUsers }
-            Install-Module -Name AzStackHci.EnvironmentChecker -Repository PSGallery -Scope AllUsers -Force -AllowClobber
-        }
-        [pscustomobject]@{ had = $had; present = [bool](Get-Module -ListAvailable -Name AzStackHci.EnvironmentChecker) }
-    }
-    $remove = {
-        $ErrorActionPreference = 'Stop'
-        Remove-Module AzStackHci.EnvironmentChecker -Force -ErrorAction SilentlyContinue
-        Get-Module AzStackHci.EnvironmentChecker -ListAvailable | Where-Object { $_.Path -like "*$($_.Version)*" } | Uninstall-Module -Force
-        [pscustomobject]@{ present = [bool](Get-Module -ListAvailable -Name AzStackHci.EnvironmentChecker) }
-    }
-    $invoke = $Ctx.Adapter['Remote']['Invoke']
-    $done = [System.Collections.Generic.List[string]]::new(); $errors = [System.Collections.Generic.List[string]]::new()
-    foreach ($n in $Ctx.Nodes) {
-        $name = [string]$n['name']
-        try {
-            $r = & $invoke $name $(if ($Action -eq 'Install') { $install } else { $remove }) @()
-            $r = @($r) | Select-Object -Last 1
-            if ($Action -eq 'Install' -and -not [bool](Get-AzlProp $r 'had' $false)) { $done.Add($name) }
-            elseif ($Action -eq 'Remove' -and -not [bool](Get-AzlProp $r 'present' $true)) { $done.Add($name) }
-            elseif ($Action -eq 'Remove') { $errors.Add("${name}: the module is still installed after the removal") }
-        }
-        catch { $errors.Add("${name}: $(Hide-AzlPclSecret $_.Exception.Message)") }
-    }
-    [pscustomobject]@{ Nodes = $done.ToArray(); Errors = $errors.ToArray() }
 }
 
 function New-AzlPclEndpointProbe {
@@ -915,11 +889,12 @@ function Invoke-AzlPclCheckSet {
         }
         foreach ($r in $raw) {
             $isAccepted = ($r.Status -eq 'Skipped') -and ($def.Id -in $Accepted)
-            $blocking = (($r.Status -eq 'Failed') -and $def.Blocking) -or (($r.Status -eq 'Skipped') -and $def.Blocking -and -not $isAccepted)
+            $nonBlocking = [bool]($r.PSObject.Properties['NonBlocking'] -and $r.NonBlocking)
+            $blocking = (($r.Status -eq 'Failed') -and $def.Blocking) -or (($r.Status -eq 'Skipped') -and $def.Blocking -and -not $isAccepted -and -not $nonBlocking)
             $message = $r.Message
             if ($r.Status -eq 'Skipped') {
-                # Say whether this skip stops the gate: a blocking check that is skipped does, a non-blocking one (RD-006, RD-007) does not (DC-152).
-                $message += $(if ($isAccepted) { " [Skipped; ACCEPTED by the operator with -AcceptSkipped $($def.Id)]" } elseif ($def.Blocking) { " [Skipped checks block the verdict: fix the cause, or accept this check with -AcceptSkipped $($def.Id)]" } else { " [Skipped; $($def.Id) is not a blocking check, so this does not block the verdict]" })
+                # Say whether this skip stops the gate: a blocking check that is skipped does, a non-blocking one (RD-006) does not (DC-152).
+                $message += $(if ($isAccepted) { " [Skipped; ACCEPTED by the operator with -AcceptSkipped $($def.Id)]" } elseif ($def.Blocking -and -not $nonBlocking) { " [Skipped checks block the verdict: fix the cause, or accept this check with -AcceptSkipped $($def.Id)]" } else { " [Skipped; $($def.Id) is not a blocking check, so this does not block the verdict]" })
             }
             $final = [pscustomobject]@{
                 Id = $def.Id; Category = $def.Category; Title = $def.Title; Source = $def.Source; Status = [string]$r.Status; Node = [string]$r.Node
@@ -971,8 +946,6 @@ function Invoke-AzlPreClusterVerification {
         [string[]]$AcknowledgeKnownIssues,
         [System.Collections.IDictionary]$Adapter,
         [string]$ExtensionFolder = (Get-AzlPclExtensionFolder),
-        [switch]$InstallEnvironmentChecker,
-        [switch]$KeepEnvironmentChecker,
         [switch]$AllowRevalidate
     )
     $script:Secrets.Clear()
@@ -1005,8 +978,6 @@ function Invoke-AzlPreClusterVerification {
         foreach ($id in $accepted) { if (-not @($definitions | Where-Object { $_.Id -eq $id }).Count) { Stop-AzlPclInput "-AcceptSkipped names '$id', which is not a check id. See docs/pre-cluster-verification.md or run with -Mode Plan." } }
         $armSettings = [ordered]@{}; $remotingRaw = $null
         if ($Settings) { foreach ($k in $Settings.Keys) { if ([string]$k -eq 'remoting') { $remotingRaw = $Settings[$k] } else { $armSettings[$k] = $Settings[$k] } } }
-        if ($InstallEnvironmentChecker) { $armSettings['installEnvironmentChecker'] = $true }
-        if ($KeepEnvironmentChecker) { $armSettings['keepEnvironmentChecker'] = $true }
         if ($AllowRevalidate) { $armSettings['allowRevalidate'] = $true }
         if ($AcknowledgeKnownIssues) { $armSettings['acknowledgeKnownIssues'] = @($AcknowledgeKnownIssues | ForEach-Object { ([string]$_).Split(',') } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
         $run = Get-AzlArmRunSetting -Infrastructure $infra -SettingsFile $SettingsFile -Settings $armSettings
@@ -1080,25 +1051,8 @@ function Invoke-AzlPreClusterVerification {
         foreach ($plannedDef in $selected) { $null = Write-AzlPclEvent -Run $runState -Type CheckPlanned -Check $plannedDef }
         $runCompleted = $false
         try {
-        # The Environment Checker: only with -InstallEnvironmentChecker is it put on the nodes, and (Learn: remove it before the deployment) taken off again at the end.
-        $envChecker = [ordered]@{ requested = [bool]$run.installEnvironmentChecker; kept = [bool]$run.keepEnvironmentChecker; installedOn = @(); removedFrom = @(); errors = @(); note = 'The gate did not touch the Environment Checker on the nodes.' }
-        try {
-            if ($envChecker.requested) {
-                $installed = Set-AzlPclEnvironmentChecker -Ctx $ctx -Action Install
-                $envChecker.installedOn = @($installed.Nodes); $envChecker.errors = @($installed.Errors)
-            }
+        # The Environment Checker is part of the Azure Local image. The gate never installs or removes it on a node.
             $results = @(Invoke-AzlPclCheckSet -Ctx $ctx -Run $runState -Definition $selected -Accepted $accepted)
-        }
-        finally {
-            if ($envChecker.requested -and -not $run.keepEnvironmentChecker) {
-                $removed = Set-AzlPclEnvironmentChecker -Ctx $ctx -Action Remove
-                $envChecker.removedFrom = @($removed.Nodes); $envChecker.errors = @($envChecker.errors) + @($removed.Errors)
-            }
-        }
-        $envChecker.note = if (-not $envChecker.requested) { 'The gate did not install or touch the Environment Checker on the nodes (readiness checks that need it are Skipped where it is missing).' }
-        elseif ($run.keepEnvironmentChecker) { "The gate installed the Environment Checker on $(@($envChecker.installedOn).Count) node(s) and KEPT it (-KeepEnvironmentChecker). Learn: uninstall it from the nodes before the deployment." }
-        elseif (@($envChecker.errors).Count) { "The gate installed the Environment Checker on $(@($envChecker.installedOn).Count) node(s); removing it failed on some: $(@($envChecker.errors) -join '; '). Learn: uninstall it from the nodes before the deployment." }
-        else { "The gate installed the Environment Checker on $(@($envChecker.installedOn).Count) node(s) for this run and REMOVED it again from $(@($envChecker.removedFrom).Count) node(s) at the end (Learn: uninstall it from the nodes before the deployment)." }
 
         # ---- the switch port checklist: what the file expects on each switch port (the gate cannot read a switch)
         $checklist = [System.Collections.Generic.List[object]]::new()
@@ -1117,7 +1071,6 @@ function Invoke-AzlPreClusterVerification {
             schema = 1; runId = $runId; mode = 'Verify'; partial = $partial; verdict = $verdict; cluster = $cluster; infrastructureFile = ([IO.Path]::GetFullPath($InfrastructureFile)); fileHash = $fileHash
             startedUtc = $started.ToString('o', [cultureinfo]::InvariantCulture); completedUtc = $completed.ToString('o', [cultureinfo]::InvariantCulture); expiresUtc = $expires.ToString('o', [cultureinfo]::InvariantCulture)
             maxAgeHours = [int]$run.preClusterVerificationMaxAgeHours; counts = $counts; acceptedSkipped = @($results | Where-Object { $_.Accepted } | ForEach-Object { $_.Id } | Select-Object -Unique); fixesApplied = [bool]$Fix
-            environmentChecker = $envChecker
             switchPortChecklist = @($checklist)
             modules = @($extension.Modules | ForEach-Object { [ordered]@{ name = $_.Name; checks = $_.Checks; error = $_.Error } })
             categories = [ordered]@{}

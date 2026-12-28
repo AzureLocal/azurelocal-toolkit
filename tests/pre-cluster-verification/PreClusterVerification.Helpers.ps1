@@ -9,8 +9,7 @@ function New-PclWorld {
     [pscustomobject]@{
         Clock = [pscustomobject]@{ Time = [datetime]::Parse('2026-11-08T12:00:00Z', [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal); Sleeps = [System.Collections.Generic.List[double]]::new() }
         Providers = @{}; Registered = [System.Collections.Generic.List[string]]::new(); RegisterFails = @()
-        Status = @{}; Message = @{}; Secrets = @{}; Calls = [System.Collections.Generic.List[string]]::new(); RemoteCalls = [System.Collections.Generic.List[object]]::new()
-        Ec = @{}; EcRemoveFails = @(); EcInstallFails = @()
+        Status = @{}; Message = @{}; Secrets = @{}; Calls = [System.Collections.Generic.List[string]]::new()
     }
 }
 
@@ -83,28 +82,6 @@ function New-PclAdapter {
     $a
 }
 
-function New-PclRemoteFake {
-    <# Remote.Invoke(node, scriptblock, arguments) that records the call and answers the Environment Checker install and removal from the world. #>
-    param([Parameter(Mandatory)]$World)
-    $w = $World
-    {
-        param($Node, $ScriptBlock, $ArgumentList)
-        $text = $ScriptBlock.ToString()
-        $w.RemoteCalls.Add([pscustomobject]@{ Node = $Node; Kind = $(if ($text -match 'Uninstall-Module') { 'Remove' } elseif ($text -match 'Install-Module') { 'Install' } else { 'Other' }) })
-        if ($text -match 'Uninstall-Module') {
-            if ($Node -in $w.EcRemoveFails) { throw "uninstall failed on $Node" }
-            $w.Ec[$Node] = $false
-            return [pscustomobject]@{ present = $false }
-        }
-        if ($text -match 'Install-Module') {
-            if ($Node -in $w.EcInstallFails) { throw "install failed on $Node" }
-            $had = [bool]($w.Ec.ContainsKey($Node) -and $w.Ec[$Node])
-            $w.Ec[$Node] = $true
-            return [pscustomobject]@{ had = $had; present = $true }
-        }
-    }.GetNewClosure()
-}
-
 function Get-PclInfra {
     <# The ARM test infrastructure (Storage Spaces Direct, mgmt+compute and storage intents). #>
     param([ValidateSet('active_directory', 'local_identity')][string]$Identity = 'active_directory', [ValidateSet('s2d', 'san')][string]$Storage = 's2d', [int]$Nodes = 2)
@@ -123,8 +100,7 @@ function Invoke-PclRun {
     <# One Verify (or Plan) run with the fake adapter and the fake module. -World and -Infra default to a healthy pair. #>
     param(
         $World, [System.Collections.IDictionary]$Infra, [string]$Mode = 'Verify', [string]$Dir, [string[]]$AcceptSkipped, [switch]$Fix, [string[]]$Category,
-        [hashtable]$Override = @{}, [hashtable]$Settings = @{}, [string]$InfraFile, [string[]]$AcknowledgeKnownIssues, [string]$ExtensionFolder,
-        [switch]$InstallEnvironmentChecker, [switch]$KeepEnvironmentChecker
+        [hashtable]$Override = @{}, [hashtable]$Settings = @{}, [string]$InfraFile, [string[]]$AcknowledgeKnownIssues, [string]$ExtensionFolder
     )
     if (-not $Infra) { $Infra = Get-PclInfra }
     if (-not $World) { $World = New-PclWorld }
@@ -139,8 +115,6 @@ function Invoke-PclRun {
     if ($Fix) { $arguments.Fix = $true }
     if ($Category) { $arguments.Category = $Category }
     if ($AcknowledgeKnownIssues) { $arguments.AcknowledgeKnownIssues = $AcknowledgeKnownIssues }
-    if ($InstallEnvironmentChecker) { $arguments.InstallEnvironmentChecker = $true }
-    if ($KeepEnvironmentChecker) { $arguments.KeepEnvironmentChecker = $true }
     $result = Invoke-AzlPreClusterVerification @arguments
     $result | Add-Member -NotePropertyName World -NotePropertyValue $World -Force
     $result | Add-Member -NotePropertyName Infra -NotePropertyValue $Infra -Force

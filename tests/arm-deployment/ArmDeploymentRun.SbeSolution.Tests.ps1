@@ -91,9 +91,9 @@ Describe 'Test-AzlArmSolutionVersionMatch (wildcards)' {
 }
 
 Describe 'ConvertFrom-AzlArmOsBuild (solution version from the OS build)' {
-    It 'does not derive a line from 10.0.26100.33650 (the lab saw it with 12.2610.1004.50 and with 12.2701.1004.24), and the table lists both' {
+    It 'does not derive a line from 10.0.26100.33650 (the lab saw it with 12.2610.1004.50 and with 12.2701.1004.24 and 12.2611.1004.13), and the table lists both' {
         ConvertFrom-AzlArmOsBuild -OsBuild '10.0.26100.33650' | Should -BeNullOrEmpty
-        @(Get-AzlArmSolutionOsBuild | Where-Object OsBuild -EQ '10.0.26100.33650' | ForEach-Object Solution) | Should -Be @('12.2610.1004', '12.2701.1004')
+        @(Get-AzlArmSolutionOsBuild | Where-Object OsBuild -EQ '10.0.26100.33650' | ForEach-Object Solution) | Should -Be @('12.2610.1004', '12.2611.1004', '12.2701.1004')
     }
     It 'maps a build that ships with one solution line to it, and says it is derived (test-only table row)' {
         InModuleScope AzlArmDeploymentRun { $script:SolutionOsBuilds += [pscustomobject]@{ OsBuild = '10.0.26100.99001'; Solution = '12.2610.1004'; Evidence = 'test row' } }

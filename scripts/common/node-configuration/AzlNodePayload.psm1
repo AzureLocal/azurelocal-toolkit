@@ -166,12 +166,6 @@ Invoke-Section 'nics' {
             }
             $dhcpState = ''
             if ($ipif) { $dhcpState = [string]$ipif.Dhcp }
-            # IPv4 autoconfiguration (link-local 169.254 addresses) is separate from DHCP: 1 = on (the Windows default), 0 = off.
-            $autoconf = 1
-            try {
-                $av = (Get-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $a.InterfaceGuid) -Name IPAutoconfigurationEnabled -ErrorAction Stop).IPAutoconfigurationEnabled
-                if ($null -ne $av) { $autoconf = [int]$av }
-            } catch { $autoconf = 1 }
             # Whether the adapter is real hardware, and where it sits on the PCI bus: the NicNames step refuses a virtual device, and reports a PCI location that differs from the file.
             $hwif = $true
             if ($a.PSObject.Properties['HardwareInterface']) { $hwif = [bool]$a.HardwareInterface }
@@ -187,7 +181,7 @@ Invoke-Section 'nics' {
                 }
             } catch { $loc = $null }
             [pscustomobject]@{ n = $a.Name; mac = (Get-MacKey $a.MacAddress); st = [string]$a.Status; pci = $pci; drv = [string]$a.DriverVersionString
-                desc = [string]$a.InterfaceDescription; dhcp = $dhcpState; autoconf = $autoconf; ips = $ips; gw = $gw; dns = $dns; vlan = $vlan; mtu = $mtu; routes = $routes; hwif = $hwif; loc = $loc }
+                desc = [string]$a.InterfaceDescription; dhcp = $dhcpState; ips = $ips; gw = $gw; dns = $dns; vlan = $vlan; mtu = $mtu; routes = $routes; hwif = $hwif; loc = $loc }
         })
 }
 
@@ -494,10 +488,9 @@ function Invoke-Action($a) {
             if (-not $nic) { throw ('No port with MAC ' + $a.mac) }
             Set-NetIPInterface -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -Dhcp Disabled
             Get-NetRoute -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
-            # IPv4 autoconfiguration off too: DHCP off alone leaves Windows assigning a link-local (169.254) address to the port, and a node that tries it when it connects to its own name fails.
-            Set-ItemProperty -Path ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $nic.InterfaceGuid) -Name IPAutoconfigurationEnabled -Value 0 -Type DWord
+            Restart-NetAdapter -Name $nic.Name -Confirm:$false
             Get-NetIPAddress -InterfaceIndex $nic.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
-            return ($nic.Name + ': DHCP off, link-local autoconfiguration off, no address, no default route')
+            return ($nic.Name + ': DHCP off, no address, no default route')
         }
         'nic-static' {
             $nic = Get-NicByMac ([string]$a.mac)

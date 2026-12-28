@@ -13,7 +13,8 @@
          credentials and the OS build. Any failure here stops the run with exit code 2 before anything is changed.
       2. Plan for ALL nodes: Set-AzureLocalNodeConfiguration.ps1 once per node, read only. Writes plan-report.json. When
          os_configuration.clear_storage is on it prints exactly which disks on which node would be wiped.
-      3. Apply (-Mode Apply), node by node. A node that fails does not stop the others unless -ContinueOnNodeFailure:$false.
+      3. Apply (-Mode Apply), all nodes at the same time (run setting applyThrottle limits it). A node that fails does not stop the
+         others. With -ContinueOnNodeFailure:$false the nodes are applied one after the other instead.
       4. Verify: a Plan pass per node that was changed. A node is converged only when this pass finds nothing left to change; the
          status of the commands that did the work doesn't decide it.
       5. report.json (per node: method and evidence, steps, changes, errors, converged, restarted), summary.md, and the exit code.
@@ -57,6 +58,9 @@ Import-Module (Join-Path (Join-Path $PSScriptRoot '..') (Join-Path 'remoting' 'A
 # HOOK address-resolution: the node's current management address (override, ZTP handoff, Arc, the file, MAC lookup); the logic lives in AzlNodeAddress.psm1.
 Import-Module (Join-Path $PSScriptRoot 'AzlNodeAddress.psm1')
 
+# Set by tests only: the number of nodes applied at once when the run setting is absent, and fakes for the runspaces of a parallel apply.
+$script:ApplyThrottleDefault = 0
+$script:ApplyRunspaceSetup = ''
 $script:SetScript = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', 'deploy', '04-cluster-deployment', 'phase-03-os-configuration', 'Set-AzureLocalNodeConfiguration.ps1'))
 # The order the steps run in (the same as AzlNodeConfiguration): Sbe is last, so a package that can't be delivered never stops the others.
 $script:NodeSteps = @('RemoteManagement', 'Drivers', 'NicNames', 'Network', 'Dns', 'Time', 'Hostname', 'UnusedAdapters', 'DomainJoin', 'LocalAdmin', 'Mpio', 'SanVerify', 'ClearStorage', 'Sbe') # DOMAINJOIN HOOK: DomainJoin after Hostname/UnusedAdapters, before LocalAdmin
@@ -896,7 +900,7 @@ function Get-AzlRunSetting {
         engine (startDelaySeconds 20, checkSeconds 300, repairSeconds 45, vlanLinkDownSeconds 120, hostnameConfirmExtraMinutes 10; see
         AzlGuardedChange.psm1), restartWaitMinutes (15: how long the run waits for a node it restarted before the final verify),
         arcRegistrationTries (3) and arcRegistrationWaitMinutes (20: the tries of the Arc registration of an ISO-installed machine and the wait
-        for its Arc machine to be Connected), remoting (a hashtable: transport, bootstrapTransport, allowedSourceCidrs, useSsl, authentication).
+        for its Arc machine to be Connected), applyThrottle (nodes applied at the same time; default all, 1 = one after the other), remoting (a hashtable: transport, bootstrapTransport, allowedSourceCidrs, useSsl, authentication).
         Every key is registered in config/variables/schema/master-registry.yaml.
     #>
     [CmdletBinding()]
@@ -909,12 +913,12 @@ function Get-AzlRunSetting {
     }
     if ($Settings) { foreach ($k in $Settings.Keys) { $result[$k] = $Settings[$k] } }
     # The guard settings are the keys of Get-AzlGuardSetting (one table in AzlGuardedChange.psm1), so a new guard setting is known here too.
-    $known = @('retryTries', 'retryDelaySeconds', 'maxPasses', 'noRestart', 'failOnPendingChanges', 'nodeAddress', 'remoting', 'approvedBootstrap', 'bootstrapArcWaitSeconds', 'addressResolution', 'restartWaitMinutes', 'arcRegistrationTries', 'arcRegistrationWaitMinutes') + @((Get-AzlGuardSetting).Keys) # HOOK address-resolution: addressResolution = @{ sweep; allowWideSubnet; pingTimeoutMilliseconds }
+    $known = @('retryTries', 'retryDelaySeconds', 'maxPasses', 'noRestart', 'failOnPendingChanges', 'nodeAddress', 'remoting', 'approvedBootstrap', 'bootstrapArcWaitSeconds', 'addressResolution', 'restartWaitMinutes', 'arcRegistrationTries', 'arcRegistrationWaitMinutes', 'applyThrottle') + @((Get-AzlGuardSetting).Keys) # HOOK address-resolution: addressResolution = @{ sweep; allowWideSubnet; pingTimeoutMilliseconds }
     foreach ($k in $result.Keys) { if ($k -notin $known) { throw (Get-AzlInputError "Unknown run setting '$k'. Known: $($known -join ', ').") } }
-    foreach ($k in 'restartWaitMinutes', 'arcRegistrationTries', 'arcRegistrationWaitMinutes') {
+    foreach ($k in 'restartWaitMinutes', 'arcRegistrationTries', 'arcRegistrationWaitMinutes', 'applyThrottle') {
         if (-not $result.ContainsKey($k)) { continue }
         $number = 0
-        $unit = if ($k -eq 'arcRegistrationTries') { 'tries' } else { 'minutes' }
+        $unit = if ($k -eq 'arcRegistrationTries') { 'tries' } elseif ($k -eq 'applyThrottle') { 'nodes' } else { 'minutes' }
         if ($result[$k] -is [bool] -or -not [int]::TryParse([string]$result[$k], [ref]$number) -or $number -lt 1) { throw (Get-AzlInputError "Run setting $k must be a whole number of $unit, 1 or more, not '$($result[$k])'.") }
         $result[$k] = $number
     }
@@ -1606,6 +1610,31 @@ function Invoke-AzlApplyPhase {
     $Record.status = 'applied'
 }
 
+function Invoke-AzlApplyParallel {
+    <#
+    .SYNOPSIS
+        Invoke-AzlApplyPhase for several nodes at the same time, one runspace per node. Each node's record is written only by its own runspace.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Context, [Parameter(Mandatory)][object[]]$Record, [Parameter(Mandatory)][hashtable]$NodeByName, [Parameter(Mandatory)][int]$Throttle)
+    $modulePath = Join-Path $PSScriptRoot 'AzlOsConfigurationRun.psm1'
+    $setup = [string]$script:ApplyRunspaceSetup # a test defines its fakes here: a new runspace doesn't see the caller's mocks
+    $sink = Join-Path $Context.ReportDirectory 'remoting-events.jsonl'
+    $Record | ForEach-Object -ThrottleLimit $Throttle -Parallel {
+        $record = $_
+        try {
+            $module = Import-Module $using:modulePath -PassThru
+            & $module {
+                param($Context, $Record, $Node, $Sink, $Setup)
+                if ($Setup) { . ([scriptblock]::Create($Setup)) }
+                Set-AzlRemotingEventSink -Path $Sink -Confirm:$false
+                Invoke-AzlApplyPhase -Context $Context -Record $Record -Node $Node
+            } $using:Context $record ($using:NodeByName)[$record.name] $using:sink $using:setup
+        }
+        catch { $record.errors += "Apply of $($record.name) failed: $($_.Exception.Message)" }
+    }
+}
+
 function Invoke-AzlRemotingPreCheck {
     <#
     .SYNOPSIS
@@ -2251,7 +2280,7 @@ function Invoke-AzlOsConfiguration {
         $planBlocked = [int](@($records | Where-Object { $_.status -ne 'failed' -and $_.status -ne 'skipped' } | ForEach-Object { $_.blocked } | Measure-Object -Sum).Sum)
         Send-AzlRunEvent -Context $context -State PlanCompleted -Record $null -Level $(if ($planBlocked -or $clusterProblems.Count) { 'Warning' } else { 'Info' }) `
             -Evidence "Plan complete for $($records.Count) node(s): $planChanges change(s) pending, $planBlocked blocked. Nothing was changed.$(if ($clusterProblems.Count) { ' ' + ($clusterProblems -join ' ') })" `
-            -NextAction $(if ($Mode -eq 'Plan') { 'Review the plan and the wipe list; apply with -Mode Apply.' } else { 'Applying node by node.' }) -Data @{ changes = $planChanges; blocked = $planBlocked; mode = $Mode }
+            -NextAction $(if ($Mode -eq 'Plan') { 'Review the plan and the wipe list; apply with -Mode Apply.' } else { 'Applying.' }) -Data @{ changes = $planChanges; blocked = $planBlocked; mode = $Mode }
         Send-AzlRunEvent -Context $context -State WipeListPublished -Record $null -Level $(if ($wipe.Count) { 'Warning' } else { 'Info' }) `
             -Evidence $(if (-not $clear) { 'Storage wipe is off (os_configuration.clear_storage is false): nothing will be wiped.' } elseif ($wipe.Count -eq 0) { 'Storage wipe is on and no leftover local storage was found: nothing to wipe.' } else { "$($wipe.Count) node(s) have local disks that $(if ($Mode -eq 'Apply') { 'WILL BE WIPED NOW' } else { 'WOULD BE WIPED if you apply' }): $((@($wipe | ForEach-Object { "$($_.Node): $($_.Disks)" })) -join ' | ')" }) `
             -NextAction $(if ($wipe.Count -and $Mode -eq 'Plan') { 'Check the disks listed in wipe-list.txt before you apply.' } else { '' }) `
@@ -2285,9 +2314,19 @@ function Invoke-AzlOsConfiguration {
                 Send-AzlRunEvent -Context $context -State WipeListApproved -Record $null -Level Warning -Evidence "The wipe list of this run matches the approved list $($approved.Path) (hash $($approved.Hash))." -Data @{ wipeCount = $wipe.Count; hash = $wipeDocument.hash; approvedHash = $approved.Hash }
             }
             Write-AzlLine ''
-            Write-AzlLine '== Apply: node by node'
+            # All nodes with something to change are applied at the same time (run setting applyThrottle, default every node; 1 = one after
+            # the other). With -ContinueOnNodeFailure:$false the nodes go one after the other, so a failure can still stop the next one.
+            $due = @($records | Where-Object { $_.status -notin 'skipped', 'failed' -and ($_.pendingChanges -gt 0 -or $_.blocked -gt 0) })
+            $throttle = if ($run.ContainsKey('applyThrottle')) { [int]$run.applyThrottle } elseif ($script:ApplyThrottleDefault) { $script:ApplyThrottleDefault } else { [Math]::Max(1, $due.Count) }
+            $parallel = $ContinueOnNodeFailure -and $throttle -gt 1 -and $due.Count -gt 1
+            Write-AzlLine "== Apply: $(if ($parallel) { "$($due.Count) nodes at the same time" } else { 'node by node' })"
+            if ($parallel) {
+                foreach ($r in $due) { Write-AzlLine "-- $($r.name): applying $($r.pendingChanges) change(s)" }
+                Invoke-AzlApplyParallel -Context $context -Record $due -NodeByName $nodeByName -Throttle $throttle
+            }
             $stop = $false
             foreach ($r in $records) {
+                if ($parallel -and $r.name -in @($due | ForEach-Object { $_.name })) { continue }
                 if ($r.status -eq 'skipped') { continue }
                 if ($stop) { $r.status = 'skipped'; $r.errors += 'Skipped: an earlier node failed and -ContinueOnNodeFailure is off.'; continue }
                 if ($r.status -eq 'failed') { if (-not $ContinueOnNodeFailure) { $stop = $true }; continue }

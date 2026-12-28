@@ -184,15 +184,9 @@ Describe 'Comparison: only the differences are changes' {
         $changes[0].Apply.kind | Should -Be 'nic-clean'
         $changes[0].Apply.mac | Should -Be '00005e005312'
     }
-    It 'DC-153: a link-local address or IPv4 autoconfiguration left on a port with ip_assignment none is a change; a clean port is not' {
+    It 'a link-local address on a port with ip_assignment none and DHCP off is not a change' {
         $nic = $script:State.nics | Where-Object { $_.mac -eq '00005e005312' }
-        $nic.dhcp = 'Disabled'; $nic.ips = @('169.254.10.20/16/WellKnown'); $nic | Add-Member -NotePropertyName autoconf -NotePropertyValue 0 -Force
-        $c = @(Compare-AzlNodeState -Spec $script:Spec -State $script:State | Where-Object Action -eq 'Change')
-        $c.Count | Should -Be 1; $c[0].Apply.kind | Should -Be 'nic-clean'
-        $nic.ips = @(); $nic.autoconf = 1
-        $c = @(Compare-AzlNodeState -Spec $script:Spec -State $script:State | Where-Object Action -eq 'Change')
-        $c.Count | Should -Be 1; $c[0].Apply.kind | Should -Be 'nic-clean'; $c[0].Desired | Should -Match 'link-local autoconfiguration off'
-        $nic.autoconf = 0
+        $nic.dhcp = 'Disabled'; $nic.ips = @('169.254.10.20/16/WellKnown')
         @(Compare-AzlNodeState -Spec $script:Spec -State $script:State | Where-Object Action -eq 'Change') | Should -BeNullOrEmpty
     }
     It 'DC-153: WinRM needs a listener for every address; a state that does not say is left alone' {

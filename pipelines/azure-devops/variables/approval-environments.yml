@@ -22,7 +22,7 @@
 # Used by:
 #   AZL_ENVIRONMENT_OS_CONFIGURATION, _OS_CONFIGURATION_CLEAR_STORAGE   os-configuration.yml (the stage Apply and the stage ConfirmStorageWipe)
 #   AZL_ENVIRONMENT_ARM_DEPLOYMENT                                      arm-deployment.yml (the stage Deploy), pre-cluster-verification.yml (the stage
-#                                                                       that runs -Fix and -InstallEnvironmentChecker)
+#                                                                       that runs -Fix)
 #   AZL_ENVIRONMENT_CICD_INFRA                                          cicd-infra.yml (the stage Apply)
 #   AZL_ENVIRONMENT_TERRAFORM_DEPLOYMENT                                azure-local-deploy.yml (the stages DeployFoundation, ConfigureOnPrem and ConfigureOperations)
 #   AZL_ENVIRONMENT_OPERATIONS                                          day2-update.yml, day2-node-maintenance.yml, day2-cluster-operations.yml and

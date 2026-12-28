@@ -81,7 +81,6 @@ $script:DeploymentRoles = @('Azure Stack HCI Administrator', 'Reader', 'Key Vaul
 # The roles Learn requires on the resource group to register the machines as Arc resources, unless the user owns the resource group.
 $script:ArcRegistrationRoles = @('Azure Connected Machine Onboarding', 'Azure Connected Machine Resource Administrator')
 # Data plane roles: Owner (a control plane role) does not carry them.
-$script:DataPlaneRoles = @('Key Vault Secrets Officer')
 # Application (client) id of the Azure Local resource provider's service principal. A Microsoft-published constant, the same in every tenant.
 $script:HciResourceProviderAppId = '1412d89f-b8a8-4111-b4fd-e82905cbd85d'
 # Role the Microsoft Azure Verified Module README lists for that service principal (not on Learn; reported as a Warning only).
@@ -207,6 +206,8 @@ function Test-AzlVerifyScopeCover {
     param([string]$AssignmentScope, [string]$Target)
     if (-not $AssignmentScope) { return $false }
     $a = $AssignmentScope.TrimEnd('/')
+    # A management group is a parent of the subscription although its id is not a path prefix of it; the role list is read AT the target, so it applies.
+    if ($AssignmentScope -like '/providers/Microsoft.Management/managementGroups/*') { return $true }
     return ($Target -ieq $a -or $Target.StartsWith($a + '/', [StringComparison]::OrdinalIgnoreCase) -or $a -ieq '/')
 }
 
@@ -222,10 +223,9 @@ function Get-AzlVerifyCallerRole {
 }
 
 function Test-AzlVerifyRoleHeld {
-    # $true when the role is held by name, or the caller is Owner and the role is a control plane role.
+    # $true only when the role itself is held. Owner never stands in for a named role: every identity holds the roles documented for its job.
     param([string[]]$Held, [string]$Role)
-    if ($Role -in $Held) { return $true }
-    return ('Owner' -in $Held -and $Role -notin $script:DataPlaneRoles)
+    return ($Role -in $Held)
 }
 
 function Get-AzlVerifyTask02Remedy {
@@ -386,7 +386,7 @@ function Test-AzlVerifySubscriptionRole {
     $null = Get-AzlVerifyAzureContext $Context
     $scope = "/subscriptions/$($t.Subscription)"
     $held = @(Get-AzlVerifyCallerRole $Context $scope)
-    $ok = ('Owner' -in $held) -or ('Contributor' -in $held -and 'User Access Administrator' -in $held)
+    $ok = ('Contributor' -in $held -and 'User Access Administrator' -in $held)
     if ($ok) { return New-AzlVerifyResult Passed "The identity holds $(Join-AzlVerifyList $held) on the subscription." -Evidence "roles: $(Join-AzlVerifyList $held)" }
     $missing = @('Contributor', 'User Access Administrator' | Where-Object { $_ -notin $held })
     New-AzlVerifyResult Failed "Learn: be a contributor and a user access administrator on the subscription (the deployment Arc-enables the machines and assigns roles). The identity holds: $(if ($held) { Join-AzlVerifyList $held } else { 'no role at this scope' }). Missing: $(Join-AzlVerifyList $missing)." (Get-AzlVerifyTask02Remedy -RoleSet 'DeploymentSubscription' -Role $missing -Scope $scope) -Evidence "roles: $(Join-AzlVerifyList $held)"
@@ -400,20 +400,24 @@ function Test-AzlVerifyDeployerRole {
     $scope = "/subscriptions/$($t.Subscription)/resourceGroups/$($t.ResourceGroup)"
     $held = @(Get-AzlVerifyCallerRole $Context $scope)
     $missing = @($script:DeploymentRoles | Where-Object { -not (Test-AzlVerifyRoleHeld -Held $held -Role $_) })
-    if (-not $missing) { return New-AzlVerifyResult Passed "The identity holds all $($script:DeploymentRoles.Count) roles Learn lists for the deploying user (directly or through Owner): $(Join-AzlVerifyList $script:DeploymentRoles)." -Evidence "roles: $(Join-AzlVerifyList $held)" }
+    if (-not $missing) { return New-AzlVerifyResult Passed "The identity holds all $($script:DeploymentRoles.Count) roles Learn lists for the deploying user (here or inherited): $(Join-AzlVerifyList $script:DeploymentRoles)." -Evidence "roles: $(Join-AzlVerifyList $held)" }
     New-AzlVerifyResult Failed "Missing on resource group $($t.ResourceGroup) (or above): $(Join-AzlVerifyList $missing). Learn: assign these to the user who deploys the instance (Azure Stack HCI Administrator and Reader; Key Vault Data Access Administrator, Key Vault Secrets Officer and Key Vault Contributor; Storage Account Contributor). The identity holds: $(if ($held) { Join-AzlVerifyList $held } else { 'nothing here' })." (Get-AzlVerifyTask02Remedy -RoleSet 'Deployment' -Role $missing -Scope $scope) -Evidence "missing: $(Join-AzlVerifyList $missing)"
 }
 
 function Test-AzlVerifyArcRegistrationRole {
     # AZ-008. The roles Learn lists for the user who registers the machines with Azure Arc.
     param($Context)
+    # Learn asks these of whoever registers the machines. With simplified provisioning (ZTP) the machines are registered before this phase, by the ZTP identity.
+    if ([string](Get-AzlProp (Get-AzlVerifyInfrastructure $Context) 'scenario.os_install' '') -eq 'simplified') {
+        return New-AzlVerifyResult NotApplicable 'scenario.os_install is simplified: ZTP registers the machines with Azure Arc under its own roles (Learn, simplified machine provisioning); the identity that deploys does not need the registration roles.'
+    }
     $t = Get-AzlVerifyTarget $Context
     $null = Get-AzlVerifyAzureContext $Context
     $scope = "/subscriptions/$($t.Subscription)/resourceGroups/$($t.ResourceGroup)"
     $held = @(Get-AzlVerifyCallerRole $Context $scope)
     $missing = @($script:ArcRegistrationRoles | Where-Object { -not (Test-AzlVerifyRoleHeld -Held $held -Role $_) })
-    if (-not $missing) { return New-AzlVerifyResult Passed "The identity may register the machines: $(if ('Owner' -in $held) { 'Owner of the scope' } else { Join-AzlVerifyList $script:ArcRegistrationRoles })." -Evidence "roles: $(Join-AzlVerifyList $held)" }
-    New-AzlVerifyResult Failed "Learn: to register machines as Arc resources be the resource group owner or hold $(Join-AzlVerifyList $script:ArcRegistrationRoles) on the resource group. Missing: $(Join-AzlVerifyList $missing)." (Get-AzlVerifyTask02Remedy -RoleSet 'ArcRegistration' -Role $missing -Scope $scope) -Evidence "missing: $(Join-AzlVerifyList $missing)"
+    if (-not $missing) { return New-AzlVerifyResult Passed "The identity may register the machines: $(Join-AzlVerifyList $script:ArcRegistrationRoles)." -Evidence "roles: $(Join-AzlVerifyList $held)" }
+    New-AzlVerifyResult Failed "Learn: to register machines as Arc resources hold $(Join-AzlVerifyList $script:ArcRegistrationRoles) on the resource group. Missing: $(Join-AzlVerifyList $missing)." (Get-AzlVerifyTask02Remedy -RoleSet 'ArcRegistration' -Role $missing -Scope $scope) -Evidence "missing: $(Join-AzlVerifyList $missing)"
 }
 
 function Test-AzlVerifyHciResourceProvider {
@@ -801,7 +805,7 @@ function Get-AzlVerificationCheckDefinition {
     $d.Add((& $def 'AZ-002' 'Subscription is enabled and in the tenant of the file' $script:Src.Prereq $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifySubscription }))
     $d.Add((& $def 'AZ-003' 'Resource group of the instance exists' $script:Src.Perm $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifyResourceGroup }))
     $d.Add((& $def 'AZ-004' 'All 13 mandatory resource providers are registered' "$($script:Src.Perm); $($script:Src.Providers)" $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifyResourceProvider }))
-    $d.Add((& $def 'AZ-005' 'Subscription roles: Contributor and User Access Administrator (or Owner)' "$($script:Src.Prereq); $($script:Src.Rbac)" $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifySubscriptionRole }))
+    $d.Add((& $def 'AZ-005' 'Subscription roles: Contributor and User Access Administrator' "$($script:Src.Prereq); $($script:Src.Rbac)" $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifySubscriptionRole }))
     $d.Add((& $def 'AZ-006' 'Effective permissions on the resource group include role assignment, deployment, cluster, Key Vault and storage writes' $script:Src.Perm $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifyPermission }))
     $d.Add((& $def 'AZ-007' 'The roles Learn lists for the deploying user on the resource group' "$($script:Src.Perm) (Assign Azure permissions for deployment)" $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifyDeployerRole }))
     $d.Add((& $def 'AZ-008' 'The roles Learn lists for registering the machines with Azure Arc (Azure Connected Machine Onboarding and Resource Administrator)' "$($script:Src.Perm) (Verify permissions)" $always { param($Context) Invoke-AzlVerifyGuarded -Context $Context -Function Test-AzlVerifyArcRegistrationRole }))

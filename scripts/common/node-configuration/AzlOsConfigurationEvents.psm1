@@ -204,7 +204,12 @@ function Write-AzlOsConfigurationEvent {
         [string]$RunId = [string]$env:AZL_OSCONFIG_RUN_ID
     )
     if (-not $Path) { return $false }
+    $mutex = $null; $held = $false
     try {
+        # Nodes are applied at the same time, so several writers append to one feed: the sequence read and the append are one unit.
+        $key = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes([System.IO.Path]::GetFullPath($Path).ToLowerInvariant()))).Substring(0, 32)
+        $mutex = [System.Threading.Mutex]::new($false, "AzlOsEvents-$key")
+        try { $held = $mutex.WaitOne(10000) } catch [System.Threading.AbandonedMutexException] { $held = $true }
         $seq = Get-AzlOsEventNextSeq -Path $Path -RunId $RunId
         $entry = [ordered]@{
             timestamp  = Get-AzlOsEventTimestamp -Now $Now
@@ -241,6 +246,10 @@ function Write-AzlOsConfigurationEvent {
     catch {
         Write-Verbose "OS configuration event not written to ${Path}: $($_.Exception.Message)"
         return $false
+    }
+    finally {
+        if ($held) { $mutex.ReleaseMutex() }
+        if ($mutex) { $mutex.Dispose() }
     }
 }
 

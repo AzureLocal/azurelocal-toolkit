@@ -12,10 +12,10 @@
 #
 # Jobs (exactly one of them runs)
 #   pre-cluster-verify          Read only. Plan (what would be checked, offline) or Verify (every check, against Azure, Active Directory and the nodes).
-#   pre-cluster-verify-changes  Runs instead of the first when PRECLUSTER_FIX or PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER is true. A MANUAL job: someone
-#                               allowed to run jobs in the protected environment named by AZL_ENVIRONMENT_ARM_DEPLOYMENT plays it. PRECLUSTER_FIX
-#                               registers the mandatory resource providers that are not registered (Azure side only);
-#                               PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER puts the Environment Checker on the nodes for this run and removes it again.
+#   pre-cluster-verify-changes  Runs instead of the first when PRECLUSTER_FIX is true. A MANUAL job: someone allowed to run jobs in the protected
+#                               environment named by AZL_ENVIRONMENT_ARM_DEPLOYMENT plays it. PRECLUSTER_FIX registers the mandatory resource
+#                               providers that are not registered (Azure side only). The Environment Checker is part of the Azure Local image:
+#                               no job installs or removes it on a node.
 #
 # Where the result goes. The script writes report.json, summary.md and the event feed where the ARM run reads them: the folder of
 # deployment.pre_cluster_verification_report_directory, else arm-report/verification/live in the environment data folder of the master file.
@@ -40,7 +40,7 @@
 #   HANDOFF_FILE           optional ZTP handoff file
 #   PRECLUSTER_ACCEPT_SKIPPED  ids of checks that may stay Skipped, comma separated (for example IDN-002,IDN-003); the report records that you accepted them
 #   PRECLUSTER_ALLOW_REVALIDATE  true: accept that the Validate runs again on an instance whose deployment failed (give the same switch to the ARM run)
-#   PRECLUSTER_FIX, PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER  true: Verify only, the two changes described above
+#   PRECLUSTER_FIX         true: Verify only, the change described above
 # No secret is stored here. The local administrator and LCM passwords are read from the Key Vaults named by the keyvault:// references in the
 # master file. Runner: the general runner with the tag AZL_RUNNER_LABEL, pwsh 7 and a route to the nodes (WinRM, TCP 5985 or 5986), to a domain
 # controller (LDAP, TCP 389) and to the DNS servers of the file. A check the runner cannot ask is Skipped with its reason, and a Skipped check
@@ -69,7 +69,6 @@ variables:
   PRECLUSTER_ACCEPT_SKIPPED: ''
   PRECLUSTER_ALLOW_REVALIDATE: 'false'
   PRECLUSTER_FIX: 'false'
-  PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER: 'false'
   # The directory the OS configuration pipeline's report artifact lands in when it is fetched (the toolkit's artifact name); not used when missing.
   OS_CONFIGURATION_REPORT: os-configuration-report
   HANDOFF_FILE: ''
@@ -116,7 +115,6 @@ variables:
         if ($env:PRECLUSTER_ALLOW_REVALIDATE -eq "true") { $p.AllowRevalidate = $true }
         if ($env:PRECLUSTER_CHANGES -eq "true") {
           if ($env:PRECLUSTER_FIX -eq "true") { $p.Fix = $true }
-          if ($env:PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER -eq "true") { $p.InstallEnvironmentChecker = $true }
         }
         $result = @(& $env:PRECLUSTER_SCRIPT @p) | Where-Object { $_ -and $_.PSObject.Properties["ReportDirectory"] } | Select-Object -Last 1
         $code = $LASTEXITCODE
@@ -132,7 +130,7 @@ pre-cluster-verify:
   variables:
     PRECLUSTER_CHANGES: 'false'
   rules:
-    - if: '$PRECLUSTER_FIX != "true" && $PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER != "true"'
+    - if: '$PRECLUSTER_FIX != "true"'
   script: *pre-cluster-run
 
 pre-cluster-verify-changes:
@@ -143,7 +141,7 @@ pre-cluster-verify-changes:
     PRECLUSTER_CHANGES: 'true'
   # The approval gate: the job waits until someone allowed in the protected environment plays it.
   rules:
-    - if: '($PRECLUSTER_FIX == "true" || $PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER == "true") && $AZL_ENVIRONMENT_ARM_DEPLOYMENT != null && $AZL_ENVIRONMENT_ARM_DEPLOYMENT != ""'
+    - if: '$PRECLUSTER_FIX == "true" && $AZL_ENVIRONMENT_ARM_DEPLOYMENT != null && $AZL_ENVIRONMENT_ARM_DEPLOYMENT != ""'
       when: manual
       allow_failure: false
   environment:
@@ -158,6 +156,6 @@ pre-cluster-approval-environment-not-set:
   # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
   timeout: 5 minutes
   rules:
-    - if: '($PRECLUSTER_FIX == "true" || $PRECLUSTER_INSTALL_ENVIRONMENT_CHECKER == "true") && ($AZL_ENVIRONMENT_ARM_DEPLOYMENT == null || $AZL_ENVIRONMENT_ARM_DEPLOYMENT == "")'
+    - if: '$PRECLUSTER_FIX == "true" && ($AZL_ENVIRONMENT_ARM_DEPLOYMENT == null || $AZL_ENVIRONMENT_ARM_DEPLOYMENT == "")'
   script:
-    - pwsh -NoProfile -Command 'Write-Error "AZL_ENVIRONMENT_ARM_DEPLOYMENT (devops.pipelines.environments.arm_deployment) is empty, and the pre-cluster-verify-changes job (-Fix and -InstallEnvironmentChecker) changes a system, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed." -ErrorAction Continue; exit 1'
+    - pwsh -NoProfile -Command 'Write-Error "AZL_ENVIRONMENT_ARM_DEPLOYMENT (devops.pipelines.environments.arm_deployment) is empty, and the pre-cluster-verify-changes job (-Fix) changes a system, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed." -ErrorAction Continue; exit 1'

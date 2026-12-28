@@ -281,7 +281,7 @@ The mapping from slot label to attribute is data in ZTP, `config/oem/<vendor>.js
 | `deployment.verification_max_clock_skew_seconds` | 300 | The largest clock difference between a node and this host (Kerberos allows 300) |
 | `deployment.register_resource_providers` | `false` | Opt in: register the mandatory resource providers that are missing (the run never changes Azure by itself) |
 
-The Environment Checker is chosen with the switches `-InstallEnvironmentChecker` and `-KeepEnvironmentChecker` of the gate (run settings `installEnvironmentChecker`, `keepEnvironmentChecker`); the bypass of the gate is only the switch `-SkipPreClusterVerification`, never a file key. `identity.active_directory.use_gmsa` and `dns_secure_dynamic_updates` are read by the identity checks of the gate.
+The Environment Checker is part of the Azure Local image: no setting installs or removes it on a node. The bypass of the gate is only the switch `-SkipPreClusterVerification`, never a file key. `identity.active_directory.use_gmsa` and `dns_secure_dynamic_updates` are read by the identity checks of the gate.
 
 ## The SBE package is a requirement (schema 5.6.4)
 

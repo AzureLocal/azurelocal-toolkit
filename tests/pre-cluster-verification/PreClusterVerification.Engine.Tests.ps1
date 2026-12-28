@@ -95,7 +95,7 @@ Describe 'Mode Verify: a healthy environment' {
         $script:Healthy.NextAction | Should -Match 'Invoke-AzureLocalArmDeployment\.ps1'
         $script:Healthy.NextAction | Should -Match '-Mode Validate'
     }
-    It 'writes a report with the hash of the file, the expiry (4 hours by default), all the checks and the Environment Checker statement' {
+    It 'writes a report with the hash of the file, the expiry (4 hours by default), all the checks' {
         $report = Get-Content $script:Healthy.ReportPath -Raw | ConvertFrom-Json
         $report.schema | Should -Be 1
         $report.mode | Should -Be 'Verify'
@@ -105,8 +105,6 @@ Describe 'Mode Verify: a healthy environment' {
         ([datetime]$report.expiresUtc - [datetime]$report.completedUtc).TotalHours | Should -Be 4
         @($report.checks).Count | Should -Be $script:Healthy.Checks.Count
         foreach ($p in 'checkId', 'category', 'title', 'status', 'node', 'message', 'remedy', 'source', 'blocking', 'accepted') { $report.checks[0].PSObject.Properties.Name | Should -Contain $p }
-        $report.environmentChecker.requested | Should -BeFalse
-        $report.environmentChecker.note | Should -Match 'did not install'
         $report.modules[0].name | Should -Be 'AzlVerification.Fake'
     }
     It 'honours the maximum age setting' {
@@ -382,43 +380,40 @@ Export-ModuleMember -Function Get-AzlVerificationCheckDefinition
     }
 }
 
-Describe 'The Environment Checker (remove it again, and say so)' {
-    It 'is not touched by default: no call to a node, and the report says so' {
+Describe 'The Environment Checker is part of the Azure Local image' {
+    BeforeAll {
+        $script:RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+        $script:GateFiles = @(
+            Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'scripts/common/arm-deployment') -Recurse -File -Include *.ps1, *.psm1
+            Get-Item -LiteralPath (Join-Path $script:RepoRoot 'scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalPreClusterVerification.ps1')
+        )
+        $script:Changers = 'Install-Module', 'Uninstall-Module', 'Update-Module', 'Save-Module', 'Install-PSResource', 'Uninstall-PSResource', 'Update-PSResource', 'Save-PSResource'
+    }
+    It 'the gate and its modules run no command that installs or removes it, in code or in a script sent to a node' {
+        $script:GateFiles.Count | Should -BeGreaterThan 5
+        $found = foreach ($file in $script:GateFiles) {
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+            foreach ($command in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+                if ($command.GetCommandName() -and ($command.GetCommandName() -split '\\')[-1] -in $script:Changers -and $command.Extent.Text -match 'EnvironmentChecker|\$') { "$($file.Name):$($command.Extent.StartLineNumber): $($command.Extent.Text)" }
+            }
+        }
+        @($found) | Should -BeNullOrEmpty
+    }
+    It 'no text of the gate tells anyone to uninstall it, and the only install text is for the host that runs the gate' {
+        foreach ($file in $script:GateFiles) {
+            foreach ($line in @(Get-Content -LiteralPath $file.FullName)) {
+                $line | Should -Not -Match '(Uninstall|Remove)-(Module|PSResource)\b[^;]*EnvironmentChecker' -Because $file.Name
+                if ($line -match 'Install-(Module|PSResource)\b[^;]*EnvironmentChecker') { $line | Should -Match 'host that runs the gate' -Because "$($file.Name): a node never gets an install instruction" }
+            }
+        }
+    }
+    It 'a gate run makes no call to a node for it, the report has no install statement, and the gate has no switch for it' {
         $w = New-PclWorld
-        $r = Invoke-PclRun -World $w -Override @{ Remote = @{ Invoke = (New-PclRemoteFake -World $w) } }
-        $w.RemoteCalls.Count | Should -Be 0
-        (Get-Content $r.ReportPath -Raw | ConvertFrom-Json).environmentChecker.requested | Should -BeFalse
-    }
-    It 'with -InstallEnvironmentChecker installs it on every node and removes it again at the end, and the report states both' {
-        $w = New-PclWorld
-        $r = Invoke-PclRun -World $w -InstallEnvironmentChecker -Override @{ Remote = @{ Invoke = (New-PclRemoteFake -World $w) } }
-        @($w.RemoteCalls | Where-Object Kind -EQ 'Install').Count | Should -Be 2
-        @($w.RemoteCalls | Where-Object Kind -EQ 'Remove').Count | Should -Be 2
-        $w.RemoteCalls[-1].Kind | Should -Be 'Remove'
-        $ec = (Get-Content $r.ReportPath -Raw | ConvertFrom-Json).environmentChecker
-        $ec.requested | Should -BeTrue
-        @($ec.installedOn).Count | Should -Be 2
-        @($ec.removedFrom).Count | Should -Be 2
-        $ec.note | Should -Match 'REMOVED'
-        (Get-Content $r.SummaryPath -Raw) | Should -Match 'Environment Checker on the nodes'
-    }
-    It 'removes it even when the run Fails' {
-        $w = New-PclWorld; $w.Status['nodes'] = 'Failed'
-        $null = Invoke-PclRun -World $w -InstallEnvironmentChecker -Override @{ Remote = @{ Invoke = (New-PclRemoteFake -World $w) } }
-        @($w.RemoteCalls | Where-Object Kind -EQ 'Remove').Count | Should -Be 2
-    }
-    It 'with -KeepEnvironmentChecker leaves it on the nodes and the report says it is kept' {
-        $w = New-PclWorld
-        $r = Invoke-PclRun -World $w -InstallEnvironmentChecker -KeepEnvironmentChecker -Override @{ Remote = @{ Invoke = (New-PclRemoteFake -World $w) } }
-        @($w.RemoteCalls | Where-Object Kind -EQ 'Remove').Count | Should -Be 0
-        (Get-Content $r.ReportPath -Raw | ConvertFrom-Json).environmentChecker.note | Should -Match 'KEPT'
-    }
-    It 'reports a node it could not clean, instead of saying removed' {
-        $w = New-PclWorld; $w.EcRemoveFails = @('iic-n02')
-        $r = Invoke-PclRun -World $w -InstallEnvironmentChecker -Override @{ Remote = @{ Invoke = (New-PclRemoteFake -World $w) } }
-        $ec = (Get-Content $r.ReportPath -Raw | ConvertFrom-Json).environmentChecker
-        @($ec.errors).Count | Should -BeGreaterThan 0
-        $ec.note | Should -Match 'removing it failed'
+        $calls = [System.Collections.Generic.List[string]]::new()
+        $r = Invoke-PclRun -World $w -Override @{ Remote = @{ Invoke = { param($Node, $ScriptBlock, $ArgumentList) $calls.Add("$Node $ScriptBlock") }.GetNewClosure() } }
+        $calls.Count | Should -Be 0
+        (Get-Content $r.ReportPath -Raw | ConvertFrom-Json).PSObject.Properties.Name | Should -Not -Contain 'environmentChecker'
+        (Get-Command Invoke-AzlPreClusterVerification).Parameters.Keys | Should -Not -Match 'EnvironmentChecker'
     }
 }
 

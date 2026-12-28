@@ -281,7 +281,7 @@ function Get-AzlArmRunSetting {
         deploymentSettingsApiVersion = ''; revalidate = $false; allowRevalidate = $false; requireValidatedParameterHash = $false
         osReportMaxAgeHours = 48; staleSkewMinutes = 5; knownIssuesFile = ''; solutionVersion = ''; sbeCatalogPath = ''; registerResourceProviders = $false
         skipPreClusterVerification = $false; preClusterVerificationMaxAgeHours = 4; preClusterVerificationReportDirectory = ''
-        installEnvironmentChecker = $false; keepEnvironmentChecker = $false; secretMode = 'Placeholder'
+        secretMode = 'Placeholder'
         verificationMinMemoryGiB = 32; verificationMinBootDiskGB = 200; verificationMinDataDiskGB = 500; verificationMinLinkGbps = 10; verificationMaxClockSkewSeconds = 300
         providerRegistrationTimeoutMinutes = 15; providerRegistrationPollSeconds = 10; deploymentNamePrefix = 'azl'; reportDirectoryPrefix = 'azl-arm'
         verificationLdapTimeoutSeconds = 20; verificationEndpointTimeoutSeconds = 5; verificationRemoteCallSeconds = 180; verificationSessionOpenSeconds = 20; verificationSessionOperationSeconds = 60
@@ -330,7 +330,7 @@ function Get-AzlArmRunSetting {
     $mode = @('Placeholder', 'KeyVaultReference' | Where-Object { $_ -ieq [string]$s.secretMode })
     if ($mode.Count -ne 1) { Stop-AzlArmInput "Setting secretMode must be Placeholder or KeyVaultReference, not '$($s.secretMode)'." }
     $s.secretMode = [string]$mode[0]
-    foreach ($k in 'resume', 'requireOsConfigurationReport', 'revalidate', 'allowRevalidate', 'requireValidatedParameterHash', 'registerResourceProviders', 'skipPreClusterVerification', 'installEnvironmentChecker', 'keepEnvironmentChecker') { $s[$k] = [bool]$s[$k] }
+    foreach ($k in 'resume', 'requireOsConfigurationReport', 'revalidate', 'allowRevalidate', 'requireValidatedParameterHash', 'registerResourceProviders', 'skipPreClusterVerification') { $s[$k] = [bool]$s[$k] }
     foreach ($k in 'verificationMinMemoryGiB', 'verificationMinBootDiskGB', 'verificationMinDataDiskGB', 'verificationMinLinkGbps', 'verificationMaxClockSkewSeconds', 'providerRegistrationTimeoutMinutes', 'providerRegistrationPollSeconds', 'verificationLdapTimeoutSeconds', 'verificationEndpointTimeoutSeconds', 'verificationRemoteCallSeconds', 'verificationSessionOpenSeconds', 'verificationSessionOperationSeconds', 'verificationPortTimeoutSeconds', 'verificationWebTimeoutSeconds', 'verificationResultFutureToleranceMinutes') {
         if ([int]$s[$k] -lt 1) { Stop-AzlArmInput "Setting $k must be 1 or more." }
         $s[$k] = [int]$s[$k]
@@ -1144,6 +1144,7 @@ function Get-AzlArmArcMachineCached {
 # This is the one table: the node checks of the pre-cluster verification read it through Get-AzlArmSolutionOsBuild (they used to keep a copy).
 $script:SolutionOsBuilds = @(
     [pscustomobject]@{ OsBuild = '10.0.26100.33650'; Solution = '12.2610.1004'; Evidence = 'lab run 2026-11-08: nodes on 10.0.26100.33650, Azure reported Solution version 12.2610.1004.50' }
+    [pscustomobject]@{ OsBuild = '10.0.26100.33650'; Solution = '12.2611.1004'; Evidence = 'lab run 2026-12-27: simplified provisioning asked for 12.2611.1004.13 installed 26100.33650, and Azure edgeMachines reported vsrVersion 12.2611.1004.13; the osImages catalog gave 12.2610, 12.2611 and 12.2701 the same composed ISO 12.2610.0.3098' }
     [pscustomobject]@{ OsBuild = '10.0.26100.33650'; Solution = '12.2701.1004'; Evidence = 'lab run 2026-11-27: simplified provisioning installed 12.2701.1004.24; Azure edgeMachines reported vsrVersion 12.2701.1004.24 with osVersion 10.0.26100.33650 on both machines' }
     [pscustomobject]@{ OsBuild = '10.0.26100.33822'; Solution = '12.2611.1004'; Evidence = 'Microsoft Learn, Azure Local release information (view azloc-2611): 12.2611.1004.9 (2026-11-20, the default of new deployments) is OS build 26100.33822' }
     [pscustomobject]@{ OsBuild = '10.0.26100.33822'; Solution = '12.2610.1004'; Evidence = 'Microsoft Learn, Azure Local release information (view azloc-2611): 12.2610.1004.54 (2026-11-14) and 12.2610.1004.55 (2026-11-20) are OS build 26100.33822' }
