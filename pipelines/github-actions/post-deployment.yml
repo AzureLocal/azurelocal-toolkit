@@ -47,6 +47,28 @@
 name: Azure Local post-deployment
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      only:
+        type: string
+        required: false
+        default: ''
+      from:
+        type: string
+        required: false
+        default: ''
+      to:
+        type: string
+        required: false
+        default: ''
+      continue_on_warning:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       mode:

@@ -78,6 +78,8 @@ Describe 'GitHub Actions: runner labels and environment names come from the vars
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
             $j = $doc['jobs'][$job]
+            # A job that calls another workflow of the folder has no runner of its own: the called file is checked by this same test.
+            if ($j.Contains('uses')) { [string]$j['uses'] | Should -Match '^\./\.github/workflows/[a-z0-9-]+\.yml$' -Because "$job"; continue }
             $on = $j['runs-on']
             if ($on -is [System.Collections.IList]) {
                 $on[0] | Should -Be 'self-hosted' -Because "$job lists self-hosted first"

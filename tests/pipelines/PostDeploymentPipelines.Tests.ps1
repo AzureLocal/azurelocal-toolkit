@@ -103,7 +103,7 @@ Describe 'The post-deployment pipeline: every file' {
             'GitHub' {
                 $doc = Get-Yaml $File
                 $on = if ($doc.Contains('on')) { $doc['on'] } else { $doc[$true] }
-                $on.Keys | Should -Be @('workflow_dispatch')
+                @($on.Keys | Where-Object { $_ -ne 'workflow_call' }) | Should -Be @('workflow_dispatch') # workflow_call: deploy-cluster.yml calls it
             }
             'GitLab' { (Get-Yaml $File)['workflow']['rules'][0]['if'] | Should -Be '$CI_PIPELINE_SOURCE =~ /^(web|api|parent_pipeline)$/' }
             'AzureDevOps' { $code | Should -Match '(?m)^trigger: none\r?$'; $code | Should -Match '(?m)^pr: none\r?$'; $code | Should -Not -Match '(?m)^schedules:' }

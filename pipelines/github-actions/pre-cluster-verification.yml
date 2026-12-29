@@ -47,6 +47,36 @@
 name: Azure Local pre-cluster verification
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      os_configuration_run_id:
+        type: string
+        required: false
+        default: ''
+      os_configuration_report:
+        type: string
+        required: false
+        default: ''
+      handoff_file:
+        type: string
+        required: false
+        default: ''
+      accept_skipped:
+        type: string
+        required: false
+        default: ''
+      allow_revalidate:
+        type: boolean
+        required: false
+        default: false
+      fix:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       mode:

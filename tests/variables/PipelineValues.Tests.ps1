@@ -144,6 +144,7 @@ Describe 'Tool versions: every pipeline installs the versions of devops.pipeline
     It '<File>: setup-terraform and setup-python name their version' -ForEach $script:GitHubFiles {
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
+            if (-not $doc['jobs'][$job].Contains('steps')) { continue } # calls another workflow of the folder
             foreach ($step in @($doc['jobs'][$job]['steps'])) {
                 if ([string]$step['uses'] -like 'hashicorp/setup-terraform@*') { [string]$step['with']['terraform_version'] | Should -Be '${{ vars.AZL_TERRAFORM_VERSION }}' -Because "$File $job" }
                 if ([string]$step['uses'] -like 'actions/setup-python@*') { [string]$step['with']['python-version'] | Should -Be '${{ vars.AZL_PYTHON_VERSION }}' -Because "$File $job" }
@@ -219,6 +220,7 @@ Describe 'Sign-in: every pipeline follows devops.authentication.method (AZL_AUTH
     It 'GitHub: the one azure/login step runs for OIDC only' -ForEach $script:GitHubFiles {
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
+            if (-not $doc['jobs'][$job].Contains('steps')) { continue } # calls another workflow of the folder
             $logins = @(@($doc['jobs'][$job]['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' })
             if ($logins.Count -eq 0) { continue }
             $logins.Count | Should -Be 1 -Because "$File $job signs in by OIDC only"

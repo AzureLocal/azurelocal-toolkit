@@ -1,0 +1,64 @@
+# Azure Local cluster deployment in one run: OS configuration, pre-cluster verification, ARM Validate and Deploy, post-deployment.
+#
+# Copy to .github/workflows/deploy-cluster.yml together with os-configuration.yml, pre-cluster-verification.yml, arm-deployment.yml and
+# post-deployment.yml, which it calls (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
+# The stages use the repository variables and approval environments task 05 of the CI/CD setup sets; this file adds none. A stage whose
+# environment has required reviewers waits for them. An environment without reviewers runs straight on, so starting the run is then the only
+# approval: the run changes the nodes and deploys the cluster.
+# Before you start it: the operating system is installed and the machines are registered in Azure Arc (ZTP or ISO), and the Azure
+# foundation and on-premises readiness steps are done.
+name: Azure Local cluster deployment (all stages)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approved_bootstrap:
+        description: 'Approve the one-time WinRM bootstrap of the OS configuration for this run (os_configuration.remoting.bootstrap_transport arc, smb or auto)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+concurrency:
+  group: azure-local-cluster-deployment
+  cancel-in-progress: false
+
+jobs:
+
+  os-configuration:
+    name: 1 OS configuration
+    uses: ./.github/workflows/os-configuration.yml
+    with:
+      mode: Apply
+      approved_bootstrap: ${{ inputs.approved_bootstrap }}
+    secrets: inherit
+
+  pre-cluster-verification:
+    name: 2 Pre-cluster verification
+    needs: os-configuration
+    uses: ./.github/workflows/pre-cluster-verification.yml
+    with:
+      mode: Verify
+      os_configuration_run_id: ${{ github.run_id }}
+    secrets: inherit
+
+  arm-deployment:
+    name: 3 Cluster deployment
+    needs: pre-cluster-verification
+    uses: ./.github/workflows/arm-deployment.yml
+    with:
+      mode: ValidateAndDeploy
+      os_configuration_run_id: ${{ github.run_id }}
+      pre_cluster_verification_run_id: ${{ github.run_id }}
+    secrets: inherit
+
+  post-deployment:
+    name: 4 Post-deployment
+    needs: arm-deployment
+    uses: ./.github/workflows/post-deployment.yml
+    with:
+      mode: Apply
+    secrets: inherit

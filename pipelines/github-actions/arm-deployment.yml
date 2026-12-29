@@ -44,6 +44,36 @@
 name: Azure Local ARM deployment
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      os_configuration_run_id:
+        type: string
+        required: false
+        default: ''
+      os_configuration_report:
+        type: string
+        required: false
+        default: ''
+      pre_cluster_verification_run_id:
+        type: string
+        required: false
+        default: ''
+      handoff_file:
+        type: string
+        required: false
+        default: ''
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      resume:
+        type: boolean
+        required: false
+        default: false
+      acknowledge_known_issues:
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
     inputs:
       os_configuration_run_id:

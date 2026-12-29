@@ -43,6 +43,24 @@
 name: Azure Local OS configuration
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      handoff_run_id:
+        type: string
+        required: false
+        default: ''
+      approved_bootstrap:
+        type: boolean
+        required: false
+        default: false
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      confirm_wipe_deployed_cluster:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       handoff_run_id:
