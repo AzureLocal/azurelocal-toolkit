@@ -1266,7 +1266,7 @@ storage:
       resiliency: "two_way"
       # (since 5.6.9) thin (space is taken from the pool as data is written) or fixed (all space is taken when the volume is created).
       # one of: thin | fixed; used by: deployment, trailwright
-      provisioning_type: "thin"
+      provisioning_type: "fixed"
       # (since 5.6.9) refs (the default; Microsoft recommends it for all volumes, and mirror-accelerated parity and ReFS deduplication need it) or ntfs.
       # one of: refs | ntfs; default: "refs"; used by: deployment
       file_system: "refs"
@@ -1300,9 +1300,9 @@ storage:
     # Name of the storage path resource: 3 to 64 letters, digits or hyphens.
     # required; used by: deployment, loadtools
     - name: "sp-workloads-01"
-      # The folder on a cluster shared volume, for example C:\ClusterStorage\vol-workloads-01\vms for a volume of storage.volumes, or the folder of...
+      # The folder on a cluster shared volume, for example C:\ClusterStorage\vol-workloads-01 for a volume of storage.volumes (the volume itself, n...
       # required; used by: deployment, loadtools
-      path: "C:\\ClusterStorage\\vol-workloads-01\\vms"
+      path: "C:\\ClusterStorage\\vol-workloads-01"
   # (since 5.6.11) The Azure Marketplace images to download to the instance as Azure Local VM images (Learn: Create Azure Local VM image using Azure Marketpla...
   # used by: deployment, terraform
   vm_images:

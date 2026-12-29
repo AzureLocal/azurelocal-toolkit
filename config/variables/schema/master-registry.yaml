@@ -17374,11 +17374,11 @@ storage:
             used_by: [deployment, trailwright, ranger]
           provisioning_type:
             type: string
-            description: "Schema 5.6.9. thin (space is taken from the pool as data is written) or fixed (all space is taken when the volume is created). Leave it out and the default of the pool applies. For a volume made of storage tiers (nested or accelerated parity) the script sets this on the tier templates of the pool for the creation, as Microsoft Learn describes, and puts the templates back afterwards."
+            description: "Schema 5.6.9. thin (space is taken from the pool as data is written) or fixed (all space is taken when the volume is created). Leave it out and the volume is created fixed. For a volume made of storage tiers (nested or accelerated parity) the script sets this on the tier templates of the pool for the creation, as Microsoft Learn describes, and puts the templates back afterwards."
             required: false
             enum: ["thin", "fixed"]
             since: "5.6.9"
-            example: "thin"
+            example: "fixed"
             used_by: [deployment, trailwright]
           file_system:
             type: string
@@ -17478,11 +17478,11 @@ storage:
             example: "sp-workloads-01"
             used_by: [deployment, loadtools]
           path:
-            description: "The folder on a cluster shared volume, for example C:\\ClusterStorage\\vol-workloads-01\\vms for a volume of storage.volumes, or the folder of the cluster shared volume of a SAN LUN. Never on the infrastructure volume. It cannot be changed later."
+            description: "The folder on a cluster shared volume, for example C:\\ClusterStorage\\vol-workloads-01 for a volume of storage.volumes (the volume itself, no subfolder needed), or the folder of the cluster shared volume of a SAN LUN. Never on the infrastructure volume. It cannot be changed later."
             type: string
             required: true
             since: "5.6.9"
-            example: "C:\\ClusterStorage\\vol-workloads-01\\vms"
+            example: "C:\\ClusterStorage\\vol-workloads-01"
             used_by: [deployment, loadtools]
     vm_images:
       description: "Schema 5.6.11. The Azure Marketplace images to download to the instance as Azure Local VM images (Learn: Create Azure Local VM image using Azure Marketplace images). New-VmImage.ps1 (phase 06, task 06) creates each image that does not exist yet in azure.resource_group, on azure.custom_location, in azure.location, with the file-level tags. An image that exists is left alone; a failed one is reported, never deleted. Needs the Microsoft.EdgeMarketplace resource provider registered in the subscription and the Azure Connected Machine Resource Manager role for the Microsoft.AzureStackHCI resource provider app on the resource group. Only Azure Marketplace images are supported: images from a local path, a storage account, an existing virtual machine or an Azure compute gallery are not (they need image preparation that this file does not describe). The list lives in storage because an image is kept on a storage path of the instance."

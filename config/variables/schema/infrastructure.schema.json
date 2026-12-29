@@ -2935,7 +2935,7 @@
                 ]
               },
               "provisioning_type": {
-                "description": "Schema 5.6.9. thin (space is taken from the pool as data is written) or fixed (all space is taken when the volume is created). Leave it out and the default of the pool applies. For a volume made of storage tiers (nested or accelerated parity) the script sets this on the tier templates of the pool for the creation, as Microsoft Learn describes, and puts the templates back afterwards.",
+                "description": "Schema 5.6.9. thin (space is taken from the pool as data is written) or fixed (all space is taken when the volume is created). Leave it out and the volume is created fixed. For a volume made of storage tiers (nested or accelerated parity) the script sets this on the tier templates of the pool for the creation, as Microsoft Learn describes, and puts the templates back afterwards.",
                 "type": "string",
                 "enum": [
                   "thin",
@@ -3039,7 +3039,7 @@
                 "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,62}[A-Za-z0-9]$"
               },
               "path": {
-                "description": "The folder on a cluster shared volume, for example C:\\ClusterStorage\\vol-workloads-01\\vms for a volume of storage.volumes, or the folder of the cluster shared volume of a SAN LUN. Never on the infrastructure volume. It cannot be changed later.",
+                "description": "The folder on a cluster shared volume, for example C:\\ClusterStorage\\vol-workloads-01 for a volume of storage.volumes (the volume itself, no subfolder needed), or the folder of the cluster shared volume of a SAN LUN. Never on the infrastructure volume. It cannot be changed later.",
                 "type": "string"
               }
             },

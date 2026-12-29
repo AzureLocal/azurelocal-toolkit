@@ -73,7 +73,7 @@ BeforeAll {
         $global:AzlPlanRemote = [System.Collections.Generic.List[object]]::new()
         $global:AzlPlanState = @{
             Volumes = @('Infrastructure_1'); StoragePath = $null; StoragePathState = 'Succeeded'; PoolHealth = 'Healthy'; PeerSeesLun = $true
-            VdSize  = (4096 * 1GB); VdProvisioning = 'Thin'; VdSetting = 'Mirror'; VdRedundancy = 1; SanCsv = $false; SanHealth = 'Healthy'; SanPaths = 2; SanCsvState = 'Online'
+            VdSize  = (4096 * 1GB); VdProvisioning = 'Fixed'; VdSetting = 'Mirror'; VdRedundancy = 1; SanCsv = $false; SanHealth = 'Healthy'; SanPaths = 2; SanCsvState = 'Online'
             Disk    = @{ Number = 3; UniqueId = $script:IdA; Serial = 'SN3'; BusType = 'Fibre Channel'; Size = (1024 * 1GB); PartitionStyle = 'RAW'; Partitions = 0; Offline = $true; Guid = ''; Lun = -1; InUse = $false; Paths = 2 }
         }
     }
@@ -222,7 +222,7 @@ Describe 'The storage scripts of phase 06 run alone in Plan mode' {
 
         It 'verifies an existing volume that is the size, the provisioning and the resiliency of the file' {
             $global:AzlPlanState.Volumes = @('Infrastructure_1', 'vol-workloads-01')
-            $file = New-PlanFile -Values -Edit { param($doc) $doc.storage.volumes[0].provisioning_type = 'thin' }
+            $file = New-PlanFile -Values -Edit { param($doc) $doc.storage.volumes[0].provisioning_type = 'fixed' }
             $r = Invoke-Alone $script:Paths['New-StorageVolume.ps1'] $file @{}
             $r.ExitCode | Should -Be 0 -Because $r.Text
             @($r.Rows | Where-Object Item -EQ 'check volume vol-workloads-01').Action | Should -Be 'Verified'

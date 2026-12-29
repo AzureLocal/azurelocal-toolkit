@@ -121,7 +121,7 @@ Describe 'Enable-ArcSdn.ps1' {
             @($global:AzlSdnCalls.Step) | Should -Be @('ReadState', 'Enable', 'ReadState')
             $enable = (Get-Call 'Enable')[0]
             $enable.Arguments[0] | Should -Be 'iic01'
-            $enable.Arguments[1] | Should -BeFalse
+            $enable.Arguments[1] | Should -Be 'NC'
         }
 
         It 'connects to the management address of the first machine of nodes[], as the local administrator of the file, with the password from the secret reference' {
@@ -185,11 +185,11 @@ Describe 'Enable-ArcSdn.ps1' {
             (Get-Call 'Enable')[0].Credential | Should -BeNullOrEmpty
         }
 
-        It 'passes the DNS acknowledgement only for static DNS, after the record is found on the machine' {
+        It 'enables with static DNS only after the record is answered in the file and found on the machine' {
             $global:AzlSdnState.DnsAddresses = @('192.0.2.24')
             $r = Invoke-Sdn (New-InfraFile -DnsMode 'static' -AckDns $true)
             $r.ExitCode | Should -Be 0 -Because $r.Text
-            (Get-Call 'Enable')[0].Arguments[1] | Should -BeTrue
+            (Get-Call 'Enable').Count | Should -Be 1
         }
 
         It 'looks up <prefix>-NC.<domain> and points it at the fifth address of the infrastructure pool' {
@@ -520,10 +520,11 @@ Describe 'Enable-ArcSdn.ps1' {
             $script:Text | Should -Not -Match 'ConvertTo-SecureString|-AsPlainText'
         }
 
-        It 'passes both acknowledgements only from the file and never as a fixed true' {
+        It 'takes its answers from the file, and always acknowledges the DNS question so Add-EceFeature cannot stop at a prompt' {
             $script:Text | Should -Match 'AcknowledgeMaintenanceWindow = \$true'   # inside the remote block, reached only after the file answered
             $script:Text | Should -Match 'sdn\.acknowledge_maintenance_window'
             $script:Text | Should -Match 'sdn\.acknowledge_dns_record'
+            $script:Text | Should -Match 'AcknowledgeDNSRecordCreation = \$true'
         }
 
         It 'warns in its help and its plan that SDN cannot be undone and interrupts workloads' {

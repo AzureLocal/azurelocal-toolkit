@@ -128,6 +128,6 @@ storage:
     # Name of the storage path resource: 3 to 64 letters, digits or hyphens.
     # required; used by: deployment, loadtools
     - name: "sp-workloads-01"
-      # The folder on a cluster shared volume, for example C:\ClusterStorage\vol-workloads-01\vms for a volume of storage.volumes, or the folder of...
+      # The folder on a cluster shared volume, for example C:\ClusterStorage\vol-workloads-01 for a volume of storage.volumes (the volume itself, n...
       # required; used by: deployment, loadtools
-      path: "C:\\ClusterStorage\\vol-workloads-01\\vms"
+      path: "C:\\ClusterStorage\\vol-workloads-01"

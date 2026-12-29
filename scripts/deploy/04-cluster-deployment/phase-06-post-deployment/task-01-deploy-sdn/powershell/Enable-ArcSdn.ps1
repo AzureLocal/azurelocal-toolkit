@@ -6,7 +6,7 @@
     Phase 06 (post-deployment), Task 01 (SDN). Microsoft Learn (Enable SDN integration on Azure Local using PowerShell, view azloc-2611) enables SDN on
     an instance that is already deployed with one orchestrator action plan, run on a machine of the instance:
 
-        Add-EceFeature -Name NC -SDNPrefix <prefix> -AcknowledgeMaintenanceWindow [-AcknowledgeDNSRecordCreation]
+        Add-EceFeature -Name NC -SDNPrefix <prefix> -AcknowledgeMaintenanceWindow -AcknowledgeDNSRecordCreation
 
     The script connects to a machine of the instance with PowerShell remoting, checks what Learn lists as prerequisites, and runs that command.
     After SDN is enabled you create logical networks, network interfaces and network security groups from Azure (New-LogicalNetwork.ps1 and
@@ -43,7 +43,9 @@
       dynamic updates are on for the DNS zone (Learn: Secure only), which an Active Directory integrated zone does by default.
 
     Before it enables (exit 2, nothing is changed): sdn.acknowledge_maintenance_window must be true, and sdn.acknowledge_dns_record when sdn.dns_records is
-    static. Add-EceFeature asks for these two confirmations at run time and a script cannot answer a prompt, so the file is the answer. Under -WhatIf a
+    static. Add-EceFeature asks for these two confirmations at run time and a script cannot answer a prompt, so the file is the answer. The DNS
+    question (have you created the record, if applicable) is asked whatever the DNS mode, so the script always passes -AcknowledgeDNSRecordCreation;
+    with dynamic DNS there is no record to create first and the file needs no answer. Under -WhatIf a
     missing answer is a warning, not an error. An instance that already has SDN is reported before these are looked at.
 
     Idempotent. When the Network Controller cluster group already exists the script reports AlreadyEnabled and does nothing. This detection is the
@@ -164,15 +166,15 @@ $Remote = @{
         }
     }
     Enable    = {
-        param($Step, $Prefix, $AcknowledgeDns, $FeatureName)
-        $parameters = @{ Name = $FeatureName; SDNPrefix = $Prefix; AcknowledgeMaintenanceWindow = $true }
-        if ($AcknowledgeDns) { $parameters.AcknowledgeDNSRecordCreation = $true }
+        param($Step, $Prefix, $FeatureName)
+        # Without -AcknowledgeDNSRecordCreation Add-EceFeature stops at a yes/NO question, with dynamic DNS too, and the run waits for ever.
+        $parameters = @{ Name = $FeatureName; SDNPrefix = $Prefix; AcknowledgeMaintenanceWindow = $true; AcknowledgeDNSRecordCreation = $true }
         # Everything the action plan writes (the table of its steps, the verbose lines, the outcome of each action) comes back as text: it is the
         # evidence of the run and the caller reads the status of each action plan from it. A failed plan throws, and the error goes to the caller.
         # A remote block does not inherit the caller's preference: Stop makes a non-terminating error of the command end the plan with an error.
         $ErrorActionPreference = 'Stop'
-        $text = (Add-EceFeature @parameters *>&1 | Out-String -Width 4096)
-        @{ Output = [string]$text }
+        # Each line is passed on as Add-EceFeature writes it, so a run that stops making progress shows where it stopped.
+        Add-EceFeature @parameters -Verbose *>&1 | Out-String -Stream -Width 4096
     }
 }
 function Invoke-Machine([string]$Step, [object[]]$Arguments = @()) {
@@ -232,7 +234,7 @@ Write-Caution 'The action plan takes up to 20 minutes. Never run it where Networ
 Write-Line "$($prefixResult.Label): $prefix"
 if ($prefixResult.Truncated) { Write-Caution 'The prefix was derived from cluster.name and cut to 8 characters. Another instance of the same domain whose name starts with the same 8 letters and digits would get the same prefix: set sdn.prefix on one of them.' }
 Write-Line "Reserved address ${reservedAddress}: the fifth address of networking.management.infrastructure_pool. REST name $(if ($fqdn) { $fqdn } else { "$prefix-NC" }): the prefix, -NC and the domain of $(if ($identityKind -eq 'local_identity') { 'identity.local_identity.dns_zone' } else { 'identity.active_directory.domain_fqdn' })."
-Write-Line "Plan: Add-EceFeature -Name NC -SDNPrefix $prefix -AcknowledgeMaintenanceWindow$(if ($dnsMode -eq 'static') { ' -AcknowledgeDNSRecordCreation' }). DNS $dnsMode; the record $(if ($fqdn) { $fqdn } else { "$prefix-NC" }) must point at $reservedAddress."
+Write-Line "Plan: Add-EceFeature -Name NC -SDNPrefix $prefix -AcknowledgeMaintenanceWindow -AcknowledgeDNSRecordCreation. DNS $dnsMode; the record $(if ($fqdn) { $fqdn } else { "$prefix-NC" }) must point at $reservedAddress."
 
 $answersMissing = [System.Collections.Generic.List[string]]::new()
 if (-not $ackWindow) { $answersMissing.Add('sdn.acknowledge_maintenance_window is not true: set it to true when a maintenance window is arranged.') }
@@ -284,10 +286,14 @@ if ($answersMissing -and -not $WhatIfPreference) {
 if ($PSCmdlet.ShouldProcess("the instance of '$target'", "Enable SDN enabled by Azure Arc (Add-EceFeature -Name NC -SDNPrefix $prefix); this cannot be undone")) {
     try {
         Write-Line 'Running the action plan. This takes up to 20 minutes.'
-        $plan = Invoke-Machine 'Enable' @($prefix, ($dnsMode -eq 'static' -and $ackDns), $FeatureName)
-        # The output of Add-EceFeature is the evidence: the whole text goes to the log, and the status of each action plan to the screen.
-        $planText = if ($plan -is [System.Collections.IDictionary] -and $plan.Contains('Output')) { [string]$plan['Output'] } else { '' }
-        if ($logFile -and $planText) { Add-Content -LiteralPath $logFile -Value $planText -WhatIf:$false }
+        $lines = [System.Collections.Generic.List[string]]::new()
+        Invoke-Machine 'Enable' @($prefix, $FeatureName) | ForEach-Object {
+            # The output of Add-EceFeature is the evidence: every line goes to the screen and the log when it arrives.
+            $line = if ($_ -is [System.Collections.IDictionary]) { [string]$_['Output'] } else { [string]$_ }
+            $lines.Add($line)
+            if ($line.Trim()) { Write-Line $line.TrimEnd() }
+        }
+        $planText = $lines -join "`n"
         $planStatus = @([regex]::Matches($planText, '(?m)^\s*ActionTypeName\s*:\s*(?<name>\S+)\s*\r?\n\s*Status\s*:\s*(?<status>\S+)') | ForEach-Object { [pscustomobject]@{ Name = $_.Groups['name'].Value; Status = $_.Groups['status'].Value } })
         foreach ($p in $planStatus) { Write-Line "Action plan $($p.Name): $($p.Status)" }
         # Only a status that says the plan went wrong fails the run; the plan has already been applied, and a second run reports AlreadyEnabled.

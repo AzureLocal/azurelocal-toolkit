@@ -245,7 +245,7 @@ foreach ($volume in $volumeList) {
 
     $fileSystem = ([string](Get-Field $volume 'file_system' 'refs')).ToLowerInvariant()
     if ($fileSystem -notin 'refs', 'ntfs') { Exit-InputProblem "$at.file_system must be refs or ntfs; found '$fileSystem'." }
-    $provisioning = ([string](Get-Field $volume 'provisioning_type' '')).ToLowerInvariant()
+    $provisioning = ([string](Get-Field $volume 'provisioning_type' 'fixed')).ToLowerInvariant()
     if ($provisioning -and $provisioning -notin 'thin', 'fixed') { Exit-InputProblem "$at.provisioning_type must be thin or fixed; found '$provisioning'." }
     $provisioningName = if ($provisioning) { $ProvisioningMap[$provisioning] } else { '' }
     $mediaRaw = ([string](Get-Field $volume 'media_type' '')).ToLowerInvariant()

@@ -259,7 +259,7 @@
                 "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,62}[A-Za-z0-9]$"
               },
               "path": {
-                "description": "The folder on a cluster shared volume, for example C:\\ClusterStorage\\vol-workloads-01\\vms for a volume of storage.volumes, or the folder of the cluster shared volume of a SAN LUN. Never on the infrastructure volume. It cannot be changed later.",
+                "description": "The folder on a cluster shared volume, for example C:\\ClusterStorage\\vol-workloads-01 for a volume of storage.volumes (the volume itself, no subfolder needed), or the folder of the cluster shared volume of a SAN LUN. Never on the infrastructure volume. It cannot be changed later.",
                 "type": "string"
               }
             }

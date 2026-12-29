@@ -88,7 +88,7 @@ Describe 'New-StorageVolume.ps1' {
             $p.FileSystem | Should -Be 'CSVFS_ReFS'
             $p.Size | Should -Be (100 * 1GB)
             $p.ContainsKey('ResiliencySettingName') | Should -BeFalse
-            $p.ContainsKey('ProvisioningType') | Should -BeFalse
+            $p.ProvisioningType | Should -Be 'Fixed'
         }
 
         It 'connects to cluster.name, or to -ComputerName when given, with -Credential when given' {
@@ -142,10 +142,10 @@ Describe 'New-StorageVolume.ps1' {
             $calls[1].Arguments[0].StorageTierFriendlyNames | Should -Be @('NestedMirrorOnSSD', 'NestedParityOnSSD')
         }
 
-        It 'sets the provisioning type on the tiers of a tiered volume only when the file gives one' {
+        It 'sets the provisioning type on the tiers of a tiered volume fixed when the file gives none' {
             $null = Invoke-Volume (New-InfraFile -Volumes (New-Volume @{ resiliency = 'mirror_accelerated_parity' }), (New-Volume @{ name = 'vol-02'; resiliency = 'mirror_accelerated_parity'; provisioning_type = 'thin' }))
             $calls = Get-Call 'NewVolume'
-            $calls[0].Arguments[1] | Should -BeNullOrEmpty
+            $calls[0].Arguments[1] | Should -Be 'Fixed'
             $calls[1].Arguments[1] | Should -Be 'Thin'
             $calls[1].Arguments[0].ContainsKey('ProvisioningType') | Should -BeFalse
         }
