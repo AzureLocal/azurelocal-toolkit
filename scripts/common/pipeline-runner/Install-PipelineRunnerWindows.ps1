@@ -138,7 +138,11 @@ try {
         Add-MachinePath 'C:\Program Files\Git\cmd'
 
         Write-Step 'Installing PowerShell 7'
-        $pwshUrl = Get-LatestGitHubAsset 'PowerShell/PowerShell' '^PowerShell-7\.[0-9.]+-win-x64\.msi$'
+        # PowerShell 7.7 ships no MSI: take the newest stable release that has one.
+        $pwshUrl = Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'azl-runner' } -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30' |
+            ForEach-Object { $_ } | Where-Object { -not $_.prerelease } | ForEach-Object { $_.assets } |
+            Where-Object { $_.name -match '^PowerShell-7\.[0-9.]+-win-x64\.msi$' } | Select-Object -First 1 -ExpandProperty browser_download_url
+        if (-not $pwshUrl) { throw 'No PowerShell 7 MSI found in the recent releases' }
         Get-Download $pwshUrl (Join-Path $dl 'pwsh.msi')
         Start-Process -FilePath msiexec.exe -ArgumentList '/i', (Join-Path $dl 'pwsh.msi'), '/qn', '/norestart', 'ADD_PATH=1', 'REGISTER_MANIFEST=1' -Wait
         Add-MachinePath 'C:\Program Files\PowerShell\7'
