@@ -608,7 +608,12 @@ devops:
   # runner_label is one of the labels of the general runner below. Each environment is an entry of environments above that needs approval.
   pipelines:
     runner_label: "azure-local"
+    # Zero touch provisioning (GitHub, ztp.yml). The label is one of the labels of the runner with purpose ztp below.
+    ztp_runner_label: "azurelocal-ztp"
+    ztp_repository: "AzureLocal/azurelocal-ztp"
+    ztp_ref: "main" # pin a commit or a tag for a repeatable run
     environments:
+      ztp: "ztp-reinstall"
       os_configuration: "azr-prod-us"
       os_configuration_clear_storage: "azr-prod-us"
       arm_deployment: "azr-prod-us"
@@ -656,6 +661,7 @@ devops:
       os_type: windows
       purpose: ztp
       size: "Standard_D4s_v5"
+      labels: ["azurelocal-ztp"] # devops.pipelines.ztp_runner_label is one of them
       registration_secret: "keyvault://kv-iic-mgmt-01/github-runner-token"
       pool: "azurelocal-ztp" # GitHub runner group, or the Azure Pipelines pool
       subnet: { name: "snet-iic-runner-ztp-01", prefix: "10.20.10.64/26" }

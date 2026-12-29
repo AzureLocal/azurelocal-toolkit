@@ -186,7 +186,7 @@ Describe 'Runners: the OS label and the runner label come from the variables, an
             $on = $doc['jobs'][$job]['runs-on']
             foreach ($item in @($on)) { [string]$item | Should -Not -Match '(?i)(^|[^\w.])(linux|windows|macos)([^\w]|$)' -Because "$File $job" }
             if (([string](@($on) -join ' ')).Contains($script:HostedImage)) { @($script:HostedJob[$File]) | Should -Contain $job -Because "$File $job runs on the hosted image" }
-            if ($on -is [System.Collections.IList]) { (@($on) -join ' ') | Should -Match 'vars\.AZL_RUNNER_OS' -Because "$File $job" }
+            if ($on -is [System.Collections.IList]) { (@($on) -join ' ') | Should -Match 'vars\.AZL_(ZTP_)?RUNNER_OS' -Because "$File $job" }
         }
     }
     It '<File>: a hosted image only on a reviewed validate or plan job' -ForEach $script:AdoFiles {
@@ -298,7 +298,7 @@ Describe 'Task 05 sets every value a pipeline reads, from its key, with the regi
         $table = @(& $script:Module { $script:AzlPipelineVariable })
         $platform = if ($File -like 'pipelines/azure-devops/*') { 'azure_devops' } elseif ($File -like 'pipelines/gitlab/*') { 'gitlab' } else { 'github' }
         $names = @([regex]::Matches(((@(Get-CodeLine $File) | ForEach-Object Text) -join "`n"), '(?<![A-Za-z0-9_])(AZL_[A-Z_]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-        foreach ($n in $names) {
+        foreach ($n in @($names | Where-Object { $_ -ne 'AZL_TOOLKIT_ROOT' })) { # an environment variable azurelocal-ztp reads (the checkout path), not a value task 05 sets
             $v = @($table | Where-Object Name -EQ $n)
             $v.Count | Should -Be 1 -Because "$File reads $n"
             $v[0].Platforms | Should -Contain $platform -Because "$File reads $n"

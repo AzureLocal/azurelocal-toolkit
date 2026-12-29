@@ -1,12 +1,13 @@
-# Azure Local cluster deployment in one run: OS configuration, pre-cluster verification, ARM Validate and Deploy, post-deployment.
+# Azure Local cluster deployment in one run: zero touch provisioning, OS configuration, pre-cluster verification, ARM Validate and Deploy, post-deployment.
 #
-# Copy to .github/workflows/deploy-cluster.yml together with os-configuration.yml, pre-cluster-verification.yml, arm-deployment.yml and
+# Copy to .github/workflows/deploy-cluster.yml together with ztp.yml, os-configuration.yml, pre-cluster-verification.yml, arm-deployment.yml and
 # post-deployment.yml, which it calls (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
 # The stages use the repository variables and approval environments task 05 of the CI/CD setup sets; this file adds none. A stage whose
 # environment has required reviewers waits for them. An environment without reviewers runs straight on, so starting the run is then the only
 # approval: the run changes the nodes and deploys the cluster.
-# Before you start it: the operating system is installed and the machines are registered in Azure Arc (ZTP or ISO), and the Azure
-# foundation and on-premises readiness steps are done.
+# Zero touch provisioning runs when the infrastructure file says scenario.os_install simplified. With iso, the operating system is
+# installed and the machines are registered in Azure Arc before you start the run. Either way the Azure foundation and on-premises
+# readiness steps are done first.
 name: Azure Local cluster deployment (all stages)
 
 on:
@@ -26,19 +27,54 @@ concurrency:
   group: azure-local-cluster-deployment
   cancel-in-progress: false
 
+
+env:
+  AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
+  AZL_POWERSHELL_YAML_VERSION: ${{ vars.AZL_POWERSHELL_YAML_VERSION }}
+
 jobs:
+  settings:
+    name: Read the infrastructure file
+    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    # Reads one file: the toolkit's limit, not a figure from Microsoft.
+    timeout-minutes: 15
+    outputs:
+      os_install: ${{ steps.read.outputs.os_install }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: read
+        name: Read scenario.os_install
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable powershell-yaml | Where-Object Version -EQ $env:AZL_POWERSHELL_YAML_VERSION)) { Install-Module powershell-yaml -RequiredVersion $env:AZL_POWERSHELL_YAML_VERSION -Scope CurrentUser -Force -Repository PSGallery }
+          $file = ConvertFrom-Yaml (Get-Content -LiteralPath $env:AZL_INFRASTRUCTURE_FILE -Raw)
+          "os_install=$($file.scenario.os_install)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+  ztp:
+    name: 1 Zero touch provisioning
+    needs: settings
+    if: ${{ needs.settings.outputs.os_install == 'simplified' }}
+    uses: ./.github/workflows/ztp.yml
+    with:
+      mode: Execute
+    secrets: inherit
 
   os-configuration:
-    name: 1 OS configuration
+    name: 2 OS configuration
+    needs: [settings, ztp]
+    if: ${{ !cancelled() && !failure() }}
     uses: ./.github/workflows/os-configuration.yml
     with:
       mode: Apply
       approved_bootstrap: ${{ inputs.approved_bootstrap }}
+      handoff_run_id: ${{ needs.ztp.result == 'success' && github.run_id || '' }}
     secrets: inherit
 
   pre-cluster-verification:
-    name: 2 Pre-cluster verification
+    name: 3 Pre-cluster verification
     needs: os-configuration
+    if: ${{ !cancelled() && needs.os-configuration.result == 'success' }}
     uses: ./.github/workflows/pre-cluster-verification.yml
     with:
       mode: Verify
@@ -46,8 +82,9 @@ jobs:
     secrets: inherit
 
   arm-deployment:
-    name: 3 Cluster deployment
+    name: 4 Cluster deployment
     needs: pre-cluster-verification
+    if: ${{ !cancelled() && needs.pre-cluster-verification.result == 'success' }}
     uses: ./.github/workflows/arm-deployment.yml
     with:
       mode: ValidateAndDeploy
@@ -56,8 +93,9 @@ jobs:
     secrets: inherit
 
   post-deployment:
-    name: 4 Post-deployment
+    name: 5 Post-deployment
     needs: arm-deployment
+    if: ${{ !cancelled() && needs.arm-deployment.result == 'success' }}
     uses: ./.github/workflows/post-deployment.yml
     with:
       mode: Apply

@@ -5845,6 +5845,11 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "ztp": {
+                  "description": "The environment that gates the Execute job of the zero touch provisioning workflow (pipelines/github-actions/ztp.yml), which reinstalls the machines.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
                 "os_configuration": {
                   "description": "Schema 5.6.25. The environment that gates the Apply job of the OS configuration pipelines (pipelines/github-actions/os-configuration.yml, pipelines/gitlab/os-configuration.gitlab-ci.yml, pipelines/azure-devops/os-configuration.yml).",
                   "type": "string",
@@ -5911,6 +5916,23 @@
               "type": "string",
               "default": "ztp-state",
               "pattern": "^[A-Za-z0-9._][A-Za-z0-9._/-]*$"
+            },
+            "ztp_runner_label": {
+              "description": "The one label by which ztp.yml chooses the zero touch provisioning runner. It must be an entry of devops.runners[].labels of the runner with purpose ztp. Empty: the pipelines do not provision.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "ztp_repository": {
+              "description": "The GitHub repository (owner/name) ztp.yml checks out for the azurelocal-ztp scripts (AZL_ZTP_REPOSITORY).",
+              "type": "string",
+              "default": "AzureLocal/azurelocal-ztp",
+              "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+            },
+            "ztp_ref": {
+              "description": "The branch, tag or commit of that repository ztp.yml checks out (AZL_ZTP_REF). Pin a commit or a tag for a repeatable run.",
+              "type": "string",
+              "default": "main",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
             },
             "tool_versions": {
               "description": "Schema 5.6.28. The tool versions every toolkit pipeline installs, the same on GitHub, GitLab and Azure DevOps. Task 05 sets each as an AZL_*_VERSION variable (GitHub repository variable, GitLab project variable, Azure DevOps variable group). The pipeline files hold no version of their own.",

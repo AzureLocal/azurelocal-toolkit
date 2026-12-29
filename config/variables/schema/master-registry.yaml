@@ -14572,6 +14572,14 @@ devops:
           used_by: [cicd_infra]
           additionalProperties: false
           properties:
+            ztp:
+              description: "The environment that gates the Execute job of the zero touch provisioning workflow (pipelines/github-actions/ztp.yml), which reinstalls the machines."
+              type: string
+              since: "5.6.28"
+              required: false
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+              example: "ztp-reinstall"
+              used_by: [cicd_infra]
             os_configuration:
               description: "Schema 5.6.25. The environment that gates the Apply job of the OS configuration pipelines (pipelines/github-actions/os-configuration.yml, pipelines/gitlab/os-configuration.gitlab-ci.yml, pipelines/azure-devops/os-configuration.yml)."
               type: string
@@ -14670,6 +14678,32 @@ devops:
           default: "ztp-state"
           pattern: "^[A-Za-z0-9._][A-Za-z0-9._/-]*$"
           example: "ztp-state"
+          used_by: [cicd_infra]
+        ztp_runner_label:
+          description: "The one label by which ztp.yml chooses the zero touch provisioning runner. It must be an entry of devops.runners[].labels of the runner with purpose ztp. Empty: the pipelines do not provision."
+          type: string
+          since: "5.6.28"
+          required: false
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          example: "azurelocal-ztp"
+          used_by: [cicd_infra]
+        ztp_repository:
+          description: "The GitHub repository (owner/name) ztp.yml checks out for the azurelocal-ztp scripts (AZL_ZTP_REPOSITORY)."
+          type: string
+          since: "5.6.28"
+          required: false
+          default: "AzureLocal/azurelocal-ztp"
+          pattern: "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+          example: "AzureLocal/azurelocal-ztp"
+          used_by: [cicd_infra]
+        ztp_ref:
+          description: "The branch, tag or commit of that repository ztp.yml checks out (AZL_ZTP_REF). Pin a commit or a tag for a repeatable run."
+          type: string
+          since: "5.6.28"
+          required: false
+          default: "main"
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+          example: "main"
           used_by: [cicd_infra]
         tool_versions:
           description: "Schema 5.6.28. The tool versions every toolkit pipeline installs, the same on GitHub, GitLab and Azure DevOps. Task 05 sets each as an AZL_*_VERSION variable (GitHub repository variable, GitLab project variable, Azure DevOps variable group). The pipeline files hold no version of their own."
@@ -24150,6 +24184,13 @@ tools:
                 VALIDATION_STORAGE_SCRIPT: {"name":"VALIDATION_STORAGE_SCRIPT","type":"string","declared_type":"string","default":"$(storageScript)","required":"N","read_at":"pipelines/azure-devops/validation.yml:123","description":"[pipelines/azure-devops/validation.yml] Step env: The entry point of the storage validation and, in the approved job, the storage performance test (stage 07, task 04)."}
                 VALIDATION_INFRASTRUCTURE_FILE: {"name":"VALIDATION_INFRASTRUCTURE_FILE","type":"string","declared_type":"string","default":"${{ parameters.infrastructure_file }}","required":"N","read_at":"pipelines/azure-devops/validation.yml:124","description":"[pipelines/azure-devops/validation.yml] Step env: The infrastructure_file parameter, for -InfrastructureFile."}
                 VALIDATION_REPORT_DIRECTORY: {"name":"VALIDATION_REPORT_DIRECTORY","type":"string","declared_type":"string","default":"$(Build.ArtifactStagingDirectory)/validation-reports","required":"N","read_at":"pipelines/azure-devops/validation.yml:125","description":"[pipelines/azure-devops/validation.yml] Step env: The folder of the validation reports; the artifact path."}
+            pipelines_github_actions_ztp_yml:
+              type: object
+              area: "pipelines/github-actions/ztp.yml"
+              properties:
+                ZTP_NODES: {"name":"ZTP_NODES","type":"string","declared_type":"string","default":"${{ inputs.nodes }}","required":"N","read_at":"pipelines/github-actions/ztp.yml:66","description":"[pipelines/github-actions/ztp.yml] Workflow env"}
+                ZTP_FROM: {"name":"ZTP_FROM","type":"string","declared_type":"string","default":"${{ inputs.from }}","required":"N","read_at":"pipelines/github-actions/ztp.yml:67","description":"[pipelines/github-actions/ztp.yml] Workflow env"}
+                AZL_TOOLKIT_ROOT: {"name":"AZL_TOOLKIT_ROOT","type":"string","declared_type":"string","default":"${{ github.workspace }}","required":"N","read_at":"pipelines/github-actions/ztp.yml:65","description":"[pipelines/github-actions/ztp.yml] Workflow env"}
             pipelines_github_actions_post_deployment_yml:
               type: object
               area: "pipelines/github-actions/post-deployment.yml"
@@ -24687,6 +24728,32 @@ tools:
                 AZL_VARIABLE_GROUP: {"name":"AZL_VARIABLE_GROUP","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.variable_group","read_at":"pipelines/azure-devops/variables/pipeline-settings.yml:26","description":"[pipelines/azure-devops/validation.yml] D126: the repository variable group, a compile-time variable (and a group entry) of pipelines/azure-devops/variables/pipeline-settings.yml that task 05 writes from devops.pipelines.variable_group."}
                 AZL_POWERSHELL_YAML_VERSION: {"name":"AZL_POWERSHELL_YAML_VERSION","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.tool_versions.powershell_yaml","read_at":"pipelines/azure-devops/validation.yml:95","description":"[pipelines/azure-devops/validation.yml] Variable group variable, set by task 05 of the CI/CD setup from the infrastructure key devops.pipelines.tool_versions.powershell_yaml. The value is the powershell-yaml version the job installs."}
                 AZL_ENVIRONMENT_OPERATIONS: {"name":"AZL_ENVIRONMENT_OPERATIONS","type":"string","declared_type":"string","required":"N","source_key":"devops.pipelines.environments.operations","read_at":"pipelines/azure-devops/validation.yml:170","description":"[pipelines/azure-devops/validation.yml] The environment of the approval of every change this pipeline makes (devops.pipelines.environments.operations). It is bound when the pipeline is compiled, not chosen when it is queued: a run parameter would let whoever queues the run name an environment that has no approval. A template expression sees only the variables of YAML files, so the name is the variable of pipelines/azure-devops/variables/approval-environments.yml (empty in the toolkit; task 05 lists the value to write there). While it is empty the stage that changes something does not run. It is an entry of devops.environments[] with approval_required true."}
+            pipelines_github_actions_ztp_yml:
+              type: object
+              area: "pipelines/github-actions/ztp.yml"
+              properties:
+                AZL_ENVIRONMENT_ZTP: {"name":"AZL_ENVIRONMENT_ZTP","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.environments.ztp","read_at":"pipelines/github-actions/ztp.yml:110","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.environments.ztp."}
+                AZL_ZTP_RUNNER_LABEL: {"name":"AZL_ZTP_RUNNER_LABEL","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.ztp_runner_label","read_at":"pipelines/github-actions/ztp.yml:72","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.ztp_runner_label."}
+                AZL_ZTP_RUNNER_OS: {"name":"AZL_ZTP_RUNNER_OS","type":"string","declared_type":"string","required":"Y","source_key":"devops.runners[].os_type","read_at":"pipelines/github-actions/ztp.yml:72","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.runners[].os_type."}
+                AZL_ZTP_REPOSITORY: {"name":"AZL_ZTP_REPOSITORY","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.ztp_repository","read_at":"pipelines/github-actions/ztp.yml:80","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.ztp_repository."}
+                AZL_ZTP_REF: {"name":"AZL_ZTP_REF","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.ztp_ref","read_at":"pipelines/github-actions/ztp.yml:81","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.ztp_ref."}
+                AZL_INFRASTRUCTURE_FILE: {"name":"AZL_INFRASTRUCTURE_FILE","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.infrastructure_file","read_at":"pipelines/github-actions/ztp.yml:61","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.infrastructure_file."}
+                AZL_POWERSHELL_YAML_VERSION: {"name":"AZL_POWERSHELL_YAML_VERSION","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.tool_versions.powershell_yaml","read_at":"pipelines/github-actions/ztp.yml:62","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.tool_versions.powershell_yaml."}
+                AZL_AZ_POWERSHELL_VERSION: {"name":"AZL_AZ_POWERSHELL_VERSION","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.tool_versions.az_powershell","read_at":"pipelines/github-actions/ztp.yml:63","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.tool_versions.az_powershell."}
+                AZL_AZ_KEYVAULT_VERSION: {"name":"AZL_AZ_KEYVAULT_VERSION","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.tool_versions.az_keyvault","read_at":"pipelines/github-actions/ztp.yml:64","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.tool_versions.az_keyvault."}
+                AZL_AUTH_METHOD: {"name":"AZL_AUTH_METHOD","type":"string","declared_type":"string","required":"Y","source_key":"devops.authentication.method","read_at":"pipelines/github-actions/ztp.yml:91","description":"[pipelines/github-actions/ztp.yml] Repository variable that task 05 of the CI/CD setup sets from devops.authentication.method."}
+                mode: {"name":"mode","type":"choice","declared_type":"choice","default":"Plan","enum":["Plan","Execute"],"required":"N","read_at":"pipelines/github-actions/ztp.yml:17","description":"[pipelines/github-actions/ztp.yml] Workflow input of one run."}
+                nodes: {"name":"nodes","type":"string","declared_type":"string","default":"all","required":"N","read_at":"pipelines/github-actions/ztp.yml:21","description":"[pipelines/github-actions/ztp.yml] Workflow input of one run."}
+                from: {"name":"from","type":"choice","declared_type":"choice","default":"none","enum":["none","Resolve","Media","Boot","Bootstrap","Vouchers","Device","Azure","Ready","Network","Restore","Handoff"],"required":"N","read_at":"pipelines/github-actions/ztp.yml:25","description":"[pipelines/github-actions/ztp.yml] Workflow input of one run."}
+            pipelines_github_actions_deploy_cluster_yml:
+              type: object
+              area: "pipelines/github-actions/deploy-cluster.yml"
+              properties:
+                AZL_INFRASTRUCTURE_FILE: {"name":"AZL_INFRASTRUCTURE_FILE","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.infrastructure_file","read_at":"pipelines/github-actions/deploy-cluster.yml:32","description":"[pipelines/github-actions/deploy-cluster.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.infrastructure_file."}
+                AZL_POWERSHELL_YAML_VERSION: {"name":"AZL_POWERSHELL_YAML_VERSION","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.tool_versions.powershell_yaml","read_at":"pipelines/github-actions/deploy-cluster.yml:33","description":"[pipelines/github-actions/deploy-cluster.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.tool_versions.powershell_yaml."}
+                AZL_RUNNER_OS: {"name":"AZL_RUNNER_OS","type":"string","declared_type":"string","required":"Y","source_key":"devops.runners[].os_type","read_at":"pipelines/github-actions/deploy-cluster.yml:38","description":"[pipelines/github-actions/deploy-cluster.yml] Repository variable that task 05 of the CI/CD setup sets from devops.runners[].os_type."}
+                AZL_RUNNER_LABEL: {"name":"AZL_RUNNER_LABEL","type":"string","declared_type":"string","required":"Y","source_key":"devops.pipelines.runner_label","read_at":"pipelines/github-actions/deploy-cluster.yml:38","description":"[pipelines/github-actions/deploy-cluster.yml] Repository variable that task 05 of the CI/CD setup sets from devops.pipelines.runner_label."}
+                approved_bootstrap: {"name":"approved_bootstrap","type":"boolean","declared_type":"boolean","default":"false","required":"N","read_at":"pipelines/github-actions/deploy-cluster.yml:16","description":"[pipelines/github-actions/deploy-cluster.yml] Workflow input of one run."}
             pipelines_github_actions_post_deployment_yml:
               type: object
               area: "pipelines/github-actions/post-deployment.yml"

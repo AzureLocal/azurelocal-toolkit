@@ -51,6 +51,7 @@ $Catalog = [ordered]@{
     'pre-cluster-verification' = @{ GitHub = @('pipelines/github-actions/pre-cluster-verification.yml'); GitLab = @('pipelines/gitlab/stages/pre-cluster-verification.yml'); AzureDevOps = @('pipelines/azure-devops/pre-cluster-verification.yml') }
     'arm-deployment'           = @{ GitHub = @('pipelines/github-actions/arm-deployment.yml'); GitLab = @('pipelines/gitlab/stages/arm-deployment.yml'); AzureDevOps = @('pipelines/azure-devops/arm-deployment.yml') }
     'post-deployment'          = @{ GitHub = @('pipelines/github-actions/post-deployment.yml'); GitLab = @('pipelines/gitlab/stages/post-deployment.yml'); AzureDevOps = @('pipelines/azure-devops/post-deployment.yml') }
+    'ztp'                      = @{ GitHub = @('pipelines/github-actions/ztp.yml'); GitLab = @(); AzureDevOps = @() }
     'deploy-cluster'           = @{ GitHub = @('pipelines/github-actions/deploy-cluster.yml'); GitLab = @(); AzureDevOps = @() }
     'azure-local-deploy'       = @{
         GitHub      = @('pipelines/github-actions/azure-local-deploy.yml')

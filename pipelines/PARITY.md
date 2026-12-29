@@ -17,6 +17,7 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 | pre-cluster-verification | `github-actions/pre-cluster-verification.yml` | `gitlab/stages/pre-cluster-verification.yml` | `azure-devops/pre-cluster-verification.yml` |
 | arm-deployment | `github-actions/arm-deployment.yml` | `gitlab/stages/arm-deployment.yml` | `azure-devops/arm-deployment.yml` |
 | post-deployment | `github-actions/post-deployment.yml` | `gitlab/stages/post-deployment.yml` | `azure-devops/post-deployment.yml` |
+| ztp | `github-actions/ztp.yml` | not yet covered: future scope | not yet covered: future scope |
 | deploy-cluster | `github-actions/deploy-cluster.yml` | not yet covered: future scope | not yet covered: future scope |
 | azure-local-deploy | `github-actions/azure-local-deploy.yml` | `gitlab/.gitlab-ci.yml`<br>`gitlab/stages/validate.yml`<br>`gitlab/stages/deploy-foundation.yml`<br>`gitlab/stages/configure-onprem.yml`<br>`gitlab/stages/configure-operations.yml` | `azure-devops/azure-local-deploy.yml` |
 | validation | `github-actions/validation.yml` | `gitlab/stages/validation.yml` | `azure-devops/validation.yml` |
@@ -38,6 +39,7 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 | pre-cluster-verification | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalPreClusterVerification.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | yes | by hand | none / none / none | Equal |
 | arm-deployment | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalArmDeployment.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | yes | by hand | none / none / none | Equal |
 | post-deployment | `scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/deploy/04-cluster-deployment/phase-06-post-deployment/Invoke-AzureLocalPostDeployment.ps1` | `AZL_ENVIRONMENT_OPERATIONS` | yes | by hand | none / none / none | Equal |
+| ztp | none | `AZL_ENVIRONMENT_ZTP` | n/a / yes | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
 | deploy-cluster | none | none | n/a | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
 | azure-local-deploy | `config/variables/scripts/New-IacVariableFiles.ps1`<br>`scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1` | `AZL_ENVIRONMENT_TERRAFORM_DEPLOYMENT` | yes | by hand | none / none / none | Equal on every platform except: Azure DevOps does not run `Invoke-ArcRegistration-Orchestrated.ps1` (not yet covered: future scope) |
 | validation | `scripts/deploy/07-validation-handover/task-01-cluster-health-validation/powershell/Test-AzureLocalClusterHealth.ps1`<br>`scripts/deploy/07-validation-handover/task-02-arc-connectivity-validation/powershell/Test-ArcConnectivity.ps1`<br>`scripts/deploy/07-validation-handover/task-03-network-configuration-validation/powershell/Test-NetworkConfiguration.ps1`<br>`scripts/deploy/07-validation-handover/task-04-storage-performance-validation/powershell/Test-StoragePerformance.ps1` | `AZL_ENVIRONMENT_OPERATIONS` | yes | by hand | none / none / none | Equal |
@@ -53,6 +55,7 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 
 Azure DevOps is future scope (owner decision). Its files are left as they are and are not hidden from this table:
 
+- `ztp`: no Azure DevOps pipeline (not yet covered: future scope)
 - `deploy-cluster`: no Azure DevOps pipeline (not yet covered: future scope)
 - `azure-local-deploy`: the Azure DevOps file does not run `scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1` (not yet covered: future scope)
 - `operational-foundations`: no Azure DevOps pipeline (not yet covered: future scope)

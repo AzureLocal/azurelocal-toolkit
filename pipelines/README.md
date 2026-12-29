@@ -54,9 +54,9 @@ toolkit and nothing else.
 | Post-deployment (phase 06, the eleven tasks in one run) | `Invoke-AzureLocalPostDeployment.ps1` | `post-deployment.yml` | `stages/post-deployment.yml` | `post-deployment.yml` |
 | Terraform foundation and Ansible configuration (the older chain, below) | Terraform, `ansible-playbook` | `azure-local-deploy.yml` | `.gitlab-ci.yml` with `stages/*.yml` | `azure-local-deploy.yml` |
 
-On GitHub Actions, `deploy-cluster.yml` runs the four stages from OS configuration to post-deployment in one run by calling those four
-workflow files, so there is one **Run workflow** instead of four with run IDs typed into the next. Start it after the operating system is
-installed and the machines are registered in Azure Arc. A stage whose approval environment has required reviewers still waits for them; with an
+On GitHub Actions, `deploy-cluster.yml` runs zero touch provisioning (`ztp.yml`), OS configuration, verification, cluster deployment and
+post-deployment in one run by calling those workflow files, so there is one **Run workflow** instead of five with run IDs typed into the
+next. Zero touch provisioning runs when `scenario.os_install` is `simplified`. A stage whose approval environment has required reviewers still waits for them; with an
 environment that has none, starting the run is the only approval. GitHub offers required reviewers on a private repository only on GitHub
 Enterprise ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
 There is no GitLab or Azure DevOps file for this chain yet.
@@ -132,7 +132,7 @@ Terraform init takes the state from `TF_BACKEND_RG`, `TF_BACKEND_SA`, `TF_BACKEN
 
 ### GitHub Actions
 
-- **Location**: `github-actions/` (`azure-local-deploy.yml`, `deploy-cluster.yml`, `os-configuration.yml`, `arm-deployment.yml`, `post-deployment.yml`, `cicd-infra.yml`, `discovery.yml`, `pre-cluster-verification.yml`, `validation.yml`, `day2-check-updates.yml`, `day2-update.yml`, `day2-node-maintenance.yml`, `day2-cluster-operations.yml`). This is the only folder of GitHub pipelines: the workflows of this repository's own CI are in `.github/workflows` (K7 removed `archive/github-actions`: see below)
+- **Location**: `github-actions/` (`azure-local-deploy.yml`, `deploy-cluster.yml`, `ztp.yml`, `os-configuration.yml`, `arm-deployment.yml`, `post-deployment.yml`, `cicd-infra.yml`, `discovery.yml`, `pre-cluster-verification.yml`, `validation.yml`, `day2-check-updates.yml`, `day2-update.yml`, `day2-node-maintenance.yml`, `day2-cluster-operations.yml`). This is the only folder of GitHub pipelines: the workflows of this repository's own CI are in `.github/workflows` (K7 removed `archive/github-actions`: see below)
 - **Features**: environment protection rules, OIDC sign-in (no client secret), artifact passing
 - **Copy to**: `.github/workflows/` in your repository
 

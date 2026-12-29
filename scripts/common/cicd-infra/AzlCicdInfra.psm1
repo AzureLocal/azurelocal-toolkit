@@ -47,6 +47,8 @@ $script:AzlAzureLocalStateKey = 'azure-local.tfstate'
 $script:AzlPipelineDefault = [ordered]@{
     'devops.pipelines.infrastructure_file'          = 'config/infrastructure.yml'
     'devops.pipelines.handoff_path'                 = 'ztp-state'
+    'devops.pipelines.ztp_repository'               = 'AzureLocal/azurelocal-ztp'
+    'devops.pipelines.ztp_ref'                      = 'main'
     'devops.pipelines.tool_versions.terraform'      = '1.16.3'
     'devops.pipelines.tool_versions.python'         = '3.12'
     'devops.pipelines.tool_versions.ansible_core'   = '2.21.5'
@@ -270,6 +272,9 @@ function ConvertTo-AzlCicdSetting {
         VariableGroup      = [string](Get-AzlValue $devops 'pipelines.variable_group')
         InfrastructureFile = [string](Get-AzlValue $devops 'pipelines.infrastructure_file' $script:AzlPipelineDefault['devops.pipelines.infrastructure_file'])
         HandoffPath        = [string](Get-AzlValue $devops 'pipelines.handoff_path' $script:AzlPipelineDefault['devops.pipelines.handoff_path'])
+        ZtpRunnerLabel     = [string](Get-AzlValue $devops 'pipelines.ztp_runner_label')
+        ZtpRepository      = [string](Get-AzlValue $devops 'pipelines.ztp_repository' $script:AzlPipelineDefault['devops.pipelines.ztp_repository'])
+        ZtpRef             = [string](Get-AzlValue $devops 'pipelines.ztp_ref' $script:AzlPipelineDefault['devops.pipelines.ztp_ref'])
         ToolVersions       = [ordered]@{
             terraform       = [string](Get-AzlValue $toolVersions 'terraform' $script:AzlPipelineDefault['devops.pipelines.tool_versions.terraform'])
             python          = [string](Get-AzlValue $toolVersions 'python' $script:AzlPipelineDefault['devops.pipelines.tool_versions.python'])
@@ -280,6 +285,7 @@ function ConvertTo-AzlCicdSetting {
             az_keyvault     = [string](Get-AzlValue $toolVersions 'az_keyvault' $script:AzlPipelineDefault['devops.pipelines.tool_versions.az_keyvault'])
         }
         Environments = [ordered]@{
+            ztp                            = [string](Get-AzlValue $pipelineEnvironments 'ztp')
             os_configuration               = [string](Get-AzlValue $pipelineEnvironments 'os_configuration')
             os_configuration_clear_storage = [string](Get-AzlValue $pipelineEnvironments 'os_configuration_clear_storage')
             arm_deployment                 = [string](Get-AzlValue $pipelineEnvironments 'arm_deployment')
@@ -1067,6 +1073,13 @@ $script:AzlPipelineVariable = @(
     [pscustomobject]@{ Name = 'AZL_RUNNER_LABEL'; Role = 'runner label'; Key = 'devops.pipelines.runner_label'; Platforms = @('github', 'gitlab'); AzureDevOps = '' }
     # Schema 5.6.28: GitHub selects a self-hosted runner by its OS label too (runs-on: [self-hosted, <os>, <label>]).
     [pscustomobject]@{ Name = 'AZL_RUNNER_OS'; Role = 'runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
+    # Zero touch provisioning (pipelines/github-actions/ztp.yml): its own Windows runner, its approval environment and the azurelocal-ztp
+    # code it checks out. Set only when devops.pipelines.environments.ztp or ztp_runner_label is in the file.
+    [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_ZTP'; Role = 'ZTP reinstall approval environment'; Key = 'devops.pipelines.environments.ztp'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_RUNNER_LABEL'; Role = 'ZTP runner label'; Key = 'devops.pipelines.ztp_runner_label'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_RUNNER_OS'; Role = 'ZTP runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_REPOSITORY'; Role = 'azurelocal-ztp repository'; Key = 'devops.pipelines.ztp_repository'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_REF'; Role = 'azurelocal-ztp branch, tag or commit'; Key = 'devops.pipelines.ztp_ref'; Platforms = @('github'); AzureDevOps = '' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_OS_CONFIGURATION'; Role = 'OS configuration approval environment'; Key = 'devops.pipelines.environments.os_configuration'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE'; Role = 'storage wipe approval environment'; Key = 'devops.pipelines.environments.os_configuration_clear_storage'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_ARM_DEPLOYMENT'; Role = 'ARM deployment approval environment'; Key = 'devops.pipelines.environments.arm_deployment'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
@@ -1135,6 +1148,7 @@ function Get-AzlCicdPipelineInput {
     $found = [System.Collections.Generic.List[object]]::new()
     $general = @($Settings.Runners | Where-Object { $_.OsType -eq 'linux' -and $_.Purpose -eq 'general' }) | Select-Object -First 1
     $pipelines = $Settings.Pipelines
+    $ztpRunner = @($Settings.Runners | Where-Object { $_.Purpose -eq 'ztp' }) | Select-Object -First 1
     foreach ($variable in $script:AzlPipelineVariable) {
         if ($Settings.Platform -notin $variable.Platforms) { continue }
         $role = $variable.Key -replace '^devops\.pipelines\.(environments\.)?', ''
@@ -1149,9 +1163,12 @@ function Get-AzlCicdPipelineInput {
         }
         $value = switch ($variable.Key) {
             'devops.pipelines.runner_label' { $pipelines.RunnerLabel }
-            'devops.runners[].os_type' { if ($general) { $general.OsType } }
+            'devops.runners[].os_type' { if ($variable.Name -eq 'AZL_ZTP_RUNNER_OS') { if ($pipelines.ZtpRunnerLabel -and $ztpRunner) { $ztpRunner.OsType } } elseif ($general) { $general.OsType } }
             'devops.pipelines.infrastructure_file' { $pipelines.InfrastructureFile }
             'devops.pipelines.handoff_path' { $pipelines.HandoffPath }
+            'devops.pipelines.ztp_runner_label' { $pipelines.ZtpRunnerLabel }
+            'devops.pipelines.ztp_repository' { if ($pipelines.ZtpRunnerLabel) { $pipelines.ZtpRepository } }
+            'devops.pipelines.ztp_ref' { if ($pipelines.ZtpRunnerLabel) { $pipelines.ZtpRef } }
             'devops.authentication.method' { $Settings.Authentication.Method }
             'devops.repository.default_branch' { $Settings.Repository.DefaultBranch }
             { $_ -in 'deployment.validate_timeout_minutes', 'deployment.deploy_timeout_minutes' } {
@@ -1170,6 +1187,9 @@ function Get-AzlCicdPipelineInput {
         if (-not $value) { continue }
         if ($variable.Key -eq 'devops.pipelines.runner_label') {
             if (-not $general -or $value -notin @($general.Labels)) { throw "devops.pipelines.runner_label '$value' is not an entry of devops.runners[].labels of the general (Linux) runner. The runner registers with its labels; a label it does not have never matches a job." }
+        }
+        elseif ($variable.Key -eq 'devops.pipelines.ztp_runner_label') {
+            if (-not $ztpRunner -or $value -notin @($ztpRunner.Labels)) { throw "devops.pipelines.ztp_runner_label '$value' is not an entry of devops.runners[].labels of the ztp runner (purpose ztp)." }
         }
         elseif ($variable.Key -like 'devops.pipelines.environments.*') {
             $environment = $Settings.Environments | Where-Object { $_.Name -eq $value } | Select-Object -First 1

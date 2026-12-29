@@ -27,6 +27,8 @@ all:
           vars:
             ansible_user: runneradmin
             cicd_runner_purpose: ztp
+            cicd_runner_extra_labels:
+            - azurelocal-ztp
             cicd_runner_github_runner_group: azurelocal-ztp
             cicd_runner_azure_devops_pool: azurelocal-ztp
             cicd_runner_key_vault_name: kv-iic-mgmt-01

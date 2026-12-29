@@ -2583,6 +2583,9 @@ devops:
     # (since 5.6.25) The approval environment of each pipeline.
     # used by: cicd_infra
     environments:
+      # The environment that gates the Execute job of the zero touch provisioning workflow (pipelines/github-actions/ztp.yml), which reinstalls the...
+      # used by: cicd_infra
+      ztp: "ztp-reinstall"
       # (since 5.6.25) The environment that gates the Apply job of the OS configuration pipelines (pipelines/github-actions/os-configuration.yml, pipelines/gitlab...
       # used by: cicd_infra
       os_configuration: "azr-prod-us"
@@ -2619,6 +2622,15 @@ devops:
     # (since 5.6.28) The repository path of the ZTP handoff files (a handoff file or a directory of *.ztp-handoff.json) the OS configuration pipelines pass to t...
     # default: "ztp-state"; used by: cicd_infra
     handoff_path: "ztp-state"
+    # The one label by which ztp.yml chooses the zero touch provisioning runner.
+    # used by: cicd_infra
+    ztp_runner_label: "azurelocal-ztp"
+    # The GitHub repository (owner/name) ztp.yml checks out for the azurelocal-ztp scripts (AZL_ZTP_REPOSITORY).
+    # default: "AzureLocal/azurelocal-ztp"; used by: cicd_infra
+    ztp_repository: "AzureLocal/azurelocal-ztp"
+    # The branch, tag or commit of that repository ztp.yml checks out (AZL_ZTP_REF).
+    # default: "main"; used by: cicd_infra
+    ztp_ref: "main"
     # (since 5.6.28) The tool versions every toolkit pipeline installs, the same on GitHub, GitLab and Azure DevOps.
     # used by: cicd_infra
     tool_versions:
