@@ -5,9 +5,9 @@
 # The stages use the repository variables and approval environments task 05 of the CI/CD setup sets; this file adds none. A stage whose
 # environment has required reviewers waits for them. An environment without reviewers runs straight on, so starting the run is then the only
 # approval: the run changes the nodes and deploys the cluster.
-# Zero touch provisioning runs when the infrastructure file says scenario.os_install simplified. With iso, the operating system is
-# installed and the machines are registered in Azure Arc before you start the run. Either way the Azure foundation and on-premises
-# readiness steps are done first.
+# Zero touch provisioning runs when the infrastructure file says scenario.os_install simplified. With iso, you install the operating
+# system before you start the run, and the OS configuration stage registers the machines in Azure Arc. Either way the Azure foundation
+# and on-premises readiness steps are done first.
 name: Azure Local cluster deployment (all stages)
 
 on:
