@@ -319,6 +319,33 @@ exit ([int]$env:STUB_EXIT)
     It 'returns the wrapper''s exit code unchanged: <Code>' -ForEach @(@{ Code = 0 }, @{ Code = 1 }, @{ Code = 2 }) {
         (Invoke-Launcher -Arguments @{ Mode = 'Plan' } -StubExit $Code).ExitCode | Should -Be $Code
     }
+    It 'renews the Azure sign-in in its own process when the CI/CD step hands it the ID token endpoint, and only then' {
+        $tree = Join-Path $TestDrive 'tree'
+        $stage = Join-Path $tree 'deploy/stage/phase'; $common = Join-Path $tree 'common/pipeline'
+        $null = New-Item -ItemType Directory -Force -Path $stage, $common
+        $stub = Join-Path $stage 'Wrapper.ps1'
+        Copy-Item -LiteralPath $script:Stub -Destination $stub
+        Set-Content -LiteralPath (Join-Path $common 'AzlPipelineSignIn.psm1') -Value 'function Start-AzlPipelineSignInRefresh { Set-Content -LiteralPath "$env:STUB_OUT.renewed" -Value $PID }'
+        $argFile = Join-Path $TestDrive 'renew.json'; Set-Content -LiteralPath $argFile -Value '{"Mode":"Plan"}'
+        $names = 'STUB_OUT', 'STUB_EXIT', 'PIPELINE_OIDC_REQUEST_URL'
+        $saved = @{}; foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+        try {
+            $env:STUB_EXIT = '0'
+            foreach ($url in '', 'https://example.test/token') {
+                $env:STUB_OUT = Join-Path $TestDrive "renew-$($url.Length).json"; $env:PIPELINE_OIDC_REQUEST_URL = $url
+                & pwsh -NoProfile -NonInteractive -File $script:Launcher -ArgumentsFile $argFile -WrapperPath $stub | Out-Null
+                $LASTEXITCODE | Should -Be 0
+                Test-Path -LiteralPath "$env:STUB_OUT.renewed" | Should -Be ([bool]$url)
+            }
+        }
+        finally { foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
+    }
+    It 'ansible.cfg names no callback plugin that community.general or ansible.posix must provide' {
+        # community.general 12 removed the yaml callback, and ansible-core stops every playbook on a callback it cannot load.
+        $cfg = Get-Content -LiteralPath ([IO.Path]::Combine($script:Launcher, '..', '..', '..', '..', 'ansible.cfg')) | Where-Object { $_ -notmatch '^\s*[#;]' }
+        $cfg | Should -Not -Match '^\s*(stdout_callback|callbacks_enabled)\s*='
+        @($cfg -match '^\s*collections_path\s*=').Count | Should -Be 1
+    }
     It 'refuses a parameter the wrapper does not have (exit 2, with the reason in the error file)' {
         $r = Invoke-Launcher -Arguments @{ Mode = 'Plan'; NoSuchParameter = 1 }
         $r.ExitCode | Should -Be 2

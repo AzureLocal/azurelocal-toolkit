@@ -16,10 +16,12 @@
 # operating system before you start the run, and the first stage is the OS configuration, which registers the machines in Azure Arc.
 # Either way the Azure foundation and the on-premises readiness (Active Directory, DNS, switches, firewall) are done before the run.
 #
-# Files between stages. In mode Deploy a stage reads what the stage before it published. When that stage is part of this run it is read from this
-# run. When the run starts later, job 0 finds the newest run of this repository that holds the artifact (ztp-handoff, os-configuration-report), so
-# no run ID is typed. The result of the pre-cluster verification is read from the report folder of the infrastructure file, where the
-# verification wrote it; the cluster deployment refuses a result that is not Pass, is older than four hours or was made for another file.
+# Files between stages. A stage reads what an earlier stage published: the OS configuration, the pre-cluster verification and the cluster deployment read
+# the ZTP handoff (ztp-handoff: the Arc machine of each node, as Azure named it), and the last two read the OS configuration report
+# (os-configuration-report). When the stage that publishes a file is part of this run, it is read from this run. When the run starts later, job 0 finds the
+# newest run of this repository that holds the artifact, so no run ID is typed. The result of the pre-cluster verification is read from this run, or
+# from the report folder of the infrastructure file, where the verification wrote it; the cluster deployment refuses a result that is not Pass, is
+# older than four hours or was made for another file.
 #
 # Approvals. This file adds none. Each stage binds the environment task 05 of the CI/CD setup names in its AZL_ENVIRONMENT_* variable. An environment
 # with required reviewers waits for them. An environment without reviewers runs straight on (an unattended run): starting the run in mode Deploy is
@@ -53,6 +55,10 @@ on:
         type: choice
         options: [Resolve, none, Media, Boot, Bootstrap, Vouchers, Device, Azure, Ready, Network, Restore, Handoff, Sbe]
         default: Resolve
+      with_ansible:
+        description: 'OS configuration: run it through the Ansible playbook, on the runner of AZL_ANSIBLE_RUNNER_LABEL (Linux). Off: the script on the general runner'
+        type: boolean
+        default: false
       approved_bootstrap:
         description: 'OS configuration: approve the one-time WinRM bootstrap for this run (os_configuration.remoting.bootstrap_transport arc, smb or auto)'
         type: boolean
@@ -144,6 +150,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'os-configuration') }}
     uses: ./.github/workflows/os-configuration.yml
     with:
+      with_ansible: ${{ inputs.with_ansible }}
       mode: ${{ needs.plan.outputs.os_configuration_mode }}
       approved_bootstrap: ${{ inputs.approved_bootstrap }}
       handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
@@ -157,6 +164,7 @@ jobs:
     with:
       mode: ${{ needs.plan.outputs.pre_cluster_verification_mode }}
       os_configuration_run_id: ${{ needs.plan.outputs.os_configuration_run_id }}
+      handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
     secrets: inherit
 
   cluster-deployment:
@@ -167,6 +175,7 @@ jobs:
     with:
       mode: ${{ needs.plan.outputs.cluster_deployment_mode }}
       os_configuration_run_id: ${{ needs.plan.outputs.os_configuration_run_id }}
+      handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
       # the verification of this run, when it is part of the run; else the report folder of the infrastructure file
       pre_cluster_verification_run_id: ${{ inputs.mode == 'Deploy' && needs.pre-cluster-verification.result == 'success' && github.run_id || '' }}
       resume: ${{ inputs.resume }}

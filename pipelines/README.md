@@ -76,6 +76,7 @@ The choices of a run, all with a default:
 | `start_at` | `first`, or a stage | `first` | The stage the run starts at. `first` is the first stage that applies to the infrastructure file. |
 | `stop_after` | a stage | `cluster-deployment` | The last stage of the run. The default stops when the cluster is deployed. |
 | `ztp_from` | `Resolve`, `none`, or a step of zero touch provisioning | `Resolve` | `Resolve` installs from the first step. `none` continues where a stopped run ended. |
+| `with_ansible` | on, off | off | On: the OS configuration runs through the Ansible playbook, on the Ansible runner (below). Off: the same script runs on the general runner. |
 | `approved_bootstrap` | on, off | off | Approves the one-time WinRM bootstrap of the OS configuration for this run. |
 | `resume`, `acknowledge_known_issues` | | off, empty | For a new run after a cluster deployment that failed. |
 
@@ -87,12 +88,33 @@ at a stage that does not apply to the file, fails job 0 and nothing else runs.
 
 **Files between stages.** In mode `Deploy` a stage reads what the stage before it published (`ztp-handoff`, `os-configuration-report`). When
 that stage is part of the run, it is read from the run. When the run starts later, job 0 finds the newest run of the repository that holds the
-artifact. The result of the pre-cluster verification is read from the report folder of the infrastructure file
-(`deployment.pre_cluster_verification_report_directory`); the cluster deployment refuses a result that is not `Pass`, is older than four hours
+artifact. The OS configuration, the pre-cluster verification and the cluster deployment all read the handoff, because it holds the name Azure gave
+each machine. The result of the pre-cluster verification is read from the run, or from the report folder of the infrastructure file
+(`deployment.pre_cluster_verification_report_directory`) when the run starts later; the cluster deployment refuses a result that is not `Pass`, is older than four hours
 or was made for another file.
 
 **A failure.** In mode `Deploy` a stage that fails stops the run. In mode `Plan` every stage still runs its plan. To go on after a failure,
 start a new run with `start_at` at the stage that failed.
+
+**Terraform, Ansible and PowerShell.** The cluster deployment stage submits Microsoft's ARM template. The Terraform root
+`src/terraform/environments/azure-local-cluster` (Azure Verified Module, 2.0.2) is not a choice of this pipeline: it accepts one converged intent or
+Management+Compute plus Storage and refuses every other design, its state holds the deployment passwords, and it has never been applied. Its README
+says how to run it by hand and what the state backend needs. Ansible is a choice of the OS configuration: `with_ansible` runs
+`src/ansible/playbooks/02-os-configuration.yml`, whose role starts the same script, so both ways give the same plan, wipe list and report.
+
+**The Ansible runner.** Ansible does not run on Windows, so `with_ansible` needs a self-hosted Linux runner. The variables
+`AZL_ANSIBLE_RUNNER_OS` (`linux`) and `AZL_ANSIBLE_RUNNER_LABEL` name it; task 05 sets both from `devops.pipelines.ansible_runner_label`. When they
+are not set, the general runner is used, and a Windows runner is refused in the first step. The runner needs:
+
+- the runner service registered with the label, and `git`, PowerShell 7 and the Azure CLI on the PATH of its service account;
+- `ansible-core` 2.21 or later on the same PATH (`ansible-playbook`); no collection is needed, the role uses `ansible.builtin` only;
+- the PSWSMan module and the GSSAPI NTLM library (`gss-ntlmssp`) for PowerShell remoting with Negotiate, and a route to the nodes on TCP 5985 (or 5986);
+- the repository's `src/ansible` folder in the checkout, next to `scripts/` and `config/`;
+- every file the infrastructure file names by path, readable on Linux. `hardware.sbe.bundle_path` with `delivery: winrm_copy` is such a file: a
+  Windows drive letter does not work there. An smb bootstrap (`bootstrap_transport: smb`) needs Windows.
+
+**Files on the runner.** A runner service has its own account and does not see the mapped drives of a person who signs in to the same machine. Give
+`hardware.sbe.bundle_path` a folder on the runner, or use `hardware.sbe.source_path` with a UNC path and its credential.
 
 **A run without an approval (unattended).** The one-run workflow adds no approval. Each stage binds the environment its `AZL_ENVIRONMENT_*`
 variable names. An environment with required reviewers waits for them. An environment without reviewers runs straight on: starting the run in

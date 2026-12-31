@@ -616,6 +616,19 @@ Describe 'Task 05: the runner label and approval environments of the pipelines (
         $s = Get-Settings -Change { param($d) $d.devops.pipelines.runner_label = 'not-a-label' }
         { Get-AzlCicdPipelineInput -Settings $s } | Should -Throw '*not an entry of devops.runners[[]].labels*'
     }
+    It 'gives the label and the OS of the Ansible runner, and nothing when the file names none' {
+        $v = Get-AzlCicdPipelineInput -Settings (Get-Settings)
+        ($v | Where-Object Name -EQ 'AZL_ANSIBLE_RUNNER_LABEL').Value | Should -Be 'azure-local'
+        ($v | Where-Object Name -EQ 'AZL_ANSIBLE_RUNNER_OS').Value | Should -Be 'linux'
+        $none = Get-AzlCicdPipelineInput -Settings (Get-Settings -Change { param($d) $d.devops.pipelines.Remove('ansible_runner_label') })
+        @($none | Where-Object Name -Like 'AZL_ANSIBLE_RUNNER_*') | Should -BeNullOrEmpty
+    }
+    It 'refuses an Ansible runner label that no runner has, or that only a Windows runner has' {
+        foreach ($label in 'not-a-label', 'azurelocal-ztp') {
+            $s = Get-Settings -Change { param($d) $d.devops.pipelines.ansible_runner_label = $label }.GetNewClosure()
+            { Get-AzlCicdPipelineInput -Settings $s } | Should -Throw '*runner with os_type linux*'
+        }
+    }
     It 'refuses an environment that devops.environments does not list, or one whose entry does not state approval_required' {
         $s = Get-Settings -Change { param($d) $d.devops.pipelines.environments.arm_deployment = 'no-such-environment' }
         { Get-AzlCicdPipelineInput -Settings $s } | Should -Throw "*'no-such-environment' is not the name of an entry*"

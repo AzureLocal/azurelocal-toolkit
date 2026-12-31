@@ -275,6 +275,7 @@ function ConvertTo-AzlCicdSetting {
         VariableGroup      = [string](Get-AzlValue $devops 'pipelines.variable_group')
         InfrastructureFile = [string](Get-AzlValue $devops 'pipelines.infrastructure_file' $script:AzlPipelineDefault['devops.pipelines.infrastructure_file'])
         HandoffPath        = [string](Get-AzlValue $devops 'pipelines.handoff_path' $script:AzlPipelineDefault['devops.pipelines.handoff_path'])
+        AnsibleRunnerLabel = [string](Get-AzlValue $devops 'pipelines.ansible_runner_label')
         ZtpRunnerLabel     = [string](Get-AzlValue $devops 'pipelines.ztp_runner_label')
         ZtpRepository      = [string](Get-AzlValue $devops 'pipelines.ztp_repository' $script:AzlPipelineDefault['devops.pipelines.ztp_repository'])
         ZtpRef             = [string](Get-AzlValue $devops 'pipelines.ztp_ref' $script:AzlPipelineDefault['devops.pipelines.ztp_ref'])
@@ -1076,6 +1077,10 @@ $script:AzlPipelineVariable = @(
     [pscustomobject]@{ Name = 'AZL_RUNNER_LABEL'; Role = 'runner label'; Key = 'devops.pipelines.runner_label'; Platforms = @('github', 'gitlab'); AzureDevOps = '' }
     # Schema 5.6.28: GitHub selects a self-hosted runner by its OS label too (runs-on: [self-hosted, <os>, <label>]).
     [pscustomobject]@{ Name = 'AZL_RUNNER_OS'; Role = 'runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
+    # The runner of the OS configuration when it runs through Ansible (input with_ansible of os-configuration.yml and deploy-cluster.yml). Set only when
+    # devops.pipelines.ansible_runner_label is in the file; without it the general runner does it.
+    [pscustomobject]@{ Name = 'AZL_ANSIBLE_RUNNER_LABEL'; Role = 'Ansible runner label'; Key = 'devops.pipelines.ansible_runner_label'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ANSIBLE_RUNNER_OS'; Role = 'Ansible runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
     # Zero touch provisioning (pipelines/github-actions/ztp.yml): its own Windows runner, its approval environment and the azurelocal-ztp
     # code it checks out. Set only when devops.pipelines.environments.ztp or ztp_runner_label is in the file.
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_ZTP'; Role = 'ZTP reinstall approval environment'; Key = 'devops.pipelines.environments.ztp'; Platforms = @('github'); AzureDevOps = '' }
@@ -1154,6 +1159,7 @@ function Get-AzlCicdPipelineInput {
     $general = @($Settings.Runners | Where-Object { $_.OsType -eq 'linux' -and $_.Purpose -eq 'general' }) | Select-Object -First 1
     $pipelines = $Settings.Pipelines
     $ztpRunner = @($Settings.Runners | Where-Object { $_.Purpose -eq 'ztp' }) | Select-Object -First 1
+    $ansibleRunner = @($Settings.Runners | Where-Object { $pipelines.AnsibleRunnerLabel -and $pipelines.AnsibleRunnerLabel -in @($_.Labels) }) | Select-Object -First 1
     foreach ($variable in $script:AzlPipelineVariable) {
         if ($Settings.Platform -notin $variable.Platforms) { continue }
         $role = $variable.Key -replace '^devops\.pipelines\.(environments\.)?', ''
@@ -1168,9 +1174,10 @@ function Get-AzlCicdPipelineInput {
         }
         $value = switch ($variable.Key) {
             'devops.pipelines.runner_label' { $pipelines.RunnerLabel }
-            'devops.runners[].os_type' { if ($variable.Name -eq 'AZL_ZTP_RUNNER_OS') { if ($pipelines.ZtpRunnerLabel -and $ztpRunner) { $ztpRunner.OsType } } elseif ($general) { $general.OsType } }
+            'devops.runners[].os_type' { if ($variable.Name -eq 'AZL_ANSIBLE_RUNNER_OS') { if ($ansibleRunner) { $ansibleRunner.OsType } } elseif ($variable.Name -eq 'AZL_ZTP_RUNNER_OS') { if ($pipelines.ZtpRunnerLabel -and $ztpRunner) { $ztpRunner.OsType } } elseif ($general) { $general.OsType } }
             'devops.pipelines.infrastructure_file' { $pipelines.InfrastructureFile }
             'devops.pipelines.handoff_path' { $pipelines.HandoffPath }
+            'devops.pipelines.ansible_runner_label' { $pipelines.AnsibleRunnerLabel }
             'devops.pipelines.ztp_runner_label' { $pipelines.ZtpRunnerLabel }
             'devops.pipelines.ztp_repository' { if ($pipelines.ZtpRunnerLabel) { $pipelines.ZtpRepository } }
             'devops.pipelines.ztp_ref' { if ($pipelines.ZtpRunnerLabel) { $pipelines.ZtpRef } }
@@ -1192,6 +1199,9 @@ function Get-AzlCicdPipelineInput {
         if (-not $value) { continue }
         if ($variable.Key -eq 'devops.pipelines.runner_label') {
             if (-not $general -or $value -notin @($general.Labels)) { throw "devops.pipelines.runner_label '$value' is not an entry of devops.runners[].labels of the general (Linux) runner. The runner registers with its labels; a label it does not have never matches a job." }
+        }
+        elseif ($variable.Key -eq 'devops.pipelines.ansible_runner_label') {
+            if (-not $ansibleRunner -or $ansibleRunner.OsType -ne 'linux') { throw "devops.pipelines.ansible_runner_label '$value' is not an entry of devops.runners[].labels of a runner with os_type linux. Ansible does not run on Windows." }
         }
         elseif ($variable.Key -eq 'devops.pipelines.ztp_runner_label') {
             if (-not $ztpRunner -or $value -notin @($ztpRunner.Labels)) { throw "devops.pipelines.ztp_runner_label '$value' is not an entry of devops.runners[].labels of the ztp runner (purpose ztp)." }

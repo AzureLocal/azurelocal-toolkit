@@ -78,7 +78,7 @@ function Resolve-AzlPipelineStage {
 
     .OUTPUTS
         One object: Mode, StartAt, StopAfter (as resolved), Stages (the ids that run, in order), Rows (one per stage of the table: Id, Number, Name,
-        Runs, StageMode, Reason).
+        Runs, StageMode, Reason, Applies: the stage applies to this file, whether or not it is in the range).
     #>
     [CmdletBinding()]
     param(
@@ -138,6 +138,7 @@ function Resolve-AzlPipelineStage {
             Runs      = $runs
             StageMode = if ($runs) { if ($Mode -eq 'Plan') { [string]$s['PlanMode'] } else { [string]$s['DeployMode'] } } else { '' }
             Reason    = $reason
+            Applies   = [bool]$applies[$id]
             Produces  = if ($s.ContainsKey('Produces')) { [string]$s['Produces'] } else { '' }
         }
     }
@@ -189,4 +190,59 @@ function Find-AzlGitHubArtifactRun {
     [pscustomobject]@{ RunId = [string]$newest.workflow_run.id; Created = ([datetime]$newest.created_at).ToUniversalTime(); Artifact = $Name }
 }
 
-Export-ModuleMember -Function Get-AzlPipelineStageTable, Resolve-AzlPipelineStage, Find-AzlGitHubArtifactRun
+function Resolve-AzlPipelineArtifactSource {
+    <#
+    .SYNOPSIS
+        Which pipeline run holds the files the stages of a run read from an earlier stage: the ZTP handoff and the OS configuration report.
+
+    .DESCRIPTION
+        The OS configuration, the pre-cluster verification and the cluster deployment read the ZTP handoff (the Arc machine of each node, as Azure
+        named it; azurelocal-ztp writes it). The pre-cluster verification and the cluster deployment read the OS configuration report.
+          The stage that makes the file runs in this run   mode Deploy: this run (-RunId). Mode Plan: none, a plan makes no file.
+          It does not (the run starts later)               the newest run of the repository that holds the artifact, in both modes (one read-only
+                                                           call to the GitHub REST API per artifact). Without -GitHubRepository or -Token: none.
+          Zero touch provisioning does not apply to the file   the handoff is not looked up: an ISO installation has none.
+        An empty run ID means the stage runs as it does when no run ID is given.
+
+    .PARAMETER Plan
+        The object Resolve-AzlPipelineStage returns.
+
+    .OUTPUTS
+        One object: RunIds (ordered: handoff_run_id, os_configuration_run_id) and Sources (ordered: artifact name -> where it is taken from, in words).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Plan,
+        [string]$RunId = '',
+        [string]$GitHubRepository = '',
+        [string]$Token = '',
+        [string]$Branch = ''
+    )
+    $runIds = [ordered]@{ handoff_run_id = ''; os_configuration_run_id = '' }
+    $sources = [ordered]@{}
+    $lookups = @(
+        @{ Output = 'handoff_run_id'; Artifact = 'ztp-handoff'; Producer = 'ztp'; Readers = @('os-configuration', 'pre-cluster-verification', 'cluster-deployment') }
+        @{ Output = 'os_configuration_run_id'; Artifact = 'os-configuration-report'; Producer = 'os-configuration'; Readers = @('pre-cluster-verification', 'cluster-deployment') }
+    )
+    foreach ($l in $lookups) {
+        if (@($Plan.Stages | Where-Object { $_ -in $l.Readers }).Count -eq 0) { continue }
+        $producer = $Plan.Rows | Where-Object Id -EQ $l.Producer | Select-Object -First 1
+        if ($producer -and -not $producer.Applies) { continue }
+        if ($l.Producer -in $Plan.Stages) {
+            if ($Plan.Mode -eq 'Deploy') {
+                $runIds[$l.Output] = $RunId
+                $sources[$l.Artifact] = 'this run'
+            }
+            else { $sources[$l.Artifact] = 'none: the stage that makes it only plans in this run' }
+        }
+        elseif ($GitHubRepository -and $Token) {
+            $found = Find-AzlGitHubArtifactRun -Repository $GitHubRepository -Name $l.Artifact -Token $Token -Branch $Branch
+            $runIds[$l.Output] = $found.RunId
+            $sources[$l.Artifact] = if ($found.RunId) { "run $($found.RunId) of $($found.Created.ToString('yyyy-MM-dd HH:mm')) UTC (the newest that holds it)" } else { 'none found: the stage runs without it' }
+        }
+        else { $sources[$l.Artifact] = 'not looked up: the stage runs without it' }
+    }
+    [pscustomobject]@{ RunIds = $runIds; Sources = $sources }
+}
+
+Export-ModuleMember -Function Get-AzlPipelineStageTable, Resolve-AzlPipelineStage, Find-AzlGitHubArtifactRun, Resolve-AzlPipelineArtifactSource

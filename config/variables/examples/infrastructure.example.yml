@@ -608,6 +608,8 @@ devops:
   # runner_label is one of the labels of the general runner below. Each environment is an entry of environments above that needs approval.
   pipelines:
     runner_label: "azure-local"
+    # The Linux runner of the OS configuration when a run chooses Ansible (GitHub, input with_ansible). Here the general runner.
+    ansible_runner_label: "azure-local"
     # Zero touch provisioning (GitHub, ztp.yml). The label is one of the labels of the runner with purpose ztp below.
     ztp_runner_label: "azurelocal-ztp"
     ztp_repository: "AzureLocal/azurelocal-ztp"

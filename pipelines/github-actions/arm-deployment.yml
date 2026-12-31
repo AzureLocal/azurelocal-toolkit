@@ -36,7 +36,9 @@
 #
 # Where the files come from: the master file is a path in this repository (AZL_INFRASTRUCTURE_FILE). The OS configuration report is
 # the artifact `os-configuration-report` of the OS configuration workflow (os_configuration_run_id) or a repository path
-# (os_configuration_report). The ZTP handoff is optional (handoff_file). Azure DevOps fetches the report the same way; GitLab takes a path.
+# (os_configuration_report). The ZTP handoff is the artifact `ztp-handoff` of the ZTP workflow (handoff_run_id) or a repository path (handoff_file).
+# It is optional, but after zero touch provisioning the Arc machine of a node is not named after the node: give the handoff, or set
+# nodes[].arc_machine_name in the master file. Azure DevOps fetches the report the same way; GitLab takes a path.
 #
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
@@ -59,6 +61,10 @@ on:
         required: false
         default: ''
       pre_cluster_verification_run_id:
+        type: string
+        required: false
+        default: ''
+      handoff_run_id:
         type: string
         required: false
         default: ''
@@ -90,6 +96,10 @@ on:
         default: ''
       pre_cluster_verification_run_id:
         description: 'Run ID of the pre-cluster verification workflow whose artifact pre-cluster-verification holds the gate result (leave empty to read the result from the report folder of the master file, on the same runner)'
+        required: false
+        default: ''
+      handoff_run_id:
+        description: 'Run ID of the ZTP workflow whose artifact ztp-handoff holds the handoff file (leave empty to use handoff_file)'
         required: false
         default: ''
       handoff_file:
@@ -168,6 +178,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
       # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
@@ -254,6 +283,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
       # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
@@ -361,6 +409,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
       # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting

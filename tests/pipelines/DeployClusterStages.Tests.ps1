@@ -152,7 +152,7 @@ Describe 'Find-AzlGitHubArtifactRun: the newest run that holds an artifact (one 
 }
 
 Describe 'Resolve-AzlPipelineStage.ps1: what job 0 of the one-run workflow writes' {
-    It 'writes the stages, the mode of each stage and a table for the run page (mode Plan passes no run ID)' {
+    It 'writes the stages, the mode of each stage and a table for the run page (a plan makes no file, so mode Plan passes no run ID of this run)' {
         $r = Invoke-Entry @{ InfrastructureFile = (New-File); RunId = '900' }
         $r.ExitCode | Should -Be 0 -Because $r.Text
         $r.Values['stages'] | Should -Be '["ztp","os-configuration","pre-cluster-verification","cluster-deployment"]'
@@ -163,6 +163,7 @@ Describe 'Resolve-AzlPipelineStage.ps1: what job 0 of the one-run workflow write
         $r.Values['handoff_run_id'] | Should -Be ''
         $r.Values['os_configuration_run_id'] | Should -Be ''
         $r.Summary | Should -Match '\*\*Mode Plan: nothing is changed\.\*\*'
+        $r.Summary | Should -Match 'ztp-handoff` \| none: the stage that makes it only plans in this run'
         $r.Summary | Should -Match '\| 5 \| Post-deployment \(`post-deployment`\) \| no \|  \| after the stop \(cluster-deployment\) \|'
     }
 
@@ -183,6 +184,40 @@ Describe 'Resolve-AzlPipelineStage.ps1: what job 0 of the one-run workflow write
         $r.Values['stages'] | Should -Be '["cluster-deployment"]'
         $r.Values['os_configuration_run_id'] | Should -Be ''
         $r.Summary | Should -Match 'os-configuration-report` \| not looked up'
+    }
+
+    It 'a run that starts after zero touch provisioning hands the newest handoff and OS configuration report to the later stages, in mode <Mode>' -ForEach @(@{ Mode = 'Deploy' }, @{ Mode = 'Plan' }) {
+        Mock Invoke-RestMethod -ModuleName AzlPipelineStage {
+            $name = if ($Uri -match 'name=([^&]+)') { $Matches[1] } else { '' }
+            $run = if ($name -eq 'ztp-handoff') { 701 } else { 702 }
+            [pscustomobject]@{ artifacts = @([pscustomobject]@{ name = $name; expired = $false; created_at = '2026-01-05T10:00:00Z'; workflow_run = [pscustomobject]@{ id = $run; head_branch = 'main' } }) }
+        }
+        $plan = Resolve-AzlPipelineStage -Infrastructure $script:Simplified -StartAt 'pre-cluster-verification' -StopAfter 'cluster-deployment' -Mode $Mode
+        $a = Resolve-AzlPipelineArtifactSource -Plan $plan -RunId '900' -GitHubRepository 'improbability-cloud/iic-azurelocal' -Token 'not-a-token' -Branch 'main'
+        $a.RunIds['handoff_run_id'] | Should -Be '701' -Because 'the Arc machine of a node is named by Azure, and only the handoff holds the name'
+        $a.RunIds['os_configuration_run_id'] | Should -Be '702'
+        $a.Sources['ztp-handoff'] | Should -Match '^run 701 '
+    }
+
+    It 'gives the OS configuration alone the newest handoff, and a stage of a full run the handoff of the run itself' {
+        Mock Invoke-RestMethod -ModuleName AzlPipelineStage { [pscustomobject]@{ artifacts = @([pscustomobject]@{ name = 'ztp-handoff'; expired = $false; created_at = '2026-01-05T10:00:00Z'; workflow_run = [pscustomobject]@{ id = 701; head_branch = 'main' } }) } }
+        $alone = Resolve-AzlPipelineStage -Infrastructure $script:Simplified -StartAt 'os-configuration' -StopAfter 'os-configuration' -Mode Deploy
+        (Resolve-AzlPipelineArtifactSource -Plan $alone -RunId '900' -GitHubRepository 'o/r' -Token 'not-a-token').RunIds['handoff_run_id'] | Should -Be '701'
+        $full = Resolve-AzlPipelineStage -Infrastructure $script:Simplified -Mode Deploy
+        $a = Resolve-AzlPipelineArtifactSource -Plan $full -RunId '900' -GitHubRepository 'o/r' -Token 'not-a-token'
+        $a.RunIds['handoff_run_id'] | Should -Be '900'
+        $a.RunIds['os_configuration_run_id'] | Should -Be '900'
+        Should -Invoke Invoke-RestMethod -ModuleName AzlPipelineStage -Times 1 -Exactly
+    }
+
+    It 'looks up no handoff when zero touch provisioning does not apply to the file (an ISO installation has none)' {
+        Mock Invoke-RestMethod -ModuleName AzlPipelineStage { [pscustomobject]@{ artifacts = @([pscustomobject]@{ name = 'os-configuration-report'; expired = $false; created_at = '2026-01-05T10:00:00Z'; workflow_run = [pscustomobject]@{ id = 703; head_branch = 'main' } }) } }
+        $plan = Resolve-AzlPipelineStage -Infrastructure $script:Iso -StartAt 'cluster-deployment' -StopAfter 'cluster-deployment' -Mode Deploy
+        $a = Resolve-AzlPipelineArtifactSource -Plan $plan -RunId '900' -GitHubRepository 'o/r' -Token 'not-a-token'
+        $a.RunIds['handoff_run_id'] | Should -Be ''
+        $a.Sources.Contains('ztp-handoff') | Should -BeFalse
+        $a.RunIds['os_configuration_run_id'] | Should -Be '703'
+        Should -Invoke Invoke-RestMethod -ModuleName AzlPipelineStage -Times 1 -Exactly -ParameterFilter { $Uri -match 'name=os-configuration-report' }
     }
 
     It 'exits 2 and writes nothing for a choice that cannot be met or a file that is not there' {
@@ -276,7 +311,8 @@ Describe 'deploy-cluster.yml: one run, any stage or range, no run ID typed' {
 
     It 'passes the files between the stages without a typed run ID' {
         $jobs = $script:Doc['jobs']
-        $jobs['os-configuration']['with']['handoff_run_id'] | Should -Be '${{ needs.plan.outputs.handoff_run_id }}'
+        # the ZTP handoff goes to every stage that looks up an Arc machine: Azure names it, and the name is not the node name
+        foreach ($reader in 'os-configuration', 'pre-cluster-verification', 'cluster-deployment') { $jobs[$reader]['with']['handoff_run_id'] | Should -Be '${{ needs.plan.outputs.handoff_run_id }}' -Because $reader }
         $jobs['pre-cluster-verification']['with']['os_configuration_run_id'] | Should -Be '${{ needs.plan.outputs.os_configuration_run_id }}'
         $jobs['cluster-deployment']['with']['os_configuration_run_id'] | Should -Be '${{ needs.plan.outputs.os_configuration_run_id }}'
         [string]$jobs['cluster-deployment']['with']['pre_cluster_verification_run_id'] | Should -Match "needs\.pre-cluster-verification\.result == 'success' && github\.run_id"
@@ -300,5 +336,80 @@ Describe 'The stage workflows: names that read in order on the run page' {
             [string]$j['name'] | Should -Match "^$Number\.\d " -Because "$File job $job"
             foreach ($step in @($j['steps'])) { [string]$step['name'] | Should -Not -BeNullOrEmpty -Because "$File job $job has a step without a name" }
         }
+    }
+}
+
+Describe 'The OS configuration through Ansible (input with_ansible)' {
+    BeforeAll { $script:Os = Get-Workflow 'os-configuration.yml'; $script:One = Get-Workflow 'deploy-cluster.yml' }
+    It 'is off by default, by hand and when the one-run workflow calls it, and the one-run workflow passes its own choice on' {
+        foreach ($i in (Get-On $script:Os)['workflow_dispatch']['inputs']['with_ansible'], (Get-On $script:Os)['workflow_call']['inputs']['with_ansible'], (Get-On $script:One)['workflow_dispatch']['inputs']['with_ansible']) {
+            $i['type'] | Should -Be 'boolean'
+            $i['default'] | Should -BeFalse
+        }
+        [string]$script:One['jobs']['os-configuration']['with']['with_ansible'] | Should -Be '${{ inputs.with_ansible }}'
+    }
+    It 'every job runs on the Ansible runner when it is on, and on the general runner when it is off or no Ansible runner is set' {
+        foreach ($job in $script:Os['jobs'].Keys) {
+            $on = @($script:Os['jobs'][$job]['runs-on'])
+            $on[1] | Should -Be '${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}' -Because $job
+            $on[2] | Should -Be '${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}' -Because $job
+        }
+    }
+    It 'job <Job>: checks the runner first, then runs exactly one of the playbook and the script' -ForEach @(@{ Job = 'plan'; Phase = 'plan' }, @{ Job = 'apply'; Phase = 'apply' }) {
+        $steps = @($script:Os['jobs'][$Job]['steps'])
+        $check = $steps | Where-Object { [string]$_['name'] -eq 'Check that this runner can run Ansible' }
+        [string]$check['if'] | Should -Be '${{ inputs.with_ansible }}'
+        [string]$check['run'] | Should -Match '\$IsWindows'
+        $ansible = @($steps | Where-Object { [string]$_['run'] -match 'playbooks/02-os-configuration\.yml' })
+        $script = @($steps | Where-Object { [string]$_['run'] -match '& \$env:OSCONFIG_SCRIPT' })
+        $ansible.Count | Should -Be 1; $script.Count | Should -Be 1
+        [string]$ansible[0]['if'] | Should -Be '${{ inputs.with_ansible }}'
+        [string]$script[0]['if'] | Should -Be '${{ !inputs.with_ansible }}'
+        [string]$ansible[0]['run'] | Should -Match "azurelocal_os_configuration_phase = '$Phase'"
+        [array]::IndexOf($steps, $check) | Should -BeLessThan ([array]::IndexOf($steps, $ansible[0]))
+    }
+    It 'every variable the workflow passes to the playbook is a variable of the role' {
+        $defaults = ConvertFrom-Yaml ([IO.File]::ReadAllText([IO.Path]::Combine($script:Repo, 'src', 'ansible', 'roles', 'azurelocal_os_configuration', 'defaults', 'main.yml'))) -Ordered
+        $text = [IO.File]::ReadAllText([IO.Path]::Combine($script:Workflows, 'os-configuration.yml'))
+        $names = @([regex]::Matches($text, '\bazurelocal_os_configuration_[a-z_]+') | ForEach-Object Value | Sort-Object -Unique)
+        $names.Count | Should -BeGreaterThan 7
+        foreach ($n in $names) { $defaults.Contains($n) | Should -BeTrue -Because $n }
+    }
+}
+
+Describe 'The ZTP handoff reaches the stages that read the Arc machines' {
+    It '<File>: every job that runs the script can fetch the artifact ztp-handoff and gives exactly one file as -HandoffFile' -ForEach @(
+        @{ File = 'pre-cluster-verification.yml'; Jobs = @('verify', 'verify-with-changes') }
+        @{ File = 'arm-deployment.yml'; Jobs = @('preconditions', 'validate', 'deploy') }
+    ) {
+        $doc = Get-Workflow $File
+        $on = Get-On $doc
+        $on['workflow_call']['inputs'].Contains('handoff_run_id') | Should -BeTrue
+        $on['workflow_dispatch']['inputs'].Contains('handoff_run_id') | Should -BeTrue
+        foreach ($job in $Jobs) {
+            $steps = @($doc['jobs'][$job]['steps'])
+            $fetch = @($steps | Where-Object { [string]$_['uses'] -match '^actions/download-artifact@' -and [string]$_['with']['name'] -eq 'ztp-handoff' })
+            $fetch.Count | Should -Be 1 -Because "$File job $job"
+            [string]$fetch[0]['if'] | Should -Match "inputs\.handoff_run_id != ''"
+            [string]$fetch[0]['with']['run-id'] | Should -Be '${{ inputs.handoff_run_id }}'
+            $point = @($steps | Where-Object { [string]$_['run'] -match 'HANDOFF_FILE=' })
+            $point.Count | Should -Be 1 -Because "$File job $job"
+            [string]$point[0]['run'] | Should -Match '\$files\.Count -ne 1' -Because '-HandoffFile takes one file'
+            # the script step comes after it and passes the file
+            $run = @($steps | Where-Object { [string]$_['run'] -match '\$p\.HandoffFile = \$env:HANDOFF_FILE' })
+            $run.Count | Should -Be 1 -Because "$File job $job"
+            [array]::IndexOf($steps, $point[0]) | Should -BeLessThan ([array]::IndexOf($steps, $run[0]))
+        }
+    }
+
+    It 'ztp.yml publishes the handoff of its own run only: the file named after the nodes of the run' {
+        $steps = @((Get-Workflow 'ztp.yml')['jobs']['execute']['steps'])
+        $collect = @($steps | Where-Object { [string]$_['run'] -match 'ztp-handoff\.json' })
+        $collect.Count | Should -Be 1
+        [string]$collect[0]['run'] | Should -Match ([regex]::Escape("`$nodes -join '+'")) -Because 'azurelocal-ztp names the files of a run after its nodes joined with +'
+        [string]$collect[0]['run'] | Should -Match 'Where-Object Name -EQ \$name' -Because 'the handoff of another run in the same folder is not published (a node in two handoff files stops the OS configuration)'
+        [string]$collect[0]['run'] | Should -Match '\$files\.Count -ne 1'
+        $upload = @($steps | Where-Object { [string]$_['uses'] -match '^actions/upload-artifact@' })
+        [string]$upload[0]['with']['name'] | Should -Be 'ztp-handoff'
     }
 }

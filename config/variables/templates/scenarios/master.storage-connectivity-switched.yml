@@ -2592,6 +2592,9 @@ devops:
     # (since 5.6.28) The repository path of the ZTP handoff files (a handoff file or a directory of *.ztp-handoff.json) the OS configuration pipelines pass to t...
     # default: "ztp-state"; used by: cicd_infra
     handoff_path: "ztp-state"
+    # GitHub only.
+    # used by: cicd_infra
+    ansible_runner_label: "azure-local"
     # The one label by which ztp.yml chooses the zero touch provisioning runner.
     # used by: cicd_infra
     ztp_runner_label: "azurelocal-ztp"

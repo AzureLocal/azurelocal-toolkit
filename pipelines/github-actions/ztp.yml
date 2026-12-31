@@ -194,16 +194,24 @@ jobs:
         run: |
           Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @('## 1 Zero touch provisioning: installation', '', "The installation ended with: **$env:INSTALL_OUTCOME**. The log of the step lists each step of the installation and each machine.")
 
-      - name: Collect the handoff files for the OS configuration
+      # The handoff of THIS run only. ZTP names the files of a run after its nodes joined with +
+      # (https://github.com/AzureLocal/azurelocal-ztp/blob/main/docs/runbook/pipelines.md#after-the-run). The media folder can also hold the handoff of an
+      # earlier run for other nodes; the OS configuration refuses a node that is in two handoff files, so those are not published.
+      - name: Collect the handoff file of this run for the later stages
         shell: pwsh
         run: |
-          $media = (ConvertFrom-Yaml (Get-Content -LiteralPath $env:AZL_INFRASTRUCTURE_FILE -Raw)).provisioning.simplified.media_path
+          Import-Module powershell-yaml
+          $doc = ConvertFrom-Yaml (Get-Content -LiteralPath $env:AZL_INFRASTRUCTURE_FILE -Raw)
+          $media = [string]$doc['provisioning']['simplified']['media_path']
+          if (-not $media) { Write-Error 'provisioning.simplified.media_path is not set in the infrastructure file, so the handoff of this run cannot be found on the runner.' -ErrorAction Continue; exit 1 }
+          $nodes = if ($env:ZTP_NODES -ne 'all') { @($env:ZTP_NODES -split ',' | ForEach-Object Trim | Where-Object { $_ } | Select-Object -Unique) } else { @($doc['nodes'] | ForEach-Object { [string]$_['name'] }) }
+          $name = "$($nodes -join '+').ztp-handoff.json"
+          $files = @(Get-ChildItem -LiteralPath $media -Recurse -File -Filter '*.ztp-handoff.json' | Where-Object Name -EQ $name)
+          if ($files.Count -ne 1) { Write-Error "Expected one file $name under $media, found $($files.Count)." -ErrorAction Continue; exit 1 }
           $stage = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/ztp-handoff" -Force
-          $files = @(Get-ChildItem -LiteralPath $media -Recurse -File -Filter '*.ztp-handoff.json')
-          if ($files.Count -eq 0) { throw "no *.ztp-handoff.json under $media" }
-          $files | Copy-Item -Destination $stage
+          Copy-Item -LiteralPath $files[0].FullName -Destination $stage
 
-      - name: Publish the handoff files (artifact ztp-handoff)
+      - name: Publish the handoff file (artifact ztp-handoff)
         uses: actions/upload-artifact@v4
         with:
           name: ztp-handoff
