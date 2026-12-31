@@ -44,7 +44,11 @@
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_OPERATIONS is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
 # ApprovalEnvironmentNotSet of Azure DevOps. A job with an empty environment name would otherwise run with no approval.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local post-deployment
+run-name: "5 Post-deployment (${{ inputs.mode }})"
 
 on:
   workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
@@ -118,12 +122,13 @@ env:
 
 jobs:
   validate:
-    name: Validate the infrastructure file (read only)
+    name: 5.1 Check the infrastructure file (read only)
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Reads and checks one file: the toolkit's limit for a read-only check, not a figure from Microsoft.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
@@ -138,13 +143,14 @@ jobs:
           exit $LASTEXITCODE
 
   plan:
-    name: Plan (read only)
+    name: 5.2 Plan the post-deployment (read only)
     needs: validate
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Every selected step with -WhatIf reads Azure and the cluster and changes nothing: the toolkit's limit for a read-only check, not a figure from Microsoft.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
@@ -161,7 +167,7 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Plan (nothing is changed)
+      - name: Plan the post-deployment (Invoke-AzureLocalPostDeployment.ps1 -Mode Plan)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; LogPath = "$env:RUNNER_TEMP/post-deployment-plan" }
@@ -190,7 +196,7 @@ jobs:
           if-no-files-found: warn
 
   apply:
-    name: Apply (needs approval)
+    name: 5.3 Post-deployment (changes the cluster)
     needs: plan
     if: ${{ inputs.mode == 'Apply' && vars.AZL_ENVIRONMENT_OPERATIONS != '' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
@@ -203,7 +209,8 @@ jobs:
     # The longest steps wait for Azure (a VM image download, the import of the solution builder extension): the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 480
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
@@ -220,9 +227,27 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Change the cluster
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Post-deployment (Invoke-AzureLocalPostDeployment.ps1 -Mode Apply)
         shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           # the one selection the reviewer approved: the same steps the plan job read
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Apply'; LogPath = "$env:RUNNER_TEMP/post-deployment-apply" }
           if ($env:POST_DEPLOYMENT_ONLY) { $p.Only = @($env:POST_DEPLOYMENT_ONLY -split '\s*,\s*' | Where-Object { $_ }) }

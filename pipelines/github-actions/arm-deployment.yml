@@ -41,7 +41,11 @@
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
 # ApprovalEnvironmentNotSet of Azure DevOps. A job with an empty environment name would otherwise run with no approval.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local ARM deployment
+run-name: "4 Cluster deployment (${{ inputs.mode }})"
 
 on:
   workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
@@ -138,12 +142,13 @@ env:
 
 jobs:
   preconditions:
-    name: Preconditions (read only)
+    name: 4.1 Check the preconditions (read only)
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Read-only checks that make no long wait: the toolkit's limit for them, not a figure from Microsoft.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -194,7 +199,7 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Preconditions
+      - name: Check the preconditions (Invoke-AzureLocalArmDeployment.ps1 -Mode Plan)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$env:RUNNER_TEMP/arm-plan" }
@@ -220,7 +225,7 @@ jobs:
           if-no-files-found: warn
 
   validate:
-    name: Validate
+    name: 4.2 Validate the deployment in Azure
     needs: preconditions
     if: ${{ inputs.mode == 'Validate' || inputs.mode == 'ValidateAndDeploy' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
@@ -228,7 +233,8 @@ jobs:
     # The script waits at most deployment.validate_timeout_minutes; task 05 sets this limit to that wait plus 60 minutes for the checks and the report.
     timeout-minutes: ${{ fromJSON(vars.AZL_VALIDATE_JOB_TIMEOUT_MINUTES) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -279,9 +285,27 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Validate
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Validate the deployment (Invoke-AzureLocalArmDeployment.ps1 -Mode Validate)
         shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Validate'; ReportDirectory = "$env:RUNNER_TEMP/arm-validate" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
@@ -305,7 +329,7 @@ jobs:
           if-no-files-found: warn
 
   deploy:
-    name: Deploy (needs approval)
+    name: 4.3 Deploy the cluster (about three hours)
     needs: [preconditions, validate]
     # validate is skipped for mode Deploy; always() lets the job run then, but only when nothing before it failed.
     if: ${{ always() && !cancelled() && needs.preconditions.result == 'success' && (needs.validate.result == 'success' || needs.validate.result == 'skipped') && (inputs.mode == 'ValidateAndDeploy' || inputs.mode == 'Deploy') && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT != '' }}
@@ -316,7 +340,8 @@ jobs:
     # The script waits at most deployment.deploy_timeout_minutes; task 05 sets this limit to that wait plus 60 minutes for the checks and the report.
     timeout-minutes: ${{ fromJSON(vars.AZL_DEPLOY_JOB_TIMEOUT_MINUTES) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -367,9 +392,27 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Deploy
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Deploy the cluster (Invoke-AzureLocalArmDeployment.ps1 -Mode Deploy)
         shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Deploy'; ReportDirectory = "$env:RUNNER_TEMP/arm-deploy" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }

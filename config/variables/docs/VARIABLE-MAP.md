@@ -17,9 +17,9 @@ Registry version 5.0.94. Sources of the scan: toolkit (this repository), sonar d
 | | Variables | read | read as part | validated only | placeholder | deprecated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Keys of infrastructure.yml | 834 | 555 | 77 | 10 | 190 | 2 |
-| Owned by a tool (`tools.*`) | 5325 | 5122 | 0 | 0 | 203 | 0 |
+| Owned by a tool (`tools.*`) | 5360 | 5157 | 0 | 0 | 203 | 0 |
 | Older variables-file sections | 1373 | 2 | 11 | 0 | 1350 | 10 |
-| All registry leaves | 7532 | 5679 | 88 | 10 | 1743 | 12 |
+| All registry leaves | 7567 | 5714 | 88 | 10 | 1743 | 12 |
 
 A "leaf" is a registry variable with no variable below it (`nodes[].name`, not `nodes`). Status: **read**: a tool names the key in code; **read as part**: no tool names it, but one reads the section or list that holds it; **validated only**: only the validator names it; **placeholder**: documented in the registry, no tool in the scan reads it; **deprecated**: kept for compatibility (`replaced_by` says what replaces it). For a tool-owned variable, read means the registry points at the code that reads or writes it.
 
@@ -95,9 +95,9 @@ Reads are keys of `infrastructure.yml` the code names (from the scan). Writes ar
 | ztp | ZTP | 85 | 0 | 844 |
 | os-configuration | OS configuration | 95 | 0 | 283 |
 | pre-cluster-verification | Pre-cluster verification | 76 | 0 | 0 |
-| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1210 |
+| arm-deployment | ARM Validate/Deploy | 98 | 0 | 1233 |
 | sonar | Sonar | 19 | 0 | 268 |
-| cicd-infra | Outside the flow | 94 | 0 | 988 |
+| cicd-infra | Outside the flow | 94 | 0 | 1000 |
 | infrastructure-helpers | Outside the flow | 52 | 0 | 0 |
 | validator | Outside the flow | 133 | 0 | 0 |
 | toolkit-legacy-scripts | Outside the flow | 300 | 0 | 0 |
@@ -331,7 +331,7 @@ Where in the code (file, function, keys read by name; 15 places, the first 12):
 - `storage`: 32 keys
 - `tags`: 1 keys
 
-Where in the code (file, function, keys read by name; 163 places, the first 12):
+Where in the code (file, function, keys read by name; 164 places, the first 12):
 
 | File | Function | Keys |
 | --- | --- | ---: |
@@ -1989,7 +1989,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | arm_deployment | config_keys | 26 | 26 | 0 |
 | arm_deployment | env_vars | 3 | 3 | 0 |
 | arm_deployment | event_fields | 18 | 18 | 0 |
-| arm_deployment | parameters | 1101 | 1101 | 0 |
+| arm_deployment | parameters | 1124 | 1124 | 0 |
 | arm_deployment | report_fields | 19 | 19 | 0 |
 | arm_deployment | run_settings | 41 | 41 | 0 |
 | arm_deployment | secret_names | 2 | 2 | 0 |
@@ -1998,7 +1998,7 @@ The registry lists the variables of each tool under `tools.<tool>.<kind>.<group>
 | cicd_infra | ansible_variables | 28 | 28 | 0 |
 | cicd_infra | env_vars | 169 | 169 | 0 |
 | cicd_infra | parameters | 31 | 31 | 0 |
-| cicd_infra | pipeline_inputs | 403 | 403 | 0 |
+| cicd_infra | pipeline_inputs | 415 | 415 | 0 |
 | cicd_infra | pipeline_variables | 209 | 209 | 0 |
 | cicd_infra | secret_names | 27 | 27 | 0 |
 | cicd_infra | terraform_variables | 121 | 121 | 0 |

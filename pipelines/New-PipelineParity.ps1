@@ -53,6 +53,7 @@ $Catalog = [ordered]@{
     'post-deployment'          = @{ GitHub = @('pipelines/github-actions/post-deployment.yml'); GitLab = @('pipelines/gitlab/stages/post-deployment.yml'); AzureDevOps = @('pipelines/azure-devops/post-deployment.yml') }
     'ztp'                      = @{ GitHub = @('pipelines/github-actions/ztp.yml'); GitLab = @(); AzureDevOps = @() }
     'deploy-cluster'           = @{ GitHub = @('pipelines/github-actions/deploy-cluster.yml'); GitLab = @(); AzureDevOps = @() }
+    'sign-in-check'            = @{ GitHub = @('pipelines/github-actions/sign-in-check.yml'); GitLab = @(); AzureDevOps = @() }
     'azure-local-deploy'       = @{
         GitHub      = @('pipelines/github-actions/azure-local-deploy.yml')
         GitLab      = @('pipelines/gitlab/.gitlab-ci.yml', 'pipelines/gitlab/stages/validate.yml', 'pipelines/gitlab/stages/deploy-foundation.yml', 'pipelines/gitlab/stages/configure-onprem.yml', 'pipelines/gitlab/stages/configure-operations.yml')
@@ -69,7 +70,7 @@ $Catalog = [ordered]@{
 }
 # Files that are not a pipeline of their own: the Azure DevOps compile-time settings and the GitLab launcher (it only starts the other pipelines as child pipelines).
 $Support = @('pipelines/azure-devops/variables/approval-environments.yml', 'pipelines/azure-devops/variables/pipeline-settings.yml', 'pipelines/gitlab/stages/launcher.yml')
-# Azure DevOps is future scope for these pipelines (owner decision): an empty AzureDevOps list means 'not yet covered: future scope', and the table says so.
+# A platform is future scope for a pipeline it has no file for (owner decision): an empty list means 'not yet covered: future scope', and the table says so.
 $FutureScope = 'not yet covered: future scope'
 # Entry scripts that GitHub Actions and GitLab CI run and the Azure DevOps file does not run yet (future scope, owner decision: Azure DevOps files stay as they are). They are left out of the Azure DevOps comparison and the table names them.
 $FutureScopeScripts = @{ 'azure-local-deploy' = @('scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1') }
@@ -190,6 +191,24 @@ foreach ($r in $rows) {
     if (-not $r.Facts['AzureDevOps'].Covered) { $null = $sb.AppendLine('- `' + $r.Name + '`: no Azure DevOps pipeline (' + $FutureScope + ')') }
     elseif ($FutureScopeScripts.Contains($r.Name)) { foreach ($s in $FutureScopeScripts[$r.Name]) { $null = $sb.AppendLine('- `' + $r.Name + '`: the Azure DevOps file does not run `' + $s + '` (' + $FutureScope + ')') } }
 }
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('## GitLab CI: not yet covered (future scope)')
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('These pipelines have no GitLab CI file:')
+$null = $sb.AppendLine()
+foreach ($r in $rows) { if (-not $r.Facts['GitLab'].Covered) { $null = $sb.AppendLine('- `' + $r.Name + '`: no GitLab CI pipeline (' + $FutureScope + ')') } }
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('## The one-run cluster deployment, and a run without an approval')
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('What is built and run, and what is only designed. Nothing in this section is checked by the table above.')
+$null = $sb.AppendLine()
+$null = $sb.AppendLine('| Part | GitHub Actions | GitLab CI | Azure DevOps |')
+$null = $sb.AppendLine('| --- | --- | --- | --- |')
+$null = $sb.AppendLine('| One run for all stages, with start-at and stop-after | `github-actions/deploy-cluster.yml` | not built | not built |')
+$null = $sb.AppendLine('| The stage table and the resolver every platform is to read (`scripts/common/pipeline/PipelineStages.psd1`, `Resolve-AzlPipelineStage.ps1`) | used | not used yet | not used yet |')
+$null = $sb.AppendLine('| A stage reads the files of an earlier run without a typed run ID | the newest run that holds the artifact (the GitHub REST API) | not built: the stage pipelines fetch the latest successful job of a ref | not built: the stage pipelines take typed pipeline and run IDs |')
+$null = $sb.AppendLine('| The sign-in is renewed during a long job (`scripts/common/pipeline/AzlPipelineSignIn.psm1`) | the long steps call it | written from the documentation; no pipeline calls it and it was never run | written from the documentation; no pipeline calls it and it was never run |')
+$null = $sb.AppendLine('| An environment with `approval_required: false` (task 05 accepts it on every platform and warns) | the environment has no reviewers, so its jobs start at once | the jobs that change something are manual jobs (`when: manual`) and still wait for a person | a deployment job starts at once when the environment has no approval check |')
 $null = $sb.AppendLine()
 $null = $sb.AppendLine('## Pipeline files that are not in the table')
 $null = $sb.AppendLine()

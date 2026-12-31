@@ -9,7 +9,11 @@
 #   AZL_ENVIRONMENT_ZTP                       devops.pipelines.environments.ztp, the approval in front of the reinstall
 #   AZL_INFRASTRUCTURE_FILE, AZL_POWERSHELL_YAML_VERSION, AZL_AZ_POWERSHELL_VERSION, AZL_AZ_KEYVAULT_VERSION
 # No approval environment, no change: while AZL_ENVIRONMENT_ZTP is empty the Execute job does not run.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local zero touch provisioning
+run-name: "1 Zero touch provisioning (${{ inputs.mode }})"
 
 on:
   workflow_call:  # called by deploy-cluster.yml
@@ -38,9 +42,9 @@ on:
         type: string
         default: all
       from:
-        description: 'Run this stage and every later one (none: continue where the last run stopped)'
+        description: 'Run this step of the installation and every later one. Resolve: from the first step (a new installation). none: continue where the last run stopped'
         type: choice
-        options: [none, Resolve, Media, Boot, Bootstrap, Vouchers, Device, Azure, Ready, Network, Restore, Handoff]
+        options: [none, Resolve, Media, Boot, Bootstrap, Vouchers, Device, Azure, Ready, Network, Restore, Handoff, Sbe]
         default: none
 
 permissions:
@@ -68,14 +72,16 @@ env:
 
 jobs:
   plan:
-    name: Plan (changes nothing)
+    name: 1.1 Plan the installation (changes nothing)
     runs-on: [self-hosted, "${{ vars.AZL_ZTP_RUNNER_OS }}", "${{ vars.AZL_ZTP_RUNNER_LABEL }}"]
     # A plan reads and checks only: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
-      - uses: actions/checkout@v4
+      - name: Check out the zero touch provisioning scripts (AZL_ZTP_REPOSITORY at AZL_ZTP_REF)
+        uses: actions/checkout@v4
         with:
           repository: ${{ vars.AZL_ZTP_REPOSITORY }}
           ref: ${{ vars.AZL_ZTP_REF }}
@@ -96,7 +102,8 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Plan
+      - name: Plan the installation (Invoke-ZtpEnvironment.ps1 without -Execute)
+        id: plan
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE }
@@ -104,8 +111,16 @@ jobs:
           ./ztp/scripts/simplified-provisioning/Invoke-ZtpEnvironment.ps1 @p
           exit $LASTEXITCODE
 
+      - name: Job summary
+        if: ${{ always() }}
+        shell: pwsh
+        env:
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @('## 1 Zero touch provisioning: plan', '', "The plan ended with: **$env:PLAN_OUTCOME**. It changed nothing. The log of the step 'Plan the installation' lists what an installation would do, step by step.")
+
   execute:
-    name: Execute (reinstalls the machines)
+    name: 1.2 Install the operating system (reinstalls the machines)
     needs: plan
     if: ${{ inputs.mode == 'Execute' && vars.AZL_ENVIRONMENT_ZTP != '' }}
     runs-on: [self-hosted, "${{ vars.AZL_ZTP_RUNNER_OS }}", "${{ vars.AZL_ZTP_RUNNER_LABEL }}"]
@@ -113,9 +128,11 @@ jobs:
     # Installing and registering every machine: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 480
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
-      - uses: actions/checkout@v4
+      - name: Check out the zero touch provisioning scripts (AZL_ZTP_REPOSITORY at AZL_ZTP_REF)
+        uses: actions/checkout@v4
         with:
           repository: ${{ vars.AZL_ZTP_REPOSITORY }}
           ref: ${{ vars.AZL_ZTP_REF }}
@@ -136,16 +153,43 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Execute
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Install the operating system and register the machines in Azure Arc (Invoke-ZtpEnvironment.ps1 -Execute)
+        id: install
         shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Execute = $true }
           if ($env:ZTP_NODES -ne 'all') { $p.Node = @($env:ZTP_NODES -split ',' | ForEach-Object Trim | Where-Object { $_ }) }
           if ($env:ZTP_FROM -ne 'none') { $p.From = $env:ZTP_FROM }
           ./ztp/scripts/simplified-provisioning/Invoke-ZtpEnvironment.ps1 @p
           exit $LASTEXITCODE
 
-      - name: Stage the handoff files
+      - name: Job summary
+        if: ${{ always() }}
+        shell: pwsh
+        env:
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @('## 1 Zero touch provisioning: installation', '', "The installation ended with: **$env:INSTALL_OUTCOME**. The log of the step lists each step of the installation and each machine.")
+
+      - name: Collect the handoff files for the OS configuration
         shell: pwsh
         run: |
           $media = (ConvertFrom-Yaml (Get-Content -LiteralPath $env:AZL_INFRASTRUCTURE_FILE -Raw)).provisioning.simplified.media_path
@@ -154,7 +198,7 @@ jobs:
           if ($files.Count -eq 0) { throw "no *.ztp-handoff.json under $media" }
           $files | Copy-Item -Destination $stage
 
-      - name: Publish the handoff files
+      - name: Publish the handoff files (artifact ztp-handoff)
         uses: actions/upload-artifact@v4
         with:
           name: ztp-handoff

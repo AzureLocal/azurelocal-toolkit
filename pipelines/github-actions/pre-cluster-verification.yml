@@ -44,7 +44,11 @@
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
 # ApprovalEnvironmentNotSet of Azure DevOps. A job with an empty environment name would otherwise run with no approval.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local pre-cluster verification
+run-name: "3 Pre-cluster verification (${{ inputs.mode }})"
 
 on:
   workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
@@ -141,13 +145,14 @@ env:
 
 jobs:
   verify:
-    name: Verify (read only)
+    name: 3.1 Check the machines before the cluster is deployed (read only)
     if: ${{ !inputs.fix }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Read-only checks that make no long wait: the toolkit's limit for them, not a figure from Microsoft.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -178,7 +183,7 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Verify
+      - name: Check the machines (Invoke-AzureLocalPreClusterVerification.ps1)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = $env:GATE_MODE; PassThru = $true }
@@ -212,7 +217,7 @@ jobs:
           if-no-files-found: warn
 
   verify-with-changes:
-    name: Verify with changes (needs approval)
+    name: 3.1 Check the machines and register the resource providers (changes Azure)
     if: ${{ inputs.fix && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT != '' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Required reviewers on this environment are the approval gate.
@@ -220,7 +225,8 @@ jobs:
     # The checks, and a wait for the resource provider registration: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -251,7 +257,7 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Verify with changes
+      - name: Check the machines and register the resource providers (Invoke-AzureLocalPreClusterVerification.ps1 -Fix)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = $env:GATE_MODE; PassThru = $true }

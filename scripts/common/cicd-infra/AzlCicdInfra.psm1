@@ -233,6 +233,9 @@ function ConvertTo-AzlCicdSetting {
                 [pscustomobject]@{
                     Name             = [string]$_['name']
                     ApprovalRequired = [bool](Get-AzlValue $_ 'approval_required' $false)
+                    # Whether the file states approval_required at all. An environment a pipeline changes something through needs the key in so many words:
+                    # true (it waits for its approvers) or false (unattended: its jobs run straight on). A missing key is refused by task 05.
+                    ApprovalStated   = $_.Contains('approval_required') -and $null -ne $_['approval_required']
                     Approvers        = @(Get-AzlList (Get-AzlValue $_ 'approvers') | Where-Object { $_ })
                     WaitMinutes      = [int](Get-AzlValue $_ 'wait_minutes' 0)
                     Branch           = [string](Get-AzlValue $_ 'deployment_branch' 'main')
@@ -1135,8 +1138,10 @@ function Get-AzlCicdPipelineInput {
         Reads devops.pipelines (runner_label, environments.*, infrastructure_file, handoff_path, tool_versions.*), devops.authentication.method,
         devops.repository.default_branch, deployment.validate_timeout_minutes and deploy_timeout_minutes, and the general runner
         (devops.runners[]: os_type, pool, admin_ssh_public_key), and checks them against what the other tasks create: runner_label must be one
-        of the labels of the general (Linux) runner, and every environment must be an entry of devops.environments[] with approval_required
-        true. A key with a registry default gives its default. Returns nothing for a key that is not set and has no default.
+        of the labels of the general (Linux) runner, and every environment must be an entry of devops.environments[] that states approval_required:
+        true (the jobs wait for the approvers), or false in so many words (an unattended run: the jobs of that environment start at once, and
+        the task warns). An entry without the key is refused, so nobody gets an unattended deployment by leaving a line out. A key with a
+        registry default gives its default. Returns nothing for a key that is not set and has no default.
         GitHub and GitLab take the values as variables (Name). Azure DevOps takes the same names as compile-time variables of
         pipelines/azure-devops/variables/pipeline-settings.yml (Settings: the pool, the service connection, the variable group and the file paths) and of
         approval-environments.yml (Template: the approval environments), which Export-AzlCicdPipelineSetting writes, or from the variable group (Group).
@@ -1194,7 +1199,11 @@ function Get-AzlCicdPipelineInput {
         elseif ($variable.Key -like 'devops.pipelines.environments.*') {
             $environment = $Settings.Environments | Where-Object { $_.Name -eq $value } | Select-Object -First 1
             if (-not $environment) { throw "$($variable.Key) '$value' is not the name of an entry of devops.environments[]." }
-            if (-not $environment.ApprovalRequired) { throw "$($variable.Key) '$value' is an environment without approval_required. The pipeline's approval gate would not hold anything." }
+            if (-not $environment.ApprovalRequired) {
+                # Unattended is a choice, never a default: the file must say approval_required: false. Then the jobs of this environment run without waiting.
+                if (-not $environment.ApprovalStated) { throw "$($variable.Key) '$value' is an environment without approval_required. Set approval_required: true with approvers (the jobs wait for them), or approval_required: false to say that the jobs of this environment run unattended." }
+                Write-AzlCicdLog "$($variable.Key) '$value' has approval_required: false. Its jobs do not wait for a person: starting the run is the only approval (unattended)." -Level WARN
+            }
         }
         $reference = [string]$value -match '^(keyvault|env|file|command)://'
         if ($reference -and $variable.Key -ne 'devops.runners[].admin_ssh_public_key') { throw "$($variable.Key) is a secret reference; it must be a value." }

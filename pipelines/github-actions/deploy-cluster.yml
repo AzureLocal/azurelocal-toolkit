@@ -1,102 +1,178 @@
-# Azure Local cluster deployment in one run: zero touch provisioning, OS configuration, pre-cluster verification, ARM Validate and Deploy, post-deployment.
+# Azure Local cluster deployment in one run, GitHub Actions: zero touch provisioning, OS configuration, pre-cluster verification, cluster deployment
+# (ARM Validate, then Deploy) and, when chosen, post-deployment.
 #
 # Copy to .github/workflows/deploy-cluster.yml together with ztp.yml, os-configuration.yml, pre-cluster-verification.yml, arm-deployment.yml and
-# post-deployment.yml, which it calls (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
-# The stages use the repository variables and approval environments task 05 of the CI/CD setup sets; this file adds none. A stage whose
-# environment has required reviewers waits for them. An environment without reviewers runs straight on, so starting the run is then the only
-# approval: the run changes the nodes and deploys the cluster.
-# Zero touch provisioning runs when the infrastructure file says scenario.os_install simplified. With iso, you install the operating
-# system before you start the run, and the OS configuration stage registers the machines in Azure Arc. Either way the Azure foundation
-# and on-premises readiness steps are done first.
+# post-deployment.yml, which it calls (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows), and with the toolkit's
+# scripts/ and config/ folders, which the stages run.
+#
+# One click. Actions > this workflow > Run workflow. Nothing is typed. The choices:
+#   mode        Plan (the default) runs the plan of every stage and changes nothing. Deploy does the work.
+#   start_at    first (the default): the first stage that applies to the infrastructure file. Or a stage: the run starts there.
+#   stop_after  the last stage of the run. The default is cluster-deployment: the run stops when the cluster is deployed.
+#   So "only zero touch provisioning" is start_at ztp, stop_after ztp, and "the operating system is already installed" is start_at os-configuration.
+#   The stages and their order are scripts/common/pipeline/PipelineStages.psd1; job 0 resolves the choice against it and prints the answer on the run page.
+#
+# Stages and the infrastructure file. Zero touch provisioning runs when the file says scenario.os_install simplified. With iso you install the
+# operating system before you start the run, and the first stage is the OS configuration, which registers the machines in Azure Arc.
+# Either way the Azure foundation and the on-premises readiness (Active Directory, DNS, switches, firewall) are done before the run.
+#
+# Files between stages. In mode Deploy a stage reads what the stage before it published. When that stage is part of this run it is read from this
+# run. When the run starts later, job 0 finds the newest run of this repository that holds the artifact (ztp-handoff, os-configuration-report), so
+# no run ID is typed. The result of the pre-cluster verification is read from the report folder of the infrastructure file, where the
+# verification wrote it; the cluster deployment refuses a result that is not Pass, is older than four hours or was made for another file.
+#
+# Approvals. This file adds none. Each stage binds the environment task 05 of the CI/CD setup names in its AZL_ENVIRONMENT_* variable. An environment
+# with required reviewers waits for them. An environment without reviewers runs straight on (an unattended run): starting the run in mode Deploy is
+# then the only approval, and the run reinstalls the machines and deploys the cluster. A stage whose variable is empty refuses and changes nothing.
+#
+# A stage that fails stops the run in mode Deploy. In mode Plan every stage still runs its plan, so one run shows every plan.
+# To go on after a failure, start a new run with start_at at the stage that failed.
 name: Azure Local cluster deployment (all stages)
+run-name: "Cluster deployment (${{ inputs.mode }}): ${{ inputs.start_at }} to ${{ inputs.stop_after }}"
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Plan: the plan of every stage, changes nothing. Deploy: does the work (zero touch provisioning REINSTALLS the machines)'
+        type: choice
+        options: [Plan, Deploy]
+        default: Plan
+      start_at:
+        description: 'Start at this stage (first: the first stage that applies to the infrastructure file)'
+        type: choice
+        options: [first, ztp, os-configuration, pre-cluster-verification, cluster-deployment, post-deployment]
+        default: first
+      stop_after:
+        description: 'Stop after this stage'
+        type: choice
+        options: [ztp, os-configuration, pre-cluster-verification, cluster-deployment, post-deployment]
+        default: cluster-deployment
+      ztp_from:
+        description: 'Zero touch provisioning. Resolve: install from the first step (a new deployment). none: continue where a stopped run ended'
+        type: choice
+        options: [Resolve, none, Media, Boot, Bootstrap, Vouchers, Device, Azure, Ready, Network, Restore, Handoff, Sbe]
+        default: Resolve
       approved_bootstrap:
-        description: 'Approve the one-time WinRM bootstrap of the OS configuration for this run (os_configuration.remoting.bootstrap_transport arc, smb or auto)'
+        description: 'OS configuration: approve the one-time WinRM bootstrap for this run (os_configuration.remoting.bootstrap_transport arc, smb or auto)'
         type: boolean
         default: false
+      resume:
+        description: 'Cluster deployment: resubmit a deployment that failed (after you read the failing step)'
+        type: boolean
+        default: false
+      acknowledge_known_issues:
+        description: 'Cluster deployment: known issue ids to resubmit past, comma separated. Leave empty normally (deployment.acknowledge_known_issues in the file does the same)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
   id-token: write
   actions: read
 
+# One cluster deployment at a time per repository.
 concurrency:
   group: azure-local-cluster-deployment
   cancel-in-progress: false
-
 
 env:
   AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
   AZL_POWERSHELL_YAML_VERSION: ${{ vars.AZL_POWERSHELL_YAML_VERSION }}
 
 jobs:
-  settings:
-    name: Read the infrastructure file
+  plan:
+    name: 0 Plan the run (reads the infrastructure file, changes nothing)
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
-    # Reads one file: the toolkit's limit, not a figure from Microsoft.
+    # Reads one file and the artifact list of the repository: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 15
     outputs:
-      os_install: ${{ steps.read.outputs.os_install }}
+      stages: ${{ steps.resolve.outputs.stages }}
+      ztp_mode: ${{ steps.resolve.outputs.ztp_mode }}
+      os_configuration_mode: ${{ steps.resolve.outputs.os_configuration_mode }}
+      pre_cluster_verification_mode: ${{ steps.resolve.outputs.pre_cluster_verification_mode }}
+      cluster_deployment_mode: ${{ steps.resolve.outputs.cluster_deployment_mode }}
+      post_deployment_mode: ${{ steps.resolve.outputs.post_deployment_mode }}
+      handoff_run_id: ${{ steps.resolve.outputs.handoff_run_id }}
+      os_configuration_run_id: ${{ steps.resolve.outputs.os_configuration_run_id }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
-      - id: read
-        name: Read scenario.os_install
+      - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
         run: |
           if (-not (Get-Module -ListAvailable powershell-yaml | Where-Object Version -EQ $env:AZL_POWERSHELL_YAML_VERSION)) { Install-Module powershell-yaml -RequiredVersion $env:AZL_POWERSHELL_YAML_VERSION -Scope CurrentUser -Force -Repository PSGallery }
-          $file = ConvertFrom-Yaml (Get-Content -LiteralPath $env:AZL_INFRASTRUCTURE_FILE -Raw)
-          "os_install=$($file.scenario.os_install)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      - name: Check the infrastructure file
+        shell: pwsh
+        run: |
+          ./scripts/common/infrastructure/Test-InfrastructureFile.ps1 -Path $env:AZL_INFRASTRUCTURE_FILE
+          exit $LASTEXITCODE
+
+      - name: Work out which stages run (the table is in the job summary)
+        id: resolve
+        shell: pwsh
+        env:
+          START_AT: ${{ inputs.start_at }}
+          STOP_AFTER: ${{ inputs.stop_after }}
+          RUN_MODE: ${{ inputs.mode }}
+          PIPELINE_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; StartAt = $env:START_AT; StopAfter = $env:STOP_AFTER; Mode = $env:RUN_MODE; RunId = $env:GITHUB_RUN_ID; OutputFile = $env:GITHUB_OUTPUT; SummaryFile = $env:GITHUB_STEP_SUMMARY; GitHubRepository = $env:GITHUB_REPOSITORY; Branch = $env:GITHUB_REF_NAME }
+          ./scripts/common/pipeline/Resolve-AzlPipelineStage.ps1 @p
+          exit $LASTEXITCODE
 
   ztp:
-    name: 1 Zero touch provisioning
-    needs: settings
-    if: ${{ needs.settings.outputs.os_install == 'simplified' }}
+    name: 1 Install the operating system (zero touch provisioning)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.stages), 'ztp') }}
     uses: ./.github/workflows/ztp.yml
     with:
-      mode: Execute
+      mode: ${{ needs.plan.outputs.ztp_mode }}
+      from: ${{ inputs.ztp_from }}
     secrets: inherit
 
   os-configuration:
-    name: 2 OS configuration
-    needs: [settings, ztp]
-    if: ${{ !cancelled() && !failure() }}
+    name: 2 Configure the operating system
+    needs: [plan, ztp]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'os-configuration') }}
     uses: ./.github/workflows/os-configuration.yml
     with:
-      mode: Apply
+      mode: ${{ needs.plan.outputs.os_configuration_mode }}
       approved_bootstrap: ${{ inputs.approved_bootstrap }}
-      handoff_run_id: ${{ needs.ztp.result == 'success' && github.run_id || '' }}
+      handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
     secrets: inherit
 
   pre-cluster-verification:
-    name: 3 Pre-cluster verification
-    needs: os-configuration
-    if: ${{ !cancelled() && needs.os-configuration.result == 'success' }}
+    name: 3 Check the machines before the cluster is deployed
+    needs: [plan, ztp, os-configuration]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'pre-cluster-verification') }}
     uses: ./.github/workflows/pre-cluster-verification.yml
     with:
-      mode: Verify
-      os_configuration_run_id: ${{ github.run_id }}
+      mode: ${{ needs.plan.outputs.pre_cluster_verification_mode }}
+      os_configuration_run_id: ${{ needs.plan.outputs.os_configuration_run_id }}
     secrets: inherit
 
-  arm-deployment:
-    name: 4 Cluster deployment
-    needs: pre-cluster-verification
-    if: ${{ !cancelled() && needs.pre-cluster-verification.result == 'success' }}
+  cluster-deployment:
+    name: 4 Deploy the cluster (Validate, then Deploy)
+    needs: [plan, ztp, os-configuration, pre-cluster-verification]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'cluster-deployment') }}
     uses: ./.github/workflows/arm-deployment.yml
     with:
-      mode: ValidateAndDeploy
-      os_configuration_run_id: ${{ github.run_id }}
-      pre_cluster_verification_run_id: ${{ github.run_id }}
+      mode: ${{ needs.plan.outputs.cluster_deployment_mode }}
+      os_configuration_run_id: ${{ needs.plan.outputs.os_configuration_run_id }}
+      # the verification of this run, when it is part of the run; else the report folder of the infrastructure file
+      pre_cluster_verification_run_id: ${{ inputs.mode == 'Deploy' && needs.pre-cluster-verification.result == 'success' && github.run_id || '' }}
+      resume: ${{ inputs.resume }}
+      acknowledge_known_issues: ${{ inputs.acknowledge_known_issues }}
     secrets: inherit
 
   post-deployment:
     name: 5 Post-deployment
-    needs: arm-deployment
-    if: ${{ !cancelled() && needs.arm-deployment.result == 'success' }}
+    needs: [plan, ztp, os-configuration, pre-cluster-verification, cluster-deployment]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'post-deployment') }}
     uses: ./.github/workflows/post-deployment.yml
     with:
-      mode: Apply
+      mode: ${{ needs.plan.outputs.post_deployment_mode }}
     secrets: inherit
