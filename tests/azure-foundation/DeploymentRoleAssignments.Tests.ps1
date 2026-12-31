@@ -20,7 +20,7 @@ BeforeAll {
     function Get-AzADGroup { [CmdletBinding()] param([string]$DisplayName) }
     function Get-AzRoleDefinition { [CmdletBinding()] param([string]$Name, [string]$Scope) }
     function Get-AzRoleAssignment { [CmdletBinding()] param([string]$ObjectId, [string]$RoleDefinitionName, [string]$Scope) }
-    function New-AzRoleAssignment { [CmdletBinding()] param([string]$ObjectId, [string]$ObjectType, [string]$RoleDefinitionName, [string]$Scope) }
+    function New-AzRoleAssignment { [CmdletBinding()] param([string]$ObjectId, [string]$ObjectType, [string]$RoleDefinitionName, [string]$Scope, [string]$Condition, [string]$ConditionVersion) }
 
     $global:AzlDraTenant = [guid]::NewGuid().ToString()
     $global:AzlDraSub = [guid]::NewGuid().ToString()
@@ -154,6 +154,34 @@ Describe 'Set-DeploymentRoleAssignments.ps1' {
             $r = Invoke-RoleRun (New-InfraFile) @{ RoleSet = 'ArbDeployment'; PrincipalObjectId = [guid]::NewGuid().ToString(); PrincipalType = 'ServicePrincipal' }
             $r.Result.Assigned | Should -Be 6
             Should -Invoke New-AzRoleAssignment -Times 6 -Exactly -ParameterFilter { $Scope -eq $script:SubScope }
+        }
+    }
+
+    Context 'the ZtpKeyVault set (simplified provisioning only)' {
+        BeforeAll {
+            function New-ZtpFile([string]$OsInstall) {
+                $file = New-InfraFile
+                Add-Content -LiteralPath $file -Value (ConvertTo-Yaml ([ordered]@{
+                            scenario     = @{ os_install = $OsInstall }
+                            provisioning = @{ simplified = @{ admin = @{ password = 'keyvault://kv-contoso-01/admin' } } }
+                            key_vaults   = @(@{ name = 'kv-contoso-01'; subscription_id = $global:AzlDraUser; resource_group = 'rg-vault' })
+                        }))
+                $file
+            }
+        }
+        It 'assigns one conditioned role on the vault of the administrator secret' {
+            $r = Invoke-RoleRun (New-ZtpFile 'simplified') @{ RoleSet = 'ZtpKeyVault' }
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            Should -Invoke New-AzRoleAssignment -Times 1 -Exactly -ParameterFilter {
+                $RoleDefinitionName -eq 'Role Based Access Control Administrator' -and $Scope -eq "/subscriptions/$($global:AzlDraUser)/resourceGroups/rg-vault/providers/Microsoft.KeyVault/vaults/kv-contoso-01" -and
+                $ConditionVersion -eq '2.0' -and $Condition -match 'f58310d9-a9f6-439a-9e8d-f62e7b41a168' -and $Condition -match "GuidNotEquals \{$($global:AzlDraPrincipal)\}"
+            }
+        }
+        It 'assigns nothing when the machines are not installed with simplified provisioning' {
+            $r = Invoke-RoleRun (New-ZtpFile 'oem') @{ RoleSet = 'ZtpKeyVault' }
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $r.Text | Should -Match 'simplified provisioning \(ZTP\) only'
+            Should -Invoke New-AzRoleAssignment -Times 0 -Exactly
         }
     }
 

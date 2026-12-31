@@ -271,6 +271,23 @@ function Resolve-AzlAdapterName {
     return $distinct[0]
 }
 
+function Get-AzlArmPortRdma {
+    # Port name -> the RDMA technologies the nodes declare for it (nodes[].network_adapters[].rdma), for ConvertTo-AzlArmIntent.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([AllowNull()][object[]]$Nodes)
+    $map = @{}
+    foreach ($n in @($Nodes)) {
+        if ($n -isnot [System.Collections.IDictionary]) { continue }
+        foreach ($a in @(ConvertTo-List $n['network_adapters'])) {
+            $rd = ([string](Get-AzlProp $a 'rdma' '')).ToLowerInvariant()
+            $nm = [string](Get-AzlProp $a 'name' '')
+            if ($nm -and $rd -in 'iwarp', 'roce', 'roce_v2') { $map[$nm] = @(@($map[$nm]) + $rd | Where-Object { $_ } | Select-Object -Unique) }
+        }
+    }
+    $map
+}
+
 function ConvertTo-AzlArmIntent {
     # One networking.intents[] entry in the shape of the template's intentList.
     param([System.Collections.IDictionary]$Intent, [scriptblock]$Resolve, [System.Collections.IDictionary]$PortRdma)
@@ -475,14 +492,7 @@ function New-AzlArmParameterSet {
     $resolveSources = $mapSources
     $resolveGaps = $gaps
     $resolve = { param($fileName) Resolve-AzlAdapterName -Infrastructure $Infrastructure -FileName $fileName -AdapterMap $resolveMap -Warnings $resolveLog -AdapterMapSource $resolveSources -NoMapReason $noMapReason -Gaps $resolveGaps }
-    $portRdma = @{}
-    foreach ($n in $nodes) {
-        foreach ($a in @(ConvertTo-List $n['network_adapters'])) {
-            $rd = ([string](Get-AzlProp $a 'rdma' '')).ToLowerInvariant()
-            $nm = [string](Get-AzlProp $a 'name' '')
-            if ($nm -and $rd -in 'iwarp', 'roce', 'roce_v2') { $portRdma[$nm] = @(@($portRdma[$nm]) + $rd | Where-Object { $_ } | Select-Object -Unique) }
-        }
-    }
+    $portRdma = Get-AzlArmPortRdma -Nodes $nodes
     $intents = @(ConvertTo-List (& $g 'networking.intents' @()) | ForEach-Object { ConvertTo-AzlArmIntent -Intent $_ -Resolve $resolve -PortRdma $portRdma })
     if (-not $intents) { throw 'networking.intents is empty.' }
 
@@ -1045,4 +1055,4 @@ function Invoke-AzlArmDeployment {
     }
 }
 
-Export-ModuleMember -Function ConvertTo-AzlArmIntent, Get-AzlArmNestedSecret, Get-AzlArmDisplayParameter, Get-AzlArmTemplateCatalog, Select-AzlArmTemplate, Resolve-AzlAdapterName, Get-AzlNetworkingPattern, Resolve-AzlSanLunId, New-AzlArmParameterSet, Test-AzlArmParameterSet, ConvertTo-AzlArmParameterFile, Get-AzlAdapterMapFromReport, Get-AzlTemplateParameterDefinition, Get-AzlHciResourceProviderObjectId, Get-AzlDeploymentState, Invoke-AzlArmDeployment
+Export-ModuleMember -Function ConvertTo-AzlArmIntent, Get-AzlArmPortRdma, Get-AzlArmNestedSecret, Get-AzlArmDisplayParameter, Get-AzlArmTemplateCatalog, Select-AzlArmTemplate, Resolve-AzlAdapterName, Get-AzlNetworkingPattern, Resolve-AzlSanLunId, New-AzlArmParameterSet, Test-AzlArmParameterSet, ConvertTo-AzlArmParameterFile, Get-AzlAdapterMapFromReport, Get-AzlTemplateParameterDefinition, Get-AzlHciResourceProviderObjectId, Get-AzlDeploymentState, Invoke-AzlArmDeployment

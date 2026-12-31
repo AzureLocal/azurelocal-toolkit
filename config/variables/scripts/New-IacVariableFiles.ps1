@@ -397,6 +397,8 @@ $script:Forms = [ordered]@{
             $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0]) must be a list.")
             return [pscustomobject]@{ Found = $true; Value = @() }
         }
+        $nodes = Get-KeyValue $Infra 'nodes'
+        $portRdma = Get-AzlArmPortRdma -Nodes @(if ($nodes.Found) { $nodes.Value })
         for ($i = 0; $i -lt $v.Value.Count; $i++) {
             $item = $v.Value[$i]
             if ($item -isnot [System.Collections.IDictionary] -or
@@ -433,11 +435,11 @@ $script:Forms = [ordered]@{
                 }
             }
             if (-not $valid) { continue }
-            $result.Add([ordered]@{
-                name = Get-IacText $item['name']
-                trafficType = @($trafficTypes.ToArray())
-                adapter = @($adapters.ToArray())
-            })
+            # The same converter as the ARM route, so both send the same intent.
+            $source = @{ name = Get-IacText $item['name']; traffic = @($trafficTypes.ToArray() | ForEach-Object { $_.ToLowerInvariant() })
+                adapters = @($adapters.ToArray()); overrides = $(if ($item.Contains('overrides')) { $item['overrides'] }) }
+            try { $result.Add((ConvertTo-AzlArmIntent -Intent $source -Resolve { param($name) [string]$name } -PortRdma $portRdma)) }
+            catch { $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: $($_.Exception.Message)") }
         }
         [pscustomobject]@{ Found = $true; Value = @($result.ToArray()) }
     }
@@ -491,17 +493,18 @@ $script:Forms = [ordered]@{
             $index++
             if ($item -isnot [System.Collections.IDictionary]) { continue }
             $name = Get-IacText $item['name']
-            if ($item.Contains('arc_machine_name') -and -not (Test-Empty $item['arc_machine_name'])) {
-                $name = Get-IacText $item['arc_machine_name']
-            }
+            $arcName = if ($item.Contains('arc_machine_name')) { Get-IacText $item['arc_machine_name'] } else { '' }
             # The management port of nodes[].network_adapters, else nodes[].management: the one reader every task script uses.
             $node = Get-AzlInfrastructureNode -Infrastructure $Infra -Name (Get-IacText $item['name']) | Select-Object -First 1
             $address = if ($node) { $node.ManagementIp } else { $null }
             if ((Test-Empty $name) -or (Test-Empty $address)) {
-                $Ctx.Errors.Add("nodes[$index]: the Arc machine name or the management address (network_adapters[].ip_address of the port with role management, or management.ip_address) is missing ($($Entry.Name)).")
+                $Ctx.Errors.Add("nodes[$index]: the name or the management address (network_adapters[].ip_address of the port with role management, or management.ip_address) is missing ($($Entry.Name)).")
                 continue
             }
-            $out.Add([ordered]@{ name = $name; ipv4Address = $address })
+            # The deployment gets the node name; the Arc machine is looked up by its own name, which differs after zero touch provisioning.
+            $server = [ordered]@{ name = $name; ipv4Address = $address }
+            if ($arcName) { $server.arc_machine_name = $arcName }
+            $out.Add($server)
         }
         [pscustomobject]@{ Found = ($out.Count -gt 0); Value = $out.ToArray() }
     }
@@ -555,6 +558,7 @@ $modules = [IO.Path]::Combine($repoRoot, 'scripts', 'common')
 try {
     Import-Module ([IO.Path]::Combine($modules, 'infrastructure', 'AzlInfrastructure.psm1')) -Force
     Import-Module ([IO.Path]::Combine($modules, 'cicd-infra', 'AzlCicdInfra.psm1')) -Force
+    Import-Module ([IO.Path]::Combine($modules, 'arm-deployment', 'AzlArmDeployment.psm1')) -Force
 }
 catch { Exit-Failed "Cannot load a toolkit module: $($_.Exception.Message)" }
 

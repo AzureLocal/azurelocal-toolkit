@@ -48,11 +48,11 @@ Describe 'The generated parity table (pipelines/PARITY.md)' {
     }
     It 'every pipeline is Equal on GitHub Actions, GitLab CI and Azure DevOps, except what the owner put in future scope for Azure DevOps (named, never hidden)' {
         $rows = @((Get-Text 'pipelines/PARITY.md') -split "`r?`n" | Where-Object { $_ -match '^\| [a-z0-9-]+ \| `scripts/|^\| [a-z0-9-]+ \| `config/|^\| [a-z0-9-]+ \| none \|' })
-        $rows.Count | Should -Be 18
+        $rows.Count | Should -Be 19
         # Azure DevOps future scope (owner decision): these three pipelines have no Azure DevOps file, and azure-local-deploy does not run the Arc registration script yet.
         $futureNew = @('operational-foundations', 'testing-validation', 'handover')
-        # GitHub Actions only so far: zero touch provisioning, the one-run cluster deployment and the sign-in check have no GitLab CI and no Azure DevOps file.
-        $githubOnly = @('ztp', 'deploy-cluster', 'sign-in-check')
+        # GitHub Actions only so far: zero touch provisioning, the cluster deployment with Terraform, the one-run cluster deployment and the sign-in check have no GitLab CI and no Azure DevOps file.
+        $githubOnly = @('terraform-cluster-deployment', 'ztp', 'deploy-cluster', 'sign-in-check')
         foreach ($r in $rows) {
             $name = ($r -split ' \| ')[0].TrimStart('|', ' ')
             if ($githubOnly -contains $name) {
@@ -76,7 +76,7 @@ Describe 'The generated parity table (pipelines/PARITY.md)' {
         $text = Get-Text 'pipelines/PARITY.md'
         $text | Should -Match '## Azure DevOps: not yet covered \(future scope\)'
         $text | Should -Match '## GitLab CI: not yet covered \(future scope\)'
-        foreach ($n in 'ztp', 'deploy-cluster', 'sign-in-check') {
+        foreach ($n in 'terraform-cluster-deployment', 'ztp', 'deploy-cluster', 'sign-in-check') {
             $text | Should -Match ('- `' + $n + '`: no GitLab CI pipeline \(not yet covered: future scope\)')
             $text | Should -Match ('- `' + $n + '`: no Azure DevOps pipeline \(not yet covered: future scope\)')
         }

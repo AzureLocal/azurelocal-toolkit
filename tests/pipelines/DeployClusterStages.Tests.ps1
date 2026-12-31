@@ -16,6 +16,8 @@ BeforeDiscovery {
         @{ Id = 'cluster-deployment'; File = 'arm-deployment.yml'; Number = 4 }
         @{ Id = 'post-deployment'; File = 'post-deployment.yml'; Number = 5 }
     )
+    # The cluster deployment has two engines (input deployment_engine): the job above, and this one for Terraform.
+    $script:JobCases = @($script:StageCases | ForEach-Object { $_ + @{ Job = $_.Id } }) + @{ Id = 'cluster-deployment'; File = 'terraform-cluster-deployment.yml'; Number = 4; Job = 'cluster-deployment-terraform' }
     $script:AloneCases = $script:StageIds | Where-Object { $_ -ne 'post-deployment' } | ForEach-Object { @{ Id = $_ } }
 }
 
@@ -278,8 +280,8 @@ Describe 'deploy-cluster.yml: one run, any stage or range, no run ID typed' {
         foreach ($job in $script:Doc['jobs'].Keys) { $script:Doc['jobs'][$job].Contains('environment') | Should -BeFalse -Because $job }
     }
 
-    It 'stage <Id>: job <Number> calls <File>, runs only when the plan lists it, in the mode the plan gives' -ForEach $script:StageCases {
-        $job = $script:Doc['jobs'][$Id]
+    It 'stage <Id>: job <Number> calls <File>, runs only when the plan lists it, in the mode the plan gives' -ForEach $script:JobCases {
+        $job = $script:Doc['jobs'][$Job]
         $job | Should -Not -BeNullOrEmpty
         [string]$job['name'] | Should -Match "^$Number "
         $job['uses'] | Should -Be "./.github/workflows/$File"
@@ -291,12 +293,13 @@ Describe 'deploy-cluster.yml: one run, any stage or range, no run ID typed' {
         # it waits for the plan and for every stage before it, so the stages never run at the same time
         $index = [array]::IndexOf($script:Ids, $Id)
         $expected = @('plan') + @($script:Ids | Select-Object -First $index)
+        if ($expected -contains 'cluster-deployment') { $expected += 'cluster-deployment-terraform' }
         @($job['needs']) | Should -Be $expected
         # in mode Deploy a failed stage stops the run; in mode Plan every plan still runs
         if ($index -gt 0) { [string]$job['if'] | Should -Match ([regex]::Escape("(inputs.mode == 'Plan' || !contains(needs.*.result, 'failure'))")) }
     }
 
-    It 'stage <Id>: the modes of the stage table are modes <File> accepts' -ForEach $script:StageCases {
+    It 'stage <Id>: the modes of the stage table are modes <File> accepts' -ForEach $script:JobCases {
         $stage = $script:Table['Stages'] | Where-Object { $_['Id'] -eq $Id }
         $called = Get-Workflow $File
         $on = Get-On $called
@@ -306,7 +309,17 @@ Describe 'deploy-cluster.yml: one run, any stage or range, no run ID typed' {
         $options | Should -Contain $stage['DeployMode']
         $on['workflow_call']['inputs'].Contains('mode') | Should -BeTrue
         # every value the one-run file passes is an input the called file declares
-        foreach ($name in $script:Doc['jobs'][$Id]['with'].Keys) { $on['workflow_call']['inputs'].Contains($name) | Should -BeTrue -Because "$File must declare the input $name" }
+        foreach ($name in $script:Doc['jobs'][$Job]['with'].Keys) { $on['workflow_call']['inputs'].Contains($name) | Should -BeTrue -Because "$File must declare the input $name" }
+    }
+
+    It 'deploys the cluster with one engine: ARM unless terraform is chosen, and gives both engines the same inputs' {
+        $script:Inputs['deployment_engine']['default'] | Should -Be 'arm'
+        @($script:Inputs['deployment_engine']['options']) | Should -Be @('arm', 'terraform')
+        $arm = $script:Doc['jobs']['cluster-deployment']
+        $terraform = $script:Doc['jobs']['cluster-deployment-terraform']
+        [string]$arm['if'] | Should -Match ([regex]::Escape("&& inputs.deployment_engine != 'terraform' }}"))
+        [string]$terraform['if'] | Should -Be ([string]$arm['if']).Replace("deployment_engine != 'terraform'", "deployment_engine == 'terraform'")
+        ($terraform['with'] | ConvertTo-Json) | Should -Be ($arm['with'] | ConvertTo-Json)
     }
 
     It 'passes the files between the stages without a typed run ID' {
@@ -326,7 +339,7 @@ Describe 'deploy-cluster.yml: one run, any stage or range, no run ID typed' {
 }
 
 Describe 'The stage workflows: names that read in order on the run page' {
-    It '<File>: every job name starts with the number of the stage, and every step has a name' -ForEach $script:StageCases {
+    It '<File>: every job name starts with the number of the stage, and every step has a name' -ForEach $script:JobCases {
         $doc = Get-Workflow $File
         [string]$doc['run-name'] | Should -Match "^$Number "
         foreach ($job in $doc['jobs'].Keys) {
@@ -381,6 +394,7 @@ Describe 'The ZTP handoff reaches the stages that read the Arc machines' {
     It '<File>: every job that runs the script can fetch the artifact ztp-handoff and gives exactly one file as -HandoffFile' -ForEach @(
         @{ File = 'pre-cluster-verification.yml'; Jobs = @('verify', 'verify-with-changes') }
         @{ File = 'arm-deployment.yml'; Jobs = @('preconditions', 'validate', 'deploy') }
+        @{ File = 'terraform-cluster-deployment.yml'; Jobs = @('plan', 'deploy') }
     ) {
         $doc = Get-Workflow $File
         $on = Get-On $doc
@@ -411,5 +425,61 @@ Describe 'The ZTP handoff reaches the stages that read the Arc machines' {
         [string]$collect[0]['run'] | Should -Match '\$files\.Count -ne 1'
         $upload = @($steps | Where-Object { [string]$_['uses'] -match '^actions/upload-artifact@' })
         [string]$upload[0]['with']['name'] | Should -Be 'ztp-handoff'
+    }
+}
+
+Describe 'terraform-cluster-deployment.yml: what arm-deployment.yml does, with Terraform' {
+    BeforeAll {
+        $script:Arm = Get-Workflow 'arm-deployment.yml'
+        $script:Tf = Get-Workflow 'terraform-cluster-deployment.yml'
+        $script:TfText = [IO.File]::ReadAllText([IO.Path]::Combine($script:Workflows, 'terraform-cluster-deployment.yml'))
+        $script:Phase5 = [IO.Path]::Combine($script:Repo, 'scripts', 'deploy', '04-cluster-deployment', 'phase-05-cluster-deployment')
+        function Get-RunStep([string]$Job) { @($script:Tf['jobs'][$Job]['steps'] | Where-Object { [string]$_['run'] -match '& \$env:TERRAFORM_SCRIPT @p' }) }
+    }
+
+    It 'has the inputs of arm-deployment.yml, called and by hand, and shares its concurrency group' {
+        foreach ($start in 'workflow_call', 'workflow_dispatch') { @((Get-On $script:Tf)[$start]['inputs'].Keys) | Should -Be @((Get-On $script:Arm)[$start]['inputs'].Keys) -Because $start }
+        $script:Tf['concurrency']['group'] | Should -Be $script:Arm['concurrency']['group'] -Because 'one cluster deployment at a time, with either engine'
+        $script:Tf['concurrency']['cancel-in-progress'] | Should -BeFalse
+    }
+
+    It 'job <Job> hands the verification result over and passes every file the script reads' -ForEach @(@{ Job = 'plan'; Mode = 'Plan' }, @{ Job = 'deploy'; Mode = 'Deploy' }) {
+        $steps = @($script:Tf['jobs'][$Job]['steps'])
+        $fetch = @($steps | Where-Object { [string]$_['uses'] -match '^actions/download-artifact@' -and [string]$_['with']['name'] -eq 'pre-cluster-verification' })
+        $fetch.Count | Should -Be 1
+        [string]$fetch[0]['with']['run-id'] | Should -Be '${{ inputs.pre_cluster_verification_run_id }}'
+        @($steps | Where-Object { [string]$_['run'] -match 'preClusterVerificationReportDirectory' -and [string]$_['run'] -match 'ARM_SETTINGS_FILE=' }).Count | Should -Be 1
+        $run = @(Get-RunStep $Job)
+        $run.Count | Should -Be 1
+        $text = [string]$run[0]['run']
+        $text | Should -Match "Mode = '$Mode'"
+        $text | Should -Match '\$p\.SettingsFile = \$env:ARM_SETTINGS_FILE'
+        $text | Should -Match '\$p\.OsConfigurationReport = \$env:OS_REPORT'
+        $text | Should -Match '\$p\.AcknowledgeKnownIssues = \$env:ACKNOWLEDGE'
+        ($text -match '\$p\.Resume = \$true') | Should -Be ($Job -eq 'deploy')
+        # every name it passes is a parameter of the script
+        $parameters = (Get-Command ([IO.Path]::Combine($script:Phase5, 'Invoke-AzureLocalTerraformDeployment.ps1'))).Parameters.Keys
+        foreach ($name in @([regex]::Matches($text, '\$p\.(\w+)') | ForEach-Object { $_.Groups[1].Value }) + 'InfrastructureFile', 'Mode', 'WorkDirectory') { $parameters | Should -Contain $name }
+    }
+
+    It 'renews both sign-ins during the deployment: Az PowerShell and the Terraform providers' {
+        $run = @(Get-RunStep 'deploy')[0]
+        foreach ($name in 'PIPELINE_OIDC_REQUEST', 'ARM_OIDC_REQUEST') {
+            $run['env']["${name}_URL"] | Should -Be '${{ steps.oidc.outputs.url }}'
+            $run['env']["${name}_TOKEN"] | Should -Be '${{ steps.oidc.outputs.token }}'
+        }
+        [string]$run['run'] | Should -Match 'Start-AzlPipelineSignInRefresh'
+        $script:Tf['env']['ARM_USE_OIDC'] | Should -Be "`${{ vars.AZL_AUTH_METHOD == 'oidc' }}"
+        $script:TfText | Should -Not -Match 'ARM_CLIENT_SECRET|secrets\.'
+    }
+
+    It 'deploys only in the approval environment of the ARM route, and never publishes the Terraform plan file' {
+        $script:Tf['jobs']['deploy']['environment'] | Should -Be $script:Arm['jobs']['deploy']['environment']
+        $script:Tf['jobs']['plan'].Contains('environment') | Should -BeFalse
+        foreach ($job in 'plan', 'deploy') {
+            $upload = @($script:Tf['jobs'][$job]['steps'] | Where-Object { [string]$_['uses'] -match '^actions/upload-artifact@' })
+            $upload.Count | Should -Be 1
+            @(([string]$upload[0]['with']['path']).Trim() -split '\r?\n' | ForEach-Object { ($_ -split '/')[-1] }) | Should -Be @('checks', 'summary.md', 'terraform.tfvars.json')
+        }
     }
 }

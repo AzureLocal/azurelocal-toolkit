@@ -16,6 +16,7 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 | os-configuration | `github-actions/os-configuration.yml` | `gitlab/os-configuration.gitlab-ci.yml` | `azure-devops/os-configuration.yml` |
 | pre-cluster-verification | `github-actions/pre-cluster-verification.yml` | `gitlab/stages/pre-cluster-verification.yml` | `azure-devops/pre-cluster-verification.yml` |
 | arm-deployment | `github-actions/arm-deployment.yml` | `gitlab/stages/arm-deployment.yml` | `azure-devops/arm-deployment.yml` |
+| terraform-cluster-deployment | `github-actions/terraform-cluster-deployment.yml` | not yet covered: future scope | not yet covered: future scope |
 | post-deployment | `github-actions/post-deployment.yml` | `gitlab/stages/post-deployment.yml` | `azure-devops/post-deployment.yml` |
 | ztp | `github-actions/ztp.yml` | not yet covered: future scope | not yet covered: future scope |
 | deploy-cluster | `github-actions/deploy-cluster.yml` | not yet covered: future scope | not yet covered: future scope |
@@ -39,6 +40,7 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 | os-configuration | `scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Invoke-AzureLocalOsConfiguration.ps1` | `AZL_ENVIRONMENT_OS_CONFIGURATION`<br>`AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE` | yes | by hand | none / none / none | Equal |
 | pre-cluster-verification | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalPreClusterVerification.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | yes | by hand | none / none / none | Equal |
 | arm-deployment | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalArmDeployment.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | yes | by hand | none / none / none | Equal |
+| terraform-cluster-deployment | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalTerraformDeployment.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | n/a / yes | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
 | post-deployment | `scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/deploy/04-cluster-deployment/phase-06-post-deployment/Invoke-AzureLocalPostDeployment.ps1` | `AZL_ENVIRONMENT_OPERATIONS` | yes | by hand | none / none / none | Equal |
 | ztp | none | `AZL_ENVIRONMENT_ZTP` | n/a / yes | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
 | deploy-cluster | `scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/common/pipeline/Resolve-AzlPipelineStage.ps1` | none | n/a | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
@@ -57,6 +59,7 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 
 Azure DevOps is future scope (owner decision). Its files are left as they are and are not hidden from this table:
 
+- `terraform-cluster-deployment`: no Azure DevOps pipeline (not yet covered: future scope)
 - `ztp`: no Azure DevOps pipeline (not yet covered: future scope)
 - `deploy-cluster`: no Azure DevOps pipeline (not yet covered: future scope)
 - `sign-in-check`: no Azure DevOps pipeline (not yet covered: future scope)
@@ -69,6 +72,7 @@ Azure DevOps is future scope (owner decision). Its files are left as they are an
 
 These pipelines have no GitLab CI file:
 
+- `terraform-cluster-deployment`: no GitLab CI pipeline (not yet covered: future scope)
 - `ztp`: no GitLab CI pipeline (not yet covered: future scope)
 - `deploy-cluster`: no GitLab CI pipeline (not yet covered: future scope)
 - `sign-in-check`: no GitLab CI pipeline (not yet covered: future scope)

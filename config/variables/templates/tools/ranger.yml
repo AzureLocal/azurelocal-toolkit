@@ -1,15 +1,15 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for the part of infrastructure.yml that azurelocal-ranger ('ranger') reads (a strict subset of the master file). Schema 5.6.47.
+# Template for the part of infrastructure.yml that azurelocal-ranger ('ranger') reads (a strict subset of the master file). Schema 5.6.50.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.47"
+  schema_version: "5.6.50"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
-  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation; default: "full"; used by: ztp, trailwright
+  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation | estate; default: "full"; used by: ztp, trailwright
   scope: "ranger"
   # Your own version of this file.
   # used by: trailwright
@@ -87,23 +87,41 @@ cluster:
 # used by: deployment, os_configuration, monitoring
 deployment:
   # The solution version the nodes run (four numeric parts, for example 12.2611.1004.9).
-  # used by: deployment, os_configuration, trailwright, ranger
+  # used by: deployment, os_configuration, trailwright, ranger, ztp
   solution_version: "12.2611.1004.9"
 
 # The machines, one entry each.
-# used by: deployment, monitoring, terraform
+# used by: deployment, monitoring, terraform, surveyor
 nodes:
   # Host name: up to 15 characters.
-  # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor
+  # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor, terraform
   - name: "iic-azl-n01"
     # The machine's management port and address (schema 5.0 and 5.1).
-    # used by: ztp, os_configuration
+    # used by: ztp, os_configuration, terraform
     management:
       # Management address.
-      # required; used by: ztp, os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon
+      # required; used by: ztp, os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, terraform
       ip_address: "192.0.2.11"
+    # Every physical network port of the machine (schema 5.2): name, MAC, roles and how each gets its host address.
+    # used by: ztp, os_configuration, terraform
+    network_adapters:
+      # The port's name in this file: the key that networking.intents[].adapters, networking.storage.networks[].adapter and networking.cluster_netw...
+      # required; used by: ztp, os_configuration, discovery, terraform, ranger, beacon
+      - name: "Embedded NIC 1"
+        # Optional, off by default.
+        # used by: os_configuration, deployment, beacon, ranger
+        os_name_override: "Storage1"
+        # What the port is for: management, compute, storage (the Network ATC traffic types), provisioning (the maintenance environment of simplified...
+        # required; used by: ztp, os_configuration, monitoring, discovery, terraform, ranger, beacon
+        roles: ["management"]
+        # How the installed OS gets this port's host address before deployment.
+        # required; one of: static | dhcp_reservation | dhcp | preconfigured | none; used by: ztp, os_configuration, monitoring, discovery
+        ip_assignment: "static"
+        # The host address.
+        # used by: ztp, os_configuration, deployment, monitoring, terraform, ranger, beacon
+        ip_address: "192.0.2.11"
     # Serial number (Dell service tag).
-    # when scenario.os_install is simplified; used by: ztp, discovery, trailwright, ranger
+    # when scenario.os_install is simplified; used by: ztp, discovery, trailwright, ranger, beacon
     serial_number: "SERIAL01"
     # The baseboard management controller (BMC) of the machine: address, type and login.
     # when scenario.os_install is simplified
@@ -114,6 +132,9 @@ nodes:
       # Kind of BMC: idrac (Dell), ilo (HPE), xcc (Lenovo) or other.
       # one of: idrac | ilo | xcc | other; used by: discovery, ranger
       type: "idrac"
+    # Storage address on each storage network, in networking.storage.networks order, when networking.storage.auto_ip is false.
+    # used by: os_configuration, deployment, trailwright, ranger
+    storage_ips: []
 
 # What every machine is.
 hardware:
@@ -132,6 +153,12 @@ hardware:
     # The BMC password of every machine: a secret reference, keyvault://<vault>/<secret> (the vault listed in key_vaults), env://<VARIABLE>, file...
     # required; used by: ztp, discovery, trailwright, ranger
     password: "keyvault://kv-iic-mgmt-01/bmc-password"
+  # The hardware vendor's Solution Builder Extension (SBE) package, its driver and firmware update, is a REQUIREMENT (schema 5.6.4): the packag...
+  # used by: deployment
+  sbe:
+    # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement).
+    # used by: os_configuration, deployment, trailwright, ranger, ztp
+    version: ""
 
 # The on-premises networks.
 networking:
@@ -144,6 +171,9 @@ networking:
     # The one default gateway.
     # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform
     gateway: "192.0.2.1"
+    # 0 means untagged.
+    # used by: ztp, os_configuration, trailwright, ansible, beacon, draftsman, ranger
+    vlan_id: 0
     # ARM dnsServers.
     # required; used by: ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon, terraform
     dns_servers: ["192.0.2.4", "192.0.2.5"]
@@ -151,13 +181,13 @@ networking:
   # used by: os_configuration, deployment, terraform
   intents:
     # Name of the Network ATC intent, for example management_compute or storage.
-    # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
+    # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman, terraform
     - name: "management"
       # Traffic types the intent carries: management, compute and storage (ARM trafficType).
-      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
+      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman, terraform
       traffic: ["management"]
       # Adapters of the intent, by the key nodes[].network_adapters[].name (the port's name in this file, the same on every machine; the file finds...
-      # required; used by: os_configuration, deployment, trailwright, ranger, beacon
+      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, terraform
       adapters: ["Port1", "Port2"]
   # Every VLAN in the design, by name.
   # used by: os_configuration
@@ -168,6 +198,18 @@ networking:
       # The VLAN number, 1 to 4094.
       # required; used by: os_configuration, trailwright, ranger, draftsman
       id: 711
+  # Arc VM logical networks created after deployment (task phase-06 task-08, New-LogicalNetwork.ps1: az stack-hci-vm network lnet create).
+  # used by: os_configuration, deployment, terraform
+  logical_networks:
+    # Name of the Azure Local logical network resource.
+    # required; used by: deployment, trailwright, terraform, ranger
+    - name: "lnet-workloads"
+      # VLAN ID of the logical network; 0 for untagged.
+      # used by: deployment, trailwright, draftsman, terraform, ranger
+      vlan_id: 2204
+      # Address prefix of the logical network in CIDR form.
+      # used by: os_configuration, deployment, trailwright, terraform, ranger
+      address_prefix: "203.0.113.0/24"
 
 # Accounts and the identity provider (scenario.identity).
 identity:
@@ -222,3 +264,10 @@ sdn:
   # OPTIONAL.
   # used by: deployment, trailwright, ranger
   prefix: "iic01"
+
+# How the OS gets onto the machines (scenario.os_install), and the OS version.
+# when scenario.os_install is simplified
+provisioning:
+  # The solution version the machines run: latest (the default choice: the newest non-preview build in the HCI osImages catalog when the run st...
+  # required; default: "latest"; used by: ztp, os_configuration, trailwright, ranger
+  os_version: "latest"

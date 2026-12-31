@@ -77,8 +77,9 @@ BeforeAll {
     $script:SafeDefault = @('', 'none', 'all', 'Plan', 'hosted', 'github-hosted', 'false', 'False', 'azure', 'AfterDeployment', 'HealthCheck')
     # The one-run deployment: mode defaults to Plan, so the range of stages (first to cluster-deployment) and the first step of the installation (Resolve) change nothing by
     # default. The sign-in check is read only: its defaults are the shortest run (5 minutes, a renewal every 2).
+    # The deployment engine defaults to arm, Microsoft's documented route; both engines read the same file.
     $script:SafeDefaultOfFile = @{
-        'pipelines/github-actions/deploy-cluster.yml' = @('first', 'cluster-deployment', 'Resolve')
+        'pipelines/github-actions/deploy-cluster.yml' = @('first', 'cluster-deployment', 'Resolve', 'arm')
         'pipelines/github-actions/sign-in-check.yml'  = @('5', '2')
     }
     # GitLab and Azure DevOps variables a file may define: the toolkit's own paths, built-in variables, artifact names and per-job constants.

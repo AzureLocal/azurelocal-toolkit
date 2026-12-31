@@ -32,7 +32,7 @@
 # =============================================================================
 
 _metadata:
-  schema_version: "5.6.38"
+  schema_version: "5.6.50"
   scope: ztp # ztp | full (default)
 
 scenario:

@@ -5,14 +5,6 @@
 
     # Who reads a key is no longer listed here: it is the used_by of the master registry (config/variables/schema/master-registry.yaml).
 
-    # Keys Trailwright does not write: host-local paths and files only the operator sets on the management host.
-    TrailwrightNot = @(
-        '^os_configuration(\.|$)'
-        '^provisioning\.simplified\.(media_path|evidence_path|maintenance_password|media_share|timeouts|usb_image|maintenance_environment|deployment_name|skip_azure_check|include_preview|max_train|retry_provision_os)'
-        '^hardware\.sbe\.(bundle_path|delivery|node_pull_url)$'
-        '^nodes\[\]\.maintenance_address$'
-    )
-
     # Where to get the value. The first matching pattern wins.
     Sources       = @(
         @{ Pattern = '^_metadata\.schema_version$'; Text = 'Set by the template (5.6.0). Change it only with a migration.' }
@@ -81,6 +73,11 @@
         @{ Pattern = '^operations\.'; Text = 'Your operations design.' }
         @{ Pattern = '^deployment\.'; Text = 'Your run policy for Invoke-AzureLocalArmDeployment.ps1: how long to wait, whether to ask before the Deploy, whether a failed Deploy may be resumed. The defaults suit most runs.' }
         @{ Pattern = '^network_devices'; Text = 'Your network inventory.' }
+        @{ Pattern = '^tenant(\.|$)'; Text = 'Your tenant record; the domain is in the Azure portal > Microsoft Entra ID > Overview.' }
+        @{ Pattern = '^onprem(\.|$)'; Text = 'The network plan of the site: its firewall and its VLANs.' }
+        @{ Pattern = '^hub_attachment(\.|$)'; Text = 'The network design of the hub tenant and of this tenant.' }
+        @{ Pattern = '^landing_zone\.lighthouse(\.|$)'; Text = 'The design of your out-of-band access and the installation guide of the appliance''s vendor.' }
+        @{ Pattern = '^landing_zone\.connectivity\.vpn_gateway\.site_to_site\[\]\.(peer_|ipsec_policy|dpd_|bgp)'; Text = 'The administrator of the site firewall: both ends must have the same values.' }
         @{ Pattern = '^(landing_zone|devops)'; Text = 'Your Azure foundation design (parts 1 and 2 of the implementation steps).' }
         @{ Pattern = '^disconnected'; Text = 'Your disconnected-operations design.' }
         @{ Pattern = '^sdn'; Text = 'Your SDN design.' }

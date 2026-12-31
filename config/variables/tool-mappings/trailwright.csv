@@ -2,3 +2,7 @@
 "trailwright","parameters","docs/examples/ConvertTo-AsBuiltSnapshot.ps1","ManifestPath","tools.trailwright.parameters.docs_examples_ConvertTo_AsBuiltSnapshot_ps1.ManifestPath","docs/examples/ConvertTo-AsBuiltSnapshot.ps1:18"
 "trailwright","parameters","docs/examples/ConvertTo-AsBuiltSnapshot.ps1","OutPath","tools.trailwright.parameters.docs_examples_ConvertTo_AsBuiltSnapshot_ps1.OutPath","docs/examples/ConvertTo-AsBuiltSnapshot.ps1:19"
 "trailwright","parameters","docs/examples/ConvertTo-AsBuiltSnapshot.ps1","Release","tools.trailwright.parameters.docs_examples_ConvertTo_AsBuiltSnapshot_ps1.Release","docs/examples/ConvertTo-AsBuiltSnapshot.ps1:20"
+"trailwright","parameters","apps/trailwright/scripts/validate-exports.ps1","ToolkitRoot","tools.trailwright.parameters.apps_trailwright_scripts_validate_exports_ps1.ToolkitRoot","apps/trailwright/scripts/validate-exports.ps1:23"
+"trailwright","parameters","apps/trailwright/scripts/validate-exports.ps1","Folder","tools.trailwright.parameters.apps_trailwright_scripts_validate_exports_ps1.Folder","apps/trailwright/scripts/validate-exports.ps1:24"
+"trailwright","env_vars","Environment (apps/trailwright/vite.config.ts, apps/trailwright/scripts/sync-schema.mjs)","SITE_BASE","tools.trailwright.env_vars.environment.SITE_BASE","apps/trailwright/vite.config.ts:6"
+"trailwright","env_vars","Environment (apps/trailwright/vite.config.ts, apps/trailwright/scripts/sync-schema.mjs)","AZL_TOOLKIT_ROOT","tools.trailwright.env_vars.environment.AZL_TOOLKIT_ROOT","apps/trailwright/scripts/sync-schema.mjs:20"

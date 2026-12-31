@@ -1,14 +1,17 @@
 # Azure Local cluster deployment in one run, GitHub Actions: zero touch provisioning, OS configuration, pre-cluster verification, cluster deployment
-# (ARM Validate, then Deploy) and, when chosen, post-deployment.
+# (Microsoft's ARM template, or the same values through Terraform: Validate, then Deploy) and, when chosen, post-deployment.
 #
-# Copy to .github/workflows/deploy-cluster.yml together with ztp.yml, os-configuration.yml, pre-cluster-verification.yml, arm-deployment.yml and
-# post-deployment.yml, which it calls (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows), and with the toolkit's
-# scripts/ and config/ folders, which the stages run.
+# Copy to .github/workflows/deploy-cluster.yml together with ztp.yml, os-configuration.yml, pre-cluster-verification.yml, arm-deployment.yml,
+# terraform-cluster-deployment.yml and post-deployment.yml, which it calls
+# (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows), and with the toolkit's scripts/ and config/ folders, which the stages run
+# (and src/terraform/, when the engine is terraform).
 #
 # One click. Actions > this workflow > Run workflow. Nothing is typed. The choices:
 #   mode        Plan (the default) runs the plan of every stage and changes nothing. Deploy does the work.
 #   start_at    first (the default): the first stage that applies to the infrastructure file. Or a stage: the run starts there.
 #   stop_after  the last stage of the run. The default is cluster-deployment: the run stops when the cluster is deployed.
+#   deployment_engine  arm (the default) deploys the cluster with arm-deployment.yml, terraform with terraform-cluster-deployment.yml. Both make the same checks
+#               and read the same files; Terraform also needs the state storage of devops.state. Use one engine for a cluster.
 #   So "only zero touch provisioning" is start_at ztp, stop_after ztp, and "the operating system is already installed" is start_at os-configuration.
 #   The stages and their order are scripts/common/pipeline/PipelineStages.psd1; job 0 resolves the choice against it and prints the answer on the run page.
 #
@@ -55,6 +58,11 @@ on:
         type: choice
         options: [Resolve, none, Media, Boot, Bootstrap, Vouchers, Device, Azure, Ready, Network, Restore, Handoff, Sbe]
         default: Resolve
+      deployment_engine:
+        description: 'Cluster deployment: arm (Microsoft''s ARM template) or terraform (the same values through Terraform)'
+        type: choice
+        options: [arm, terraform]
+        default: arm
       with_ansible:
         description: 'OS configuration: run it through the Ansible playbook, on the runner of AZL_ANSIBLE_RUNNER_LABEL (Linux). Off: the script on the general runner'
         type: boolean
@@ -170,8 +178,23 @@ jobs:
   cluster-deployment:
     name: 4 Deploy the cluster (Validate, then Deploy)
     needs: [plan, ztp, os-configuration, pre-cluster-verification]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'cluster-deployment') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'cluster-deployment') && inputs.deployment_engine != 'terraform' }}
     uses: ./.github/workflows/arm-deployment.yml
+    with:
+      mode: ${{ needs.plan.outputs.cluster_deployment_mode }}
+      os_configuration_run_id: ${{ needs.plan.outputs.os_configuration_run_id }}
+      handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
+      # the verification of this run, when it is part of the run; else the report folder of the infrastructure file
+      pre_cluster_verification_run_id: ${{ inputs.mode == 'Deploy' && needs.pre-cluster-verification.result == 'success' && github.run_id || '' }}
+      resume: ${{ inputs.resume }}
+      acknowledge_known_issues: ${{ inputs.acknowledge_known_issues }}
+    secrets: inherit
+
+  cluster-deployment-terraform:
+    name: 4 Deploy the cluster with Terraform
+    needs: [plan, ztp, os-configuration, pre-cluster-verification]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'cluster-deployment') && inputs.deployment_engine == 'terraform' }}
+    uses: ./.github/workflows/terraform-cluster-deployment.yml
     with:
       mode: ${{ needs.plan.outputs.cluster_deployment_mode }}
       os_configuration_run_id: ${{ needs.plan.outputs.os_configuration_run_id }}
@@ -184,7 +207,7 @@ jobs:
 
   post-deployment:
     name: 5 Post-deployment
-    needs: [plan, ztp, os-configuration, pre-cluster-verification, cluster-deployment]
+    needs: [plan, ztp, os-configuration, pre-cluster-verification, cluster-deployment, cluster-deployment-terraform]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.mode == 'Plan' || !contains(needs.*.result, 'failure')) && contains(fromJSON(needs.plan.outputs.stages), 'post-deployment') }}
     uses: ./.github/workflows/post-deployment.yml
     with:

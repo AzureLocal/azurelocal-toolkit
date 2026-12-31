@@ -44,7 +44,13 @@ terraform {
 }
 
 provider "azurerm" {
-  features {}
+  features {
+    storage {
+      # The witness account is created and read through Azure Resource Manager only, as the ARM template does;
+      # the runner then needs no route to the account's blob and queue addresses.
+      data_plane_available = false
+    }
+  }
 
   use_oidc        = true
   subscription_id = var.subscription_id

@@ -19,7 +19,7 @@ Task folders: 121.
 
 | Kind | built | not built | not applicable |
 |---|--:|--:|--:|
-| PowerShell | 89 | 32 | 0 |
+| PowerShell | 90 | 31 | 0 |
 | Azure CLI | 50 | 0 | 71 |
 
 Azure CLI applies to 50 tasks, does not apply to 71, and is not decided for 0.
@@ -104,7 +104,7 @@ Azure CLI applies to 50 tasks, does not apply to 71, and is not decided for 0.
 | `phase-03-os-configuration/task-01-enable-winrm-for-remote-management` | not built | not applicable | no |
 | `phase-03-os-configuration/task-02-enable-rdp` | not built | not applicable | no |
 | `phase-03-os-configuration/task-03-configure-static-ip-address` | not built | not applicable | no |
-| `phase-03-os-configuration/task-04-disable-dhcp-on-management-adapter` | not built | not applicable | no |
+| `phase-03-os-configuration/task-04-disable-dhcp-on-management-adapter` | built | not applicable | no |
 | `phase-03-os-configuration/task-05-configure-dns-servers` | not built | not applicable | no |
 | `phase-03-os-configuration/task-06-verify-dns-client-configuration` | not built | not applicable | no |
 | `phase-03-os-configuration/task-07-configure-time-synchronization-ntp` | not built | not applicable | no |

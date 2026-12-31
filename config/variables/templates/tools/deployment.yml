@@ -1,15 +1,15 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for the part of infrastructure.yml that Pre-cluster verification and ARM deployment ('deployment') reads (a strict subset of the master file). Schema 5.6.47.
+# Template for the part of infrastructure.yml that Pre-cluster verification and ARM deployment ('deployment') reads (a strict subset of the master file). Schema 5.6.50.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.47"
+  schema_version: "5.6.50"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
-  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation; default: "full"; used by: ztp, trailwright
+  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation | estate; default: "full"; used by: ztp, trailwright
   scope: "deployment"
   # Your own version of this file.
   # used by: trailwright
@@ -42,6 +42,9 @@ scenario:
   # Azure public cloud or Azure Government.
   # one of: public | government; used by: os_configuration, deployment, trailwright, ansible, beacon
   cloud: "public"
+  # iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp...
+  # one of: iso | simplified; used by: ztp, os_configuration, monitoring, trailwright, ansible, terraform, deployment
+  os_install: "simplified"
 
 # The Azure targets of the instance: tenant, region, and the subscription and resource group of the Arc machines, the cluster and (unless pro...
 azure:
@@ -67,7 +70,7 @@ azure:
   # used by: deployment, cicd_infra, terraform
   automation_identity:
     # The kind of identity that runs the automation: a service principal or, for other automation, a managed identity.
-    # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
+    # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright, terraform
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
     # required; used by: cicd_infra, trailwright, terraform
@@ -132,6 +135,9 @@ azure:
     # Resource group scope, for the Azure Local resource provider service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d, looked up...
     # used by: deployment
     hci_resource_provider: []
+    # (since 5.6.48) Key Vault scope: the vault of provisioning.simplified.admin.password, for simplified provisioning (scenario.os_install simplified) only.
+    # used by: deployment
+    ztp_key_vault: []
 
 # Every Key Vault that a keyvault:// reference in this file names, with where it is.
 # used by: ztp, cicd_infra, os_configuration, deployment, monitoring, discovery, ranger, s2d_cartographer, loadtools
@@ -216,17 +222,17 @@ cluster:
     # default: 30; used by: deployment, trailwright
     logs_retention_days: 30
     # SKU of the diagnostic storage account, for example Standard_LRS.
-    # default: "Standard_LRS"; used by: deployment, trailwright
+    # default: "Standard_LRS"; used by: deployment, trailwright, terraform
     storage_account_type: "Standard_LRS"
 
 # How the toolkit's ARM Validate and Deploy run (Invoke-AzureLocalArmDeployment.ps1) waits, asks for approval and recovers, and where the run...
 # used by: deployment, os_configuration, monitoring
 deployment:
   # How long the run waits for a Validate before it stops waiting (state ValidationTimedOut; Azure keeps working and the next run attaches to i...
-  # default: 90; used by: deployment
+  # default: 90; used by: deployment, terraform
   validate_timeout_minutes: 90
   # How long the run waits for a Deploy before it stops waiting (state DeploymentTimedOut).
-  # default: 360; used by: deployment
+  # default: 360; used by: deployment, terraform
   deploy_timeout_minutes: 360
   # Seconds between the first reads of the validation or deployment status.
   # default: 15; used by: deployment
@@ -253,7 +259,7 @@ deployment:
   # used by: deployment
   deployment_settings_api_version: ""
   # The solution version the nodes run (four numeric parts, for example 12.2611.1004.9).
-  # used by: deployment, os_configuration, trailwright, ranger
+  # used by: deployment, os_configuration, trailwright, ranger, ztp
   solution_version: "12.2611.1004.9"
   # The OEM's SBE discovery catalog (SBE_Discovery_Dell.xml) the precondition SbeValidatedWithSolution reads: the file, or a folder that holds...
   # used by: deployment
@@ -287,34 +293,37 @@ deployment:
   register_resource_providers: false
 
 # The machines, one entry each.
-# used by: deployment, monitoring, terraform
+# used by: deployment, monitoring, terraform, surveyor
 nodes:
   # Host name: up to 15 characters.
-  # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor
+  # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor, terraform
   - name: "iic-azl-n01"
     # The machine's management port and address (schema 5.0 and 5.1).
-    # used by: ztp, os_configuration
+    # used by: ztp, os_configuration, terraform
     management:
       # Management address.
-      # required; used by: ztp, os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon
+      # required; used by: ztp, os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, terraform
       ip_address: "192.0.2.11"
     # Every physical network port of the machine (schema 5.2): name, MAC, roles and how each gets its host address.
-    # used by: ztp, os_configuration
+    # used by: ztp, os_configuration, terraform
     network_adapters:
       # The port's name in this file: the key that networking.intents[].adapters, networking.storage.networks[].adapter and networking.cluster_netw...
-      # required; used by: ztp, os_configuration, discovery
+      # required; used by: ztp, os_configuration, discovery, terraform, ranger, beacon
       - name: "Embedded NIC 1"
         # Optional, off by default.
-        # used by: os_configuration, deployment, beacon
+        # used by: os_configuration, deployment, beacon, ranger
         os_name_override: "Storage1"
+        # RDMA technology the port supports: none, iwarp, roce (RoCE) or roce_v2 (RoCEv2), as the hardware and the switch are set up.
+        # one of: none | iwarp | roce | roce_v2; used by: os_configuration, terraform, deployment
+        rdma: "none"
         # What the port is for: management, compute, storage (the Network ATC traffic types), provisioning (the maintenance environment of simplified...
-        # required; used by: ztp, os_configuration, monitoring, discovery
+        # required; used by: ztp, os_configuration, monitoring, discovery, terraform, ranger, beacon
         roles: ["management"]
         # How the installed OS gets this port's host address before deployment.
         # required; one of: static | dhcp_reservation | dhcp | preconfigured | none; used by: ztp, os_configuration, monitoring, discovery
         ip_assignment: "static"
         # The host address.
-        # used by: ztp, os_configuration, deployment, monitoring
+        # used by: ztp, os_configuration, deployment, monitoring, terraform, ranger, beacon
         ip_address: "192.0.2.11"
         # Optional.
         # used by: deployment
@@ -323,16 +332,16 @@ nodes:
     # when scenario.topology is rack_aware; used by: deployment, trailwright
     zone: ""
     # Storage address on each storage network, in networking.storage.networks order, when networking.storage.auto_ip is false.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ranger
     storage_ips: []
     # Name of the machine's Arc resource (Microsoft.HybridCompute/machines).
-    # used by: ztp, os_configuration, deployment, monitoring, trailwright, beacon
+    # used by: ztp, os_configuration, deployment, monitoring, trailwright, beacon, terraform
     arc_machine_name: "iic-azl-n01"
     # (since 5.3) This machine's SAN connections: its Fibre Channel HBAs and their WWPNs (storage.san.type fibre_channel), or its iSCSI initiator IQN (storag...
     # used by: ztp, os_configuration, deployment
     san:
       # The host bus adapters in this machine that reach the SAN: Fibre Channel HBAs, and from 5.4 iSCSI offload adapters. azurelocal-ztp reads the...
-      # used by: ztp, os_configuration, deployment
+      # used by: ztp, os_configuration, deployment, trailwright
       hbas:
         # Where the HBA is, as a PCIe slot label: Slot 2, Slot2 or slot-2 (the number is what counts). azurelocal-ztp turns the BIOS attribute of tha...
         # required; used by: ztp, deployment
@@ -362,7 +371,7 @@ nodes:
               # required; used by: deployment
               fabric: "example"
       # The machine's iSCSI initiator name.
-      # used by: os_configuration, deployment
+      # used by: os_configuration, deployment, trailwright
       initiator_iqn: ""
 
 # What every machine is.
@@ -377,13 +386,13 @@ hardware:
   # used by: deployment
   sbe:
     # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement; with a package it is read from it).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     publisher: "Dell"
     # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     family: ""
     # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ranger, ztp
     version: ""
     # Where the SBE manifest comes from (a URL or a file path).
     # used by: deployment, trailwright
@@ -392,28 +401,28 @@ hardware:
     # used by: deployment, trailwright
     manifest_creation_date: ""
     # Folder on the management host with the OEM's SBE files as downloaded: one SBE_*.zip, its SBE_*.xml and SBE_Discovery_<oem>.xml.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     bundle_path: "D:\\sbe\\dell"
     # Whether the OEM SBE package is required for this deployment. required: it must be downloaded and available at source_path (the pre-cluster...
-    # one of: required | not_applicable | vendor; default: "vendor"; used by: os_configuration, deployment, trailwright
+    # one of: required | not_applicable | vendor; default: "vendor"; used by: os_configuration, deployment, trailwright, ztp
     requirement: "vendor"
     # Required when requirement is not_applicable: why no package is needed, in one sentence, for example that no SBE exists for the hardware mod...
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     not_applicable_reason: "The cluster downloads the package with the vendor credential"
     # Where the downloaded SBE package is available to the automation: a UNC share or a folder, for example \\server\share\sbe\dell or D:\sbe\del...
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     source_path: "\\\\files.example.invalid\\sbe\\dell"
     # The account that reads source_path when the account running the automation cannot (for example DOMAIN\svc-sbe-read).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     source_username: "EXAMPLE\\svc-sbe-read"
     # The Key Vault secret that holds the password of source_username, as a keyvault://<vault>/<secret> reference.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     source_password: "keyvault://kv-iic-mgmt-01/sbe-share-reader"
     # Optional.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     package_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
     # Optional.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     package_size_bytes: 1048576
     # Optional (schema 5.6.24).
     # used by: deployment
@@ -470,49 +479,49 @@ networking:
   # used by: os_configuration, deployment, terraform
   intents:
     # Name of the Network ATC intent, for example management_compute or storage.
-    # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
+    # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman, terraform
     - name: "management"
       # Traffic types the intent carries: management, compute and storage (ARM trafficType).
-      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
+      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman, terraform
       traffic: ["management"]
       # Adapters of the intent, by the key nodes[].network_adapters[].name (the port's name in this file, the same on every machine; the file finds...
-      # required; used by: os_configuration, deployment, trailwright, ranger, beacon
+      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, terraform
       adapters: ["Port1", "Port2"]
       # Network ATC overrides.
-      # used by: os_configuration
+      # used by: os_configuration, terraform
       overrides:
         # Data Center Bridging (DCB) quality of service overrides for the storage traffic (ARM qosPolicyOverrides).
-        # used by: os_configuration, deployment
+        # used by: os_configuration, deployment, terraform
         qos:
           # 802.1p priority value of the cluster heartbeat traffic, 0 to 7 (ARM priorityValue8021Action_Cluster).
-          # default: 7; used by: os_configuration, deployment, trailwright
+          # default: 7; used by: os_configuration, deployment, trailwright, terraform
           cluster_priority: 7
           # 802.1p priority value of the SMB Direct (RDMA storage) traffic, 0 to 7 (ARM priorityValue8021Action_SMB).
-          # default: 3; used by: os_configuration, deployment, trailwright
+          # default: 3; used by: os_configuration, deployment, trailwright, terraform
           smb_priority: 3
           # Share of the link reserved for SMB Direct storage traffic, 1 to 100 percent (ARM bandwidthPercentage_SMB).
-          # default: 50; used by: os_configuration, deployment, trailwright
+          # default: 50; used by: os_configuration, deployment, trailwright, terraform
           smb_bandwidth_percent: 50
         # Physical adapter property overrides (ARM adapterPropertyOverrides: jumboPacket, networkDirect, networkDirectTechnology).
-        # used by: os_configuration, deployment
+        # used by: os_configuration, deployment, terraform
         adapter:
           # Value of the adapter's JumboPacket property in bytes: 1514 (standard frame), 4088 or 9014 (jumbo).
-          # one of: 1514 | 4088 | 9014; used by: os_configuration, deployment, trailwright, draftsman
+          # one of: 1514 | 4088 | 9014; used by: os_configuration, deployment, trailwright, draftsman, terraform
           jumbo_packet: 1514
           # RDMA (Network Direct) on the adapters of this intent. true is sent to ARM as networkDirect 'Enabled', false as 'Disabled'.
-          # used by: os_configuration, deployment, trailwright
+          # used by: os_configuration, deployment, trailwright, terraform
           network_direct: false
           # RDMA technology of the adapters: iwarp, roce_v2 (RoCEv2) or roce (RoCE, version 1).
-          # one of: iwarp | roce | roce_v2; default: "roce_v2"; used by: os_configuration, deployment, trailwright
+          # one of: iwarp | roce | roce_v2; default: "roce_v2"; used by: os_configuration, deployment, trailwright, terraform
           network_direct_technology: "roce_v2"
         # Virtual switch overrides of the intent's switch-embedded team (ARM virtualSwitchConfigurationOverrides).
-        # used by: os_configuration, deployment
+        # used by: os_configuration, deployment, terraform
         virtual_switch:
           # SR-IOV on the intent's virtual switch (ARM enableIov).
-          # used by: os_configuration, deployment, trailwright
+          # used by: os_configuration, deployment, trailwright, terraform
           enable_iov: false
           # Load balancing of the switch-embedded team: dynamic or hyper_v_port (ARM loadBalancingAlgorithm 'Dynamic' or 'HyperVPort').
-          # one of: dynamic | hyper_v_port; used by: os_configuration, deployment, trailwright
+          # one of: dynamic | hyper_v_port; used by: os_configuration, deployment, trailwright, terraform
           load_balancing_algorithm: "dynamic"
   # Storage networks (Storage Spaces Direct).
   # when scenario.storage_connectivity is switchless; used by: os_configuration, deployment
@@ -524,13 +533,13 @@ networking:
     # used by: os_configuration, terraform
     networks:
       # For example StorageNetwork1.
-      # required; used by: os_configuration, deployment, trailwright
+      # required; used by: os_configuration, deployment, trailwright, terraform
       - name: "StorageNetwork1"
         # The adapter of this storage network, by the key nodes[].network_adapters[].name (the same on every machine).
-        # required; used by: os_configuration, deployment, trailwright
+        # required; used by: os_configuration, deployment, trailwright, terraform
         adapter: "Port3"
         # Network ATC defaults are 711 and 712.
-        # required; used by: os_configuration, deployment, trailwright, draftsman
+        # required; used by: os_configuration, deployment, trailwright, draftsman, terraform
         vlan_id: 711
         # Needed when auto_ip is false.
         # used by: os_configuration, deployment, trailwright
@@ -569,43 +578,43 @@ networking:
   # used by: os_configuration, deployment, terraform
   logical_networks:
     # Name of the Azure Local logical network resource.
-    # required; used by: deployment, trailwright
+    # required; used by: deployment, trailwright, terraform, ranger
     - name: "lnet-workloads"
       # false skips this logical network when the logical networks are created, without removing it from the file.
-      # default: true; used by: deployment
+      # default: true; used by: deployment, terraform
       enabled: true
       # How machines on this logical network get addresses: Static (the ip_pool is used; address_prefix is needed) or Dynamic (DHCP).
-      # one of: Static | Dynamic; default: "Static"; used by: deployment
+      # one of: Static | Dynamic; default: "Static"; used by: deployment, terraform
       ip_allocation_method: "Static"
       # Name of the network security group to associate with the logical network.
-      # used by: deployment
+      # used by: deployment, terraform
       nsg_name: "nsg-workloads"
       # Name of the external virtual switch on the cluster that this logical network is created on (az stack-hci-vm: --vm-switch-name; it cannot be...
-      # used by: deployment
+      # used by: deployment, terraform
       vm_switch_name: "ConvergedSwitch(management_compute_storage)"
       # What the network is for (since 5.6). management and oob mark a network the machines' remote management may be reached from: the remote mana...
-      # one of: management | oob | automation | compute | storage | other; used by: os_configuration, deployment, draftsman
+      # one of: management | oob | automation | compute | storage | other; used by: os_configuration, deployment, draftsman, terraform
       purpose: "compute"
       # VLAN ID of the logical network; 0 for untagged.
-      # used by: deployment, trailwright, draftsman
+      # used by: deployment, trailwright, draftsman, terraform, ranger
       vlan_id: 2204
       # Address prefix of the logical network in CIDR form.
-      # used by: os_configuration, deployment, trailwright
+      # used by: os_configuration, deployment, trailwright, terraform, ranger
       address_prefix: "203.0.113.0/24"
       # Default gateway of the logical network, inside address_prefix.
-      # used by: deployment, trailwright
+      # used by: deployment, trailwright, terraform
       gateway: "203.0.113.1"
       # DNS servers handed to machines on this logical network (az stack-hci-vm: --dns-servers).
-      # used by: deployment, trailwright
+      # used by: deployment, trailwright, terraform
       dns_servers: ["192.0.2.4", "192.0.2.5"]
       # The one address range Azure Local hands to virtual machines on this logical network (first and last address, both inside address_prefix), s...
-      # used by: deployment
+      # used by: deployment, terraform
       ip_pool:
         # First address of the pool that virtual machines on this logical network draw from.
-        # required; used by: deployment, trailwright
+        # required; used by: deployment, trailwright, terraform
         start: "203.0.113.100"
         # Last address of that pool.
-        # required; used by: deployment, trailwright
+        # required; used by: deployment, trailwright, terraform
         end: "203.0.113.200"
   # (since 5.6.11) Network security groups (NSG) for Azure Local virtual machines and logical networks, with their rules.
   # used by: deployment
@@ -829,25 +838,25 @@ storage:
   # used by: deployment, terraform
   vm_images:
     # Name of the VM image resource, 1 to 80 characters: letters, digits, hyphen, period and underscore; it starts and ends with a letter or digi...
-    # required; used by: deployment
+    # required; used by: deployment, terraform
     - name: "img-ws2025-azure-edition"
       # Operating system of the image, Windows or Linux (az stack-hci-vm image create --os-type).
-      # required; one of: Windows | Linux; used by: deployment
+      # required; one of: Windows | Linux; used by: deployment, terraform
       os_type: "Windows"
       # Publisher of the Marketplace image, as Learn's table gives it (lowercase).
-      # required; used by: deployment
+      # required; used by: deployment, terraform
       publisher: "microsoftwindowsserver"
       # Offer of the Marketplace image, lowercase.
-      # required; used by: deployment
+      # required; used by: deployment, terraform
       offer: "windowsserver"
       # SKU of the Marketplace image.
-      # required; used by: deployment
+      # required; used by: deployment, terraform
       sku: "2025-datacenter-azure-edition"
       # Version of the Marketplace image, for example 26100.4652.250808, or latest (the default: Azure picks the newest version when the image is c...
-      # default: "latest"; used by: deployment
+      # default: "latest"; used by: deployment, terraform
       version: "latest"
       # Name of the storage path the image is kept on, one of storage.paths[].name; create it first (New-StoragePath.ps1).
-      # used by: deployment
+      # used by: deployment, terraform
       storage_path: "sp-workloads-01"
   # The external SAN of a disaggregated (san) or hybrid deployment.
   # when scenario.storage_architecture is san or hybrid; used by: os_configuration, deployment
@@ -859,25 +868,25 @@ storage:
     # used by: os_configuration, deployment
     array:
       # The array's name, for example its hostname in the array manager.
-      # required
+      # required; used by: trailwright
       name: "example"
       # Vendor of the storage array, for example Dell or Pure Storage.
-      # required; used by: os_configuration, deployment
+      # required; used by: os_configuration, deployment, trailwright
       vendor: "example"
       # Model of the storage array, for example PowerStore 1200T.
-      # required; used by: os_configuration, deployment
+      # required; used by: os_configuration, deployment, trailwright
       model: "example"
     # (since 5.3) Used when type is fibre_channel: the fabrics and the array's target ports, for zoning.
     # used by: deployment
     fibre_channel:
       # The Fibre Channel fabrics, for example A and B.
-      # used by: deployment
+      # used by: deployment, trailwright
       fabrics:
         # For example A or B.
         # required; used by: deployment
         - name: "example"
       # The array's target ports (WWPNs) and the fabric each is cabled to.
-      # used by: deployment
+      # used by: deployment, trailwright
       target_wwpns:
         # A Fibre Channel World Wide Port Name: 16 hexadecimal digits, as 8 colon-separated pairs (50:00:09:72:08:12:34:56) or without colons.
         # required; used by: deployment
@@ -889,7 +898,7 @@ storage:
     # used by: os_configuration, deployment
     iscsi:
       # The array's iSCSI targets.
-      # used by: os_configuration, deployment
+      # used by: os_configuration, deployment, trailwright
       targets:
         # An iSCSI qualified name (iqn.yyyy-mm.reversed.domain[:identifier]), or an eui. or naa. name.
         # required; used by: os_configuration, deployment
@@ -961,37 +970,37 @@ security:
   # one of: recommended | customized; default: "recommended"; used by: deployment, trailwright
   level: "recommended"
   # true turns drift control on: Azure Local resets the security settings to the baseline after drift.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   drift_control: true
   # true turns Credential Guard on in the security settings of the deployment.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   credential_guard: true
   # true turns SMB signing on in the security settings of the deployment.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   smb_signing: true
   # true encrypts SMB traffic between the cluster nodes (not the storage traffic).
-  # default: false; used by: deployment, trailwright
+  # default: false; used by: deployment, trailwright, terraform
   smb_cluster_encryption: false
   # true turns BitLocker on for the boot volume.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   bitlocker_boot_volume: true
   # true turns BitLocker on for the data volumes.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   bitlocker_data_volumes: true
   # true turns Windows Defender Application Control on.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   wdac: true
   # What the cluster sends to Microsoft as diagnostic data. streaming_data, episodic_data_upload and eu_location are deployment settings (the A...
   # used by: deployment
   telemetry:
     # true sends the streaming diagnostic data.
-    # default: true; used by: deployment, trailwright
+    # default: true; used by: deployment, trailwright, terraform
     streaming_data: true
     # true sends the episodic diagnostic data.
-    # default: true; used by: deployment, trailwright
+    # default: true; used by: deployment, trailwright, terraform
     episodic_data_upload: true
     # true keeps the diagnostic data in the EU data boundary.
-    # default: false; used by: deployment, trailwright
+    # default: false; used by: deployment, trailwright, terraform
     eu_location: false
 
 # SDN enabled by Azure Arc (Network Controller as a Failover Cluster service; Azure Local 2506 or later, OS build 26100 or later).
@@ -1036,7 +1045,7 @@ operations:
 # when scenario.os_install is simplified
 provisioning:
   # The solution version the machines run: latest (the default choice: the newest non-preview build in the HCI osImages catalog when the run st...
-  # required; default: "latest"; used by: ztp, os_configuration, trailwright
+  # required; default: "latest"; used by: ztp, os_configuration, trailwright, ranger
   os_version: "latest"
   # Simplified machine provisioning from Azure, as azurelocal-ztp runs it. https://learn.microsoft.com/azure/azure-local/deploy/simplified-mach...
   # when scenario.os_install is simplified; used by: ztp
@@ -1054,13 +1063,13 @@ provisioning:
     # required; used by: ztp, trailwright
     maintenance_iso: "latest"
     # The local administrator that the provisioned OS gets (Learn: simplified machine provisioning, step 3, provision machines from Azure).
-    # required; used by: ztp
+    # required; used by: ztp, deployment
     admin:
       # Name of the local administrator the OS install creates on each machine (Learn: step 3, provision machines from Azure).
       # required; used by: ztp, trailwright
       username: "administrator"
       # At least 12 characters with lowercase, uppercase, a digit and a special character.
-      # required; used by: ztp, trailwright
+      # required; used by: ztp, trailwright, deployment
       password: "keyvault://kv-iic-mgmt-01/provisioning-admin-password"
     # The SMB share the BMCs mount the images from.
     # required; used by: ztp

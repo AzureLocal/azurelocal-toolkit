@@ -64,6 +64,7 @@ BeforeAll {
         'b24988ac-6180-42a0-ab88-20f7382dd24c' = 'Azure built-in role Contributor'
         'acdd72a7-3385-48ef-bd42-f606fba81ae7' = 'Azure built-in role Reader'
         '18d7d88d-d35e-4fb5-a5c3-7773c20a72d9' = 'Azure built-in role User Access Administrator'
+        'f58310d9-a9f6-439a-9e8d-f62e7b41a168' = 'Azure built-in role Role Based Access Control Administrator'
         'ba92f5b4-2d11-453d-a403-e96b0029c9fe' = 'Azure built-in role Storage Blob Data Contributor'
         '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1' = 'Azure built-in role Storage Blob Data Reader'
         'b7e6dc6d-f1e8-4753-8033-0f276bb0955b' = 'Azure built-in role Storage Blob Data Owner'

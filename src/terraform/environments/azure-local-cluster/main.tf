@@ -9,9 +9,8 @@
 #   Microsoft Learn: Create Azure Local VM image using Azure Marketplace images
 #     https://learn.microsoft.com/azure/azure-local/manage/virtual-machine-image-azure-marketplace
 # Azure Verified Modules (AVM):
-#   Azure/avm-res-azurestackhci-cluster/azurerm 2.0.2
-#     https://registry.terraform.io/modules/Azure/avm-res-azurestackhci-cluster/azurerm/2.0.2
-#     Status: Available; recheck each release.
+#   Azure/avm-res-azurestackhci-cluster/azurerm 2.0.2 is the base of ../../modules/azure-local-cluster.
+#     The release takes at most two network intents and no Solution Builder Extension; the README there says what differs.
 #   Azure/avm-res-azurestackhci-logicalnetwork/azurerm 2.0.0
 #     https://registry.terraform.io/modules/Azure/avm-res-azurestackhci-logicalnetwork/azurerm/2.0.0
 #     Status: Available; recheck each release.
@@ -28,32 +27,30 @@ data "azurerm_resource_group" "this" {
 }
 
 data "azurerm_key_vault" "deployment_user_password" {
+  count = var.deployment_user_password_key_vault_id == null ? 1 : 0
+
   name                = var.deployment_user_password_key_vault_name
   resource_group_name = var.credentials_key_vault_resource_group_name
 }
 
 data "azurerm_key_vault_secret" "deployment_user_password" {
   name         = var.deployment_user_password_secret_name
-  key_vault_id = data.azurerm_key_vault.deployment_user_password.id
+  key_vault_id = var.deployment_user_password_key_vault_id != null ? var.deployment_user_password_key_vault_id : data.azurerm_key_vault.deployment_user_password[0].id
 }
 
 data "azurerm_key_vault" "local_admin_password" {
+  count = var.local_admin_password_key_vault_id == null ? 1 : 0
+
   name                = var.local_admin_password_key_vault_name
   resource_group_name = var.credentials_key_vault_resource_group_name
 }
 
 data "azurerm_key_vault_secret" "local_admin_password" {
   name         = var.local_admin_password_secret_name
-  key_vault_id = data.azurerm_key_vault.local_admin_password.id
+  key_vault_id = var.local_admin_password_key_vault_id != null ? var.local_admin_password_key_vault_id : data.azurerm_key_vault.local_admin_password[0].id
 }
 
 locals {
-  management_intent   = one([for intent in var.network_intents : intent if contains(intent.trafficType, "Management")])
-  storage_only_intent = try(one([for intent in var.network_intents : intent if contains(intent.trafficType, "Storage") && !contains(intent.trafficType, "Management") && !contains(intent.trafficType, "Compute")]), null)
-
-  management_adapters = local.management_intent.adapter
-  storage_adapters    = [for network in var.storage_networks : network.networkAdapterName]
-
   configuration_modes = {
     express      = "Express"
     infra_only   = "InfraOnly"
@@ -67,13 +64,13 @@ locals {
 }
 
 module "cluster" {
-  source  = "Azure/avm-res-azurestackhci-cluster/azurerm"
-  version = "2.0.2"
+  source = "../../modules/azure-local-cluster"
 
   name                 = var.cluster_name
-  location             = var.location
   resource_group_id    = data.azurerm_resource_group.this.id
-  site_id              = var.naming_prefix
+  location             = var.location
+  tenant_id            = var.tenant_id
+  tags                 = var.tags
   naming_prefix        = var.naming_prefix
   custom_location_name = var.custom_location_name
 
@@ -86,13 +83,7 @@ module "cluster" {
   starting_address = var.starting_address
   ending_address   = var.ending_address
 
-  intent_name          = local.management_intent.name
-  traffic_type         = local.management_intent.trafficType
-  compute_intent_name  = local.management_intent.name
-  compute_traffic_type = local.management_intent.trafficType
-  management_adapters  = local.management_adapters
-  storage_intent_name  = try(local.storage_only_intent.name, local.management_intent.name)
-  storage_traffic_type = try(local.storage_only_intent.trafficType, local.management_intent.trafficType)
+  network_intents = var.network_intents
   storage_networks = [
     for network in var.storage_networks : {
       name               = network.name
@@ -103,26 +94,33 @@ module "cluster" {
   storage_connectivity_switchless = var.storage_connectivity_switchless
   configuration_mode              = local.configuration_modes[var.storage_configuration_mode]
 
-  create_key_vault             = var.create_key_vault
-  random_suffix                = false
-  keyvault_name                = var.keyvault_name
-  witness_storage_account_name = var.witness_storage_account_name
+  drift_control_enforced    = var.drift_control_enforced
+  credential_guard_enforced = var.credential_guard_enforced
+  smb_signing_enforced      = var.smb_signing_enforced
+  smb_cluster_encryption    = var.smb_cluster_encryption
+  bitlocker_boot_volume     = var.bitlocker_boot_volume
+  bitlocker_data_volumes    = var.bitlocker_data_volumes
+  wdac_enforced             = var.wdac_enforced
+  streaming_data_client     = var.streaming_data_client
+  eu_location               = var.eu_location
+  episodic_data_upload      = var.episodic_data_upload
 
-  rp_service_principal_object_id = var.hci_resource_provider_object_id
-  tenant_id                      = var.tenant_id
-  cluster_tags                   = var.tags
-  enable_telemetry               = false
+  create_key_vault                    = var.create_key_vault
+  keyvault_name                       = var.keyvault_name
+  keyvault_soft_delete_retention_days = var.keyvault_soft_delete_retention_days
+  witness_storage_account_name        = var.witness_storage_account_name
+  storage_account_type                = var.storage_account_type
+
+  hci_resource_provider_object_id = var.hci_resource_provider_object_id
+  sbe_partner_info                = var.sbe_partner_info
 
   deployment_user          = var.deployment_user
   deployment_user_password = data.azurerm_key_vault_secret.deployment_user_password.value
   local_admin_user         = var.local_admin_user
   local_admin_password     = data.azurerm_key_vault_secret.local_admin_password.value
 
-  # For Azure Local 2503 and later, the ARM deployment guidance no longer
-  # creates an ARB service principal or client secret. That step applies only
-  # to 2411.3 and earlier. These required module inputs supply no credentials.
-  service_principal_id     = ""
-  service_principal_secret = ""
+  validate_timeout_minutes = var.validate_timeout_minutes
+  deploy_timeout_minutes   = var.deploy_timeout_minutes
 }
 
 module "logical_network" {

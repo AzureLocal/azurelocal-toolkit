@@ -47,7 +47,7 @@ $ErrorActionPreference = 'Stop'
 $script:DefaultSchemaPath = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', 'config', 'variables', 'schema', 'infrastructure.schema.json'))
 $script:SupportedMajor = 5
 # _metadata.scope values checked against the full schema; any other scope is a cut for one tool (schema/tools/<tool>.schema.json)
-$script:WholeFileScope = @('full', 'ztp', 'trailwright', 'surveyor')
+$script:WholeFileScope = @('full', 'ztp', 'trailwright', 'surveyor', 'estate')
 # true while a file under an examples folder is validated: a placeholder (the all-zero GUID) is a warning there, an error elsewhere
 $script:ValidatingExample = $false
 
@@ -282,7 +282,8 @@ function Get-AzlInfrastructureScope {
     .SYNOPSIS
         The scope of the file (schema 5.3): full (the default, the whole instance) or ztp (only what azurelocal-ztp reads). From
         5.6.33 also a planning scope (trailwright, surveyor: a whole design whose MACs discovery fills) or a tool id (a cut that
-        New-InfrastructureArtifacts.ps1 -Cut wrote for that tool).
+        New-InfrastructureArtifacts.ps1 -Cut wrote for that tool). From 5.6.49 also estate: the settings every deployment of an
+        environment shares, where no key is required.
     .EXAMPLE
         Get-AzlInfrastructureScope -Infrastructure $infra
     #>
@@ -788,7 +789,8 @@ function Read-InfrastructureFile([string]$Path) {
 # in list output, which returns every node. An error counts only when every schema node above it failed too: that drops
 # the expected failures inside if conditions, not, and the anyOf alternatives that didn't need to match.
 function Get-SchemaFinding {
-    param([string]$Json, [string]$SchemaText)
+    # -SkipRequired: a file that describes a tenant and not an instance (_metadata.scope estate) may leave out any required key.
+    param([string]$Json, [string]$SchemaText, [switch]$SkipRequired)
     if (-not ('Json.Schema.JsonSchema' -as [type])) { '{}' | Test-Json -Schema '{}' | Out-Null }
     $schema = [Json.Schema.JsonSchema]::FromText($SchemaText)
     $options = [Json.Schema.EvaluationOptions]::new()
@@ -857,6 +859,7 @@ function Get-SchemaFinding {
             continue
         }
         foreach ($keyword in $d.Errors.Keys) {
+            if ($SkipRequired -and $keyword -eq 'required') { continue }
             $message = switch ($keyword) {
                 '' { 'Unknown key. Check the spelling, or put it under extensions.' }
                 'required' { $d.Errors[$keyword] -replace '^Required properties \[(.*)\] are not present$', 'Missing required key(s): $1' -replace '"', '' }
@@ -2149,11 +2152,14 @@ function Test-AzlInfrastructure {
     }
     if (-not (Test-Path -LiteralPath $SchemaPath -PathType Leaf)) { throw "Schema not found: $SchemaPath" }
     $json = $infra | ConvertTo-Json -Depth 100
-    Get-SchemaFinding -Json $json -SchemaText (Get-Content -LiteralPath $SchemaPath -Raw)
+    # Scope estate (5.6.49) describes a whole tenant: keys, types and values are checked, required keys are not asked for.
+    $estate = $scope -eq 'estate'
+    Get-SchemaFinding -Json $json -SchemaText (Get-Content -LiteralPath $SchemaPath -Raw) -SkipRequired:$estate
 
     $script:ValidatingExample = ($Path -match '[\\/]examples[\\/]')
-    # a cut holds one tool's keys: only the reference rules apply to it (the design rules run on the full file it was cut from)
-    Get-SemanticFinding -Infra $infra -ReferencesOnly:$toolScope
+    # a cut holds one tool's keys: only the reference rules apply to it (the design rules run on the full file it was cut from);
+    # an estate file has no instance the design rules could check
+    Get-SemanticFinding -Infra $infra -ReferencesOnly:($toolScope -or $estate)
 }
 
 function Import-AzlInfrastructure {

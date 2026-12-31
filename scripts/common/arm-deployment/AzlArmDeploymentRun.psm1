@@ -2297,7 +2297,7 @@ function Invoke-AzlArmDeploymentRun {
         state = 'Start'; stateHistory = @(); exitCode = 0; message = ''; nextAction = ''; preconditions = @(); approval = $null
         validate = [ordered]@{ status = ''; deploymentName = ''; action = ''; actionReason = ''; failedSteps = @(); ignoredSteps = @(); steps = @() }
         deploy = [ordered]@{ status = ''; deploymentName = ''; action = ''; actionReason = ''; failedSteps = @(); ignoredSteps = @(); steps = @() }
-        knownIssue = $null; warnings = @(); settings = $null; preClusterVerification = $null
+        knownIssue = $null; warnings = @(); gaps = @(); settings = $null; preClusterVerification = $null
     }
     $run = [ordered]@{
         RunId = $report.runId; Mode = $Mode; Cluster = ''; SchemaVersion = ''; EventPath = ''; Adapter = $Adapter; Settings = $null; State = (New-AzlArmRunState)
@@ -2383,7 +2383,7 @@ function Invoke-AzlArmDeploymentRun {
         $hash = Get-AzlArmParameterHash -ParameterSet $set -TemplateIdentity $templateIdentity
         $run.ValidateName = "$($run.Settings.deploymentNamePrefix)-validate-$hash"; $run.DeployName = "$($run.Settings.deploymentNamePrefix)-deploy-$hash"
         $report.parameterHash = $hash; $report.deploymentSettingsApiVersion = $set.DeploymentSettingsApiVersion
-        $report.warnings = @($set.Warnings)
+        $report.warnings = @($set.Warnings); $report.gaps = @($set.Gaps)
         $parameterFile = Join-Path $reportDir "$cluster.parameters.json"
         ConvertTo-AzlArmParameterFile -ParameterSet $set -Infrastructure $infra | Set-Content -LiteralPath $parameterFile -Encoding utf8NoBOM
         Format-AzlArmParameterSource -ParameterSet $set | Set-Content -LiteralPath (Join-Path $reportDir 'parameter-sources.md') -Encoding utf8NoBOM
