@@ -110,6 +110,11 @@ defaults:
     shell: pwsh
 
 env:
+  # Git for Windows refuses a path longer than 260 characters unless core.longpaths is set, and the task folders of the toolkit are deep. Git reads these three
+  # variables as configuration (https://git-scm.com/docs/git-config#ENVIRONMENT), so the checkout works on a Windows runner that was not set up for long paths.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: 'core.longpaths'
+  GIT_CONFIG_VALUE_0: 'true'
   POST_DEPLOYMENT_SCRIPT: scripts/deploy/04-cluster-deployment/phase-06-post-deployment/Invoke-AzureLocalPostDeployment.ps1
   AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
   AZL_POWERSHELL_YAML_VERSION: ${{ vars.AZL_POWERSHELL_YAML_VERSION }}

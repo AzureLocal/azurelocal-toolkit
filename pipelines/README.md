@@ -109,6 +109,11 @@ subscription once a minute for the time you choose and writes each renewal and e
 the first deployment of a repository. The GitLab and Azure DevOps parts of the module are written from the platform documentation and have not
 been run.
 
+**A Windows runner and long paths.** The task folders of the toolkit are deep, and Git for Windows refuses a path longer than 260 characters
+unless `core.longpaths` is set: the checkout then fails with `Filename too long`. `deploy-cluster.yml`, the five stage workflows and
+`sign-in-check.yml` set it for their own jobs through the `GIT_CONFIG_*` variables of their `env` block, so the runner needs no setup for it.
+The other GitHub workflows do not yet: on a Windows runner set it once on the machine (`git config --system core.longpaths true`).
+
 **What a run creates, and what has to exist before it.** The run does not build the landing zone or the directory. Checked against the scripts
 and templates the stages call:
 

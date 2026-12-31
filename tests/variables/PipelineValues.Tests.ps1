@@ -279,6 +279,8 @@ Describe 'Defaults: no parameter, input or variable default is a choice of a dep
             foreach ($k in $n.Node['env'].Keys) {
                 # ANSIBLE_AZURE_AUTH_SOURCE cli: azure.azcollection uses the Azure CLI sign-in of the job (a toolkit constant)
                 if ($k -eq 'ANSIBLE_AZURE_AUTH_SOURCE') { [string]$n.Node['env'][$k] | Should -Be 'cli'; continue }
+                # GIT_CONFIG_*: core.longpaths for the checkout on a Windows runner, which Git reads as configuration (a toolkit constant)
+                if ($k -like 'GIT_CONFIG_*') { "$k=$($n.Node['env'][$k])" | Should -BeIn 'GIT_CONFIG_COUNT=1', 'GIT_CONFIG_KEY_0=core.longpaths', 'GIT_CONFIG_VALUE_0=true'; continue }
                 [string]$n.Node['env'][$k] | Should -Match '^(\$\{\{.+\}\}|scripts/|src/)' -Because "$File env $k"
             }
         }
