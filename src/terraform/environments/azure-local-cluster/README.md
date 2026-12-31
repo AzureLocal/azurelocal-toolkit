@@ -36,7 +36,7 @@ Terraform version constraint: `>= 1.16.0, < 2.0.0`. Provider constraints: `azure
 | `naming_prefix` | `cluster.naming_prefix` | Naming prefix. |
 | `custom_location_name` | `azure.custom_location` | Custom location name. |
 | `hci_resource_provider_object_id` | `azure.hci_resource_provider_object_id` | Azure Local resource provider object ID. |
-| `servers` | `nodes[]` | Builds `cluster_servers`: name from `arc_machine_name`, otherwise `name`; address from `management.ip_address`. |
+| `servers` | `nodes[]` | Builds `cluster_servers`: name from `arc_machine_name`, otherwise `name`; address from the port of `network_adapters` with role `management`, otherwise `management.ip_address`. |
 | `domain_fqdn` | `identity.active_directory.domain_fqdn` | Active Directory domain FQDN. |
 | `adou_path` | `identity.active_directory.ou_path` | Active Directory OU path. |
 | `dns_servers` | `networking.management.dns_servers` | DNS server addresses. |
@@ -69,7 +69,7 @@ Terraform version constraint: `>= 1.16.0, < 2.0.0`. Provider constraints: `azure
 | Identity: Active Directory or local identity | `identity_model` (`scenario.identity`) | Active Directory: yes. Local identity: no. | The cluster module 2.0.2 requires `domain_fqdn`, `adou_path`, and an AD deployment user. It has no identity provider input. Validation rejects `local_identity` with an explanation. Local identity needs another route, such as the toolkit's PowerShell/ARM route. |
 | Storage: S2D or SAN | `storage_architecture` (`scenario.storage_architecture`) | S2D: yes. SAN and hybrid: no. | S2D supports `Express`, `InfraOnly`, or `KeepStorage` configuration modes and switchless or switched storage connectivity. Validation rejects SAN and hybrid because module 2.0.2 has no SAN input. |
 
-The module builds either one converged network intent or a Management+Compute intent and a Storage intent. Three separate intents are not supported. Storage IP addresses are automatic because the module sets `enableStorageAutoIp`.
+The module builds either one converged network intent or a Management+Compute intent and a Storage intent. Three separate intents are not supported: validation refuses them before anything is planned, and such a design is deployed with the ARM template route (`pipelines/github-actions/arm-deployment.yml`). Storage IP addresses are automatic because the module sets `enableStorageAutoIp`.
 
 The module supports a Cloud witness and creates the witness storage account named by `witness_storage_account_name`. File share witness and no witness are not exposed.
 
@@ -110,7 +110,7 @@ terraform validate
 terraform test
 ```
 
-`terraform test` runs `tests/cluster.tftest.hcl` with mocked `azurerm`, `azapi`, `azuread`, `modtm`, and `random` providers. It has 8 runs and does not sign in.
+`terraform test` runs `tests/cluster.tftest.hcl` with mocked `azurerm`, `azapi`, `azuread`, `modtm`, and `random` providers. It has 10 runs and does not sign in.
 
 The Pester tests in `tests/terraform` run formatting and validation for every root. `tests/terraform/AzureLocalCluster.Tests.ps1` runs `terraform test`.
 

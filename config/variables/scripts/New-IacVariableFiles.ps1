@@ -43,7 +43,7 @@
     cluster.key_vault.soft_delete_retention_days, scenario.environment_class, landing_zone.* (management_groups[], subscriptions[], resource_groups[], networks[], connectivity, virtual_machines[]),
     operations.monitoring.*, operations.notifications.emails, security.defender_for_cloud.security_contact_email, devops.*,
     identity.active_directory.*, networking.management.*, networking.ntp_servers, networking.outbound.*, scenario.outbound_path,
-    cluster.name, nodes[].name, nodes[].management.ip_address, landing_zone.virtual_machines[] (name, hostname, role, private_ip, os,
+    cluster.name, nodes[].name, nodes[].network_adapters[].ip_address or nodes[].management.ip_address, landing_zone.virtual_machines[] (name, hostname, role, private_ip, os,
     deploy_target, dc_promotion, dsrm_password: the machines of the Ansible inventory), devops.runners[] (name, os_type, count,
     private_ips, admin_username and the settings of each runner), scenario.cloud.
 
@@ -494,12 +494,11 @@ $script:Forms = [ordered]@{
             if ($item.Contains('arc_machine_name') -and -not (Test-Empty $item['arc_machine_name'])) {
                 $name = Get-IacText $item['arc_machine_name']
             }
-            $address = $null
-            if ($item.Contains('management') -and $item['management'] -is [System.Collections.IDictionary] -and $item['management'].Contains('ip_address')) {
-                $address = Get-IacText $item['management']['ip_address']
-            }
+            # The management port of nodes[].network_adapters, else nodes[].management: the one reader every task script uses.
+            $node = Get-AzlInfrastructureNode -Infrastructure $Infra -Name (Get-IacText $item['name']) | Select-Object -First 1
+            $address = if ($node) { $node.ManagementIp } else { $null }
             if ((Test-Empty $name) -or (Test-Empty $address)) {
-                $Ctx.Errors.Add("nodes[$index]: the Arc machine name or the management.ip_address is missing ($($Entry.Name)).")
+                $Ctx.Errors.Add("nodes[$index]: the Arc machine name or the management address (network_adapters[].ip_address of the port with role management, or management.ip_address) is missing ($($Entry.Name)).")
                 continue
             }
             $out.Add([ordered]@{ name = $name; ipv4Address = $address })

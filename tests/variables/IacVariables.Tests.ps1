@@ -591,6 +591,31 @@ Describe 'The generator, run on the example file' {
         $r.Output | Should -Match 'networking\.intents' -Because $r.Output
     }
 
+    It 'takes the address of a server from the management port of network_adapters, and names the key when neither shape has one' {
+        $doc = ConvertFrom-Yaml (Get-Content $script:Example -Raw) -Ordered
+        foreach ($node in $doc.nodes) {
+            $address = if ($node.Contains('management')) { [string]$node.management.ip_address } else { [string]@($node.network_adapters | Where-Object { 'management' -in @($_.roles) })[0].ip_address }
+            $node.Remove('management')
+            $node['network_adapters'] = @(
+                [ordered]@{ name = 'Port1'; roles = @('management', 'provisioning'); ip_assignment = 'static'; ip_address = $address }
+                [ordered]@{ name = 'Port3'; roles = @('compute'); ip_assignment = 'none' }
+            )
+        }
+        $file = Join-Path $TestDrive 'network-adapters.yml'
+        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml $doc)
+        $out = Join-Path $TestDrive 'network-adapters'
+        $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory $out -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 0 -Because $r.Output
+        $tf = Get-Content (Join-Path $out 'terraform/azure-local-cluster/terraform.tfvars.json') -Raw | ConvertFrom-Json -AsHashtable
+        @($tf.servers | ForEach-Object { $_.ipv4Address }) | Should -Be @('192.0.2.11', '192.0.2.12')
+
+        $doc.nodes[0].network_adapters[0].Remove('ip_address')
+        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml $doc)
+        $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory (Join-Path $TestDrive 'network-adapters-none') -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 2 -Because $r.Output
+        ($r.Output -replace '\s+', ' ') | Should -Match 'nodes\[0\]: .*network_adapters\[\]\.ip_address'
+    }
+
     It 'exits with 2 when the infrastructure file cannot be read' {
         $r = Invoke-Generator -InfrastructureFile (Join-Path $TestDrive 'does-not-exist.yml') -OutputDirectory (Join-Path $TestDrive 'nofile')
         $r.Exit | Should -Be 2

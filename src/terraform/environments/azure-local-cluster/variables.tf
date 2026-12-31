@@ -136,7 +136,7 @@ variable "network_intents" {
 
   validation {
     condition     = length(var.network_intents) >= 1 && length(var.network_intents) <= 2 && length([for intent in var.network_intents : intent if contains(intent.trafficType, "Management")]) == 1
-    error_message = "Provide one or two intents with exactly one Management intent. The module builds one converged intent or a Management+Compute intent plus a Storage intent."
+    error_message = "Provide one or two intents with exactly one Management intent. The module builds one converged intent or a Management+Compute intent plus a Storage intent. Deploy a design with separate Management, Compute and Storage intents with the ARM template route (Invoke-AzureLocalArmDeployment.ps1)."
   }
 
   validation {

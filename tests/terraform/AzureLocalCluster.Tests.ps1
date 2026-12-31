@@ -131,13 +131,13 @@ Describe 'azure-local-cluster root: terraform test' -Skip:(-not $script:HasTerra
         }
     }
 
-    It 'initializes the copied root and passes all eight mocked-provider tests' {
+    It 'initializes the copied root and passes every mocked-provider test' {
         $init = Invoke-Tf $script:Work @('init', '-backend=false')
         $init.Code | Should -Be 0 -Because $init.Output
 
         $test = Invoke-Tf $script:Work @('test')
         $test.Code | Should -Be 0 -Because $test.Output
         $test.Output | Should -Match 'Success!'
-        $test.Output | Should -Match '9 passed, 0 failed'
+        $test.Output | Should -Match '10 passed, 0 failed'
     }
 }

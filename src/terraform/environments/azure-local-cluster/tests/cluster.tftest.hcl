@@ -265,6 +265,32 @@ run "management_and_compute_storage_split_is_rejected" {
   expect_failures = [var.network_intents]
 }
 
+run "three_separate_intents_are_rejected" {
+  command = plan
+
+  variables {
+    network_intents = [
+      {
+        name        = "management"
+        trafficType = ["Management"]
+        adapter     = ["Port1", "Port2"]
+      },
+      {
+        name        = "compute"
+        trafficType = ["Compute"]
+        adapter     = ["Port3", "Port4"]
+      },
+      {
+        name        = "storage"
+        trafficType = ["Storage"]
+        adapter     = ["Port5", "Port6"]
+      }
+    ]
+  }
+
+  expect_failures = [var.network_intents]
+}
+
 run "bad_configuration_mode_is_rejected" {
   command = plan
 
