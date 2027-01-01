@@ -142,7 +142,7 @@ summary and in the ARM event feed. There is no infrastructure.yml key for it, a 
 | `verificationMaxClockSkewSeconds` | `deployment.verification_max_clock_skew_seconds` | 300 (Kerberos) |
 | `verificationLdapTimeoutSeconds` | none, on purpose (a limit of the tool, not a property of the site) | 20 seconds for one directory query; raise it for a slow directory |
 | `verificationEndpointTimeoutSeconds` | none, on purpose | 5 seconds for one TCP connect from a node to an endpoint |
-| `verificationRemoteCallSeconds` | none, on purpose | 900 seconds for one read only call to a node (the Environment Checker network validator takes more than 180) |
+| `verificationRemoteCallSeconds` | none, on purpose | 1800 seconds for one read only call to a node (the Environment Checker network validator can take about 15 minutes) |
 | `verificationSessionOpenSeconds`, `verificationSessionOperationSeconds` | none, on purpose | 20 and 60 seconds for the default WinRM session of the identity checks |
 | `verificationPortTimeoutSeconds` | none, on purpose | 3 seconds for one TCP connect to a domain controller port |
 | `verificationWebTimeoutSeconds` | none, on purpose | 6 seconds for one web request from a node |
