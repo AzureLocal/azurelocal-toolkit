@@ -47,6 +47,8 @@ $script:AzlAzureLocalStateKey = 'azure-local.tfstate'
 $script:AzlPipelineDefault = [ordered]@{
     'devops.pipelines.infrastructure_file'          = 'config/infrastructure.yml'
     'devops.pipelines.handoff_path'                 = 'ztp-state'
+    'devops.pipelines.ztp_repository'               = 'AzureLocal/azurelocal-ztp'
+    'devops.pipelines.ztp_ref'                      = 'main'
     'devops.pipelines.tool_versions.terraform'      = '1.16.3'
     'devops.pipelines.tool_versions.python'         = '3.12'
     'devops.pipelines.tool_versions.ansible_core'   = '2.21.5'
@@ -231,6 +233,9 @@ function ConvertTo-AzlCicdSetting {
                 [pscustomobject]@{
                     Name             = [string]$_['name']
                     ApprovalRequired = [bool](Get-AzlValue $_ 'approval_required' $false)
+                    # Whether the file states approval_required at all. An environment a pipeline changes something through needs the key in so many words:
+                    # true (it waits for its approvers) or false (unattended: its jobs run straight on). A missing key is refused by task 05.
+                    ApprovalStated   = $_.Contains('approval_required') -and $null -ne $_['approval_required']
                     Approvers        = @(Get-AzlList (Get-AzlValue $_ 'approvers') | Where-Object { $_ })
                     WaitMinutes      = [int](Get-AzlValue $_ 'wait_minutes' 0)
                     Branch           = [string](Get-AzlValue $_ 'deployment_branch' 'main')
@@ -270,6 +275,10 @@ function ConvertTo-AzlCicdSetting {
         VariableGroup      = [string](Get-AzlValue $devops 'pipelines.variable_group')
         InfrastructureFile = [string](Get-AzlValue $devops 'pipelines.infrastructure_file' $script:AzlPipelineDefault['devops.pipelines.infrastructure_file'])
         HandoffPath        = [string](Get-AzlValue $devops 'pipelines.handoff_path' $script:AzlPipelineDefault['devops.pipelines.handoff_path'])
+        AnsibleRunnerLabel = [string](Get-AzlValue $devops 'pipelines.ansible_runner_label')
+        ZtpRunnerLabel     = [string](Get-AzlValue $devops 'pipelines.ztp_runner_label')
+        ZtpRepository      = [string](Get-AzlValue $devops 'pipelines.ztp_repository' $script:AzlPipelineDefault['devops.pipelines.ztp_repository'])
+        ZtpRef             = [string](Get-AzlValue $devops 'pipelines.ztp_ref' $script:AzlPipelineDefault['devops.pipelines.ztp_ref'])
         ToolVersions       = [ordered]@{
             terraform       = [string](Get-AzlValue $toolVersions 'terraform' $script:AzlPipelineDefault['devops.pipelines.tool_versions.terraform'])
             python          = [string](Get-AzlValue $toolVersions 'python' $script:AzlPipelineDefault['devops.pipelines.tool_versions.python'])
@@ -280,6 +289,7 @@ function ConvertTo-AzlCicdSetting {
             az_keyvault     = [string](Get-AzlValue $toolVersions 'az_keyvault' $script:AzlPipelineDefault['devops.pipelines.tool_versions.az_keyvault'])
         }
         Environments = [ordered]@{
+            ztp                            = [string](Get-AzlValue $pipelineEnvironments 'ztp')
             os_configuration               = [string](Get-AzlValue $pipelineEnvironments 'os_configuration')
             os_configuration_clear_storage = [string](Get-AzlValue $pipelineEnvironments 'os_configuration_clear_storage')
             arm_deployment                 = [string](Get-AzlValue $pipelineEnvironments 'arm_deployment')
@@ -1067,6 +1077,17 @@ $script:AzlPipelineVariable = @(
     [pscustomobject]@{ Name = 'AZL_RUNNER_LABEL'; Role = 'runner label'; Key = 'devops.pipelines.runner_label'; Platforms = @('github', 'gitlab'); AzureDevOps = '' }
     # Schema 5.6.28: GitHub selects a self-hosted runner by its OS label too (runs-on: [self-hosted, <os>, <label>]).
     [pscustomobject]@{ Name = 'AZL_RUNNER_OS'; Role = 'runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
+    # The runner of the OS configuration when it runs through Ansible (input with_ansible of os-configuration.yml and deploy-cluster.yml). Set only when
+    # devops.pipelines.ansible_runner_label is in the file; without it the general runner does it.
+    [pscustomobject]@{ Name = 'AZL_ANSIBLE_RUNNER_LABEL'; Role = 'Ansible runner label'; Key = 'devops.pipelines.ansible_runner_label'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ANSIBLE_RUNNER_OS'; Role = 'Ansible runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
+    # Zero touch provisioning (pipelines/github-actions/ztp.yml): its own Windows runner, its approval environment and the azurelocal-ztp
+    # code it checks out. Set only when devops.pipelines.environments.ztp or ztp_runner_label is in the file.
+    [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_ZTP'; Role = 'ZTP reinstall approval environment'; Key = 'devops.pipelines.environments.ztp'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_RUNNER_LABEL'; Role = 'ZTP runner label'; Key = 'devops.pipelines.ztp_runner_label'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_RUNNER_OS'; Role = 'ZTP runner OS label'; Key = 'devops.runners[].os_type'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_REPOSITORY'; Role = 'azurelocal-ztp repository'; Key = 'devops.pipelines.ztp_repository'; Platforms = @('github'); AzureDevOps = '' }
+    [pscustomobject]@{ Name = 'AZL_ZTP_REF'; Role = 'azurelocal-ztp branch, tag or commit'; Key = 'devops.pipelines.ztp_ref'; Platforms = @('github'); AzureDevOps = '' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_OS_CONFIGURATION'; Role = 'OS configuration approval environment'; Key = 'devops.pipelines.environments.os_configuration'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE'; Role = 'storage wipe approval environment'; Key = 'devops.pipelines.environments.os_configuration_clear_storage'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
     [pscustomobject]@{ Name = 'AZL_ENVIRONMENT_ARM_DEPLOYMENT'; Role = 'ARM deployment approval environment'; Key = 'devops.pipelines.environments.arm_deployment'; Platforms = @('github', 'gitlab', 'azure_devops'); AzureDevOps = 'Template' }
@@ -1122,8 +1143,10 @@ function Get-AzlCicdPipelineInput {
         Reads devops.pipelines (runner_label, environments.*, infrastructure_file, handoff_path, tool_versions.*), devops.authentication.method,
         devops.repository.default_branch, deployment.validate_timeout_minutes and deploy_timeout_minutes, and the general runner
         (devops.runners[]: os_type, pool, admin_ssh_public_key), and checks them against what the other tasks create: runner_label must be one
-        of the labels of the general (Linux) runner, and every environment must be an entry of devops.environments[] with approval_required
-        true. A key with a registry default gives its default. Returns nothing for a key that is not set and has no default.
+        of the labels of the general (Linux) runner, and every environment must be an entry of devops.environments[] that states approval_required:
+        true (the jobs wait for the approvers), or false in so many words (an unattended run: the jobs of that environment start at once, and
+        the task warns). An entry without the key is refused, so nobody gets an unattended deployment by leaving a line out. A key with a
+        registry default gives its default. Returns nothing for a key that is not set and has no default.
         GitHub and GitLab take the values as variables (Name). Azure DevOps takes the same names as compile-time variables of
         pipelines/azure-devops/variables/pipeline-settings.yml (Settings: the pool, the service connection, the variable group and the file paths) and of
         approval-environments.yml (Template: the approval environments), which Export-AzlCicdPipelineSetting writes, or from the variable group (Group).
@@ -1135,6 +1158,8 @@ function Get-AzlCicdPipelineInput {
     $found = [System.Collections.Generic.List[object]]::new()
     $general = @($Settings.Runners | Where-Object { $_.OsType -eq 'linux' -and $_.Purpose -eq 'general' }) | Select-Object -First 1
     $pipelines = $Settings.Pipelines
+    $ztpRunner = @($Settings.Runners | Where-Object { $_.Purpose -eq 'ztp' }) | Select-Object -First 1
+    $ansibleRunner = @($Settings.Runners | Where-Object { $pipelines.AnsibleRunnerLabel -and $pipelines.AnsibleRunnerLabel -in @($_.Labels) }) | Select-Object -First 1
     foreach ($variable in $script:AzlPipelineVariable) {
         if ($Settings.Platform -notin $variable.Platforms) { continue }
         $role = $variable.Key -replace '^devops\.pipelines\.(environments\.)?', ''
@@ -1149,9 +1174,13 @@ function Get-AzlCicdPipelineInput {
         }
         $value = switch ($variable.Key) {
             'devops.pipelines.runner_label' { $pipelines.RunnerLabel }
-            'devops.runners[].os_type' { if ($general) { $general.OsType } }
+            'devops.runners[].os_type' { if ($variable.Name -eq 'AZL_ANSIBLE_RUNNER_OS') { if ($ansibleRunner) { $ansibleRunner.OsType } } elseif ($variable.Name -eq 'AZL_ZTP_RUNNER_OS') { if ($pipelines.ZtpRunnerLabel -and $ztpRunner) { $ztpRunner.OsType } } elseif ($general) { $general.OsType } }
             'devops.pipelines.infrastructure_file' { $pipelines.InfrastructureFile }
             'devops.pipelines.handoff_path' { $pipelines.HandoffPath }
+            'devops.pipelines.ansible_runner_label' { $pipelines.AnsibleRunnerLabel }
+            'devops.pipelines.ztp_runner_label' { $pipelines.ZtpRunnerLabel }
+            'devops.pipelines.ztp_repository' { if ($pipelines.ZtpRunnerLabel) { $pipelines.ZtpRepository } }
+            'devops.pipelines.ztp_ref' { if ($pipelines.ZtpRunnerLabel) { $pipelines.ZtpRef } }
             'devops.authentication.method' { $Settings.Authentication.Method }
             'devops.repository.default_branch' { $Settings.Repository.DefaultBranch }
             { $_ -in 'deployment.validate_timeout_minutes', 'deployment.deploy_timeout_minutes' } {
@@ -1171,10 +1200,20 @@ function Get-AzlCicdPipelineInput {
         if ($variable.Key -eq 'devops.pipelines.runner_label') {
             if (-not $general -or $value -notin @($general.Labels)) { throw "devops.pipelines.runner_label '$value' is not an entry of devops.runners[].labels of the general (Linux) runner. The runner registers with its labels; a label it does not have never matches a job." }
         }
+        elseif ($variable.Key -eq 'devops.pipelines.ansible_runner_label') {
+            if (-not $ansibleRunner -or $ansibleRunner.OsType -ne 'linux') { throw "devops.pipelines.ansible_runner_label '$value' is not an entry of devops.runners[].labels of a runner with os_type linux. Ansible does not run on Windows." }
+        }
+        elseif ($variable.Key -eq 'devops.pipelines.ztp_runner_label') {
+            if (-not $ztpRunner -or $value -notin @($ztpRunner.Labels)) { throw "devops.pipelines.ztp_runner_label '$value' is not an entry of devops.runners[].labels of the ztp runner (purpose ztp)." }
+        }
         elseif ($variable.Key -like 'devops.pipelines.environments.*') {
             $environment = $Settings.Environments | Where-Object { $_.Name -eq $value } | Select-Object -First 1
             if (-not $environment) { throw "$($variable.Key) '$value' is not the name of an entry of devops.environments[]." }
-            if (-not $environment.ApprovalRequired) { throw "$($variable.Key) '$value' is an environment without approval_required. The pipeline's approval gate would not hold anything." }
+            if (-not $environment.ApprovalRequired) {
+                # Unattended is a choice, never a default: the file must say approval_required: false. Then the jobs of this environment run without waiting.
+                if (-not $environment.ApprovalStated) { throw "$($variable.Key) '$value' is an environment without approval_required. Set approval_required: true with approvers (the jobs wait for them), or approval_required: false to say that the jobs of this environment run unattended." }
+                Write-AzlCicdLog "$($variable.Key) '$value' has approval_required: false. Its jobs do not wait for a person: starting the run is the only approval (unattended)." -Level WARN
+            }
         }
         $reference = [string]$value -match '^(keyvault|env|file|command)://'
         if ($reference -and $variable.Key -ne 'devops.runners[].admin_ssh_public_key') { throw "$($variable.Key) is a secret reference; it must be a value." }

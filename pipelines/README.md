@@ -51,8 +51,133 @@ toolkit and nothing else.
 | OS configuration (phase 03) | `Invoke-AzureLocalOsConfiguration.ps1` | `os-configuration.yml` | `os-configuration.gitlab-ci.yml` | `os-configuration.yml` |
 | Pre-cluster verification (the gate) | `Invoke-AzureLocalPreClusterVerification.ps1` | `pre-cluster-verification.yml` | `stages/pre-cluster-verification.yml` | `pre-cluster-verification.yml` |
 | ARM Validate and Deploy | `Invoke-AzureLocalArmDeployment.ps1` | `arm-deployment.yml` | `stages/arm-deployment.yml` | `arm-deployment.yml` |
+| Cluster deployment with Terraform (instead of the row above) | `Invoke-AzureLocalTerraformDeployment.ps1` | `terraform-cluster-deployment.yml` | not built | not built |
 | Post-deployment (phase 06, the eleven tasks in one run) | `Invoke-AzureLocalPostDeployment.ps1` | `post-deployment.yml` | `stages/post-deployment.yml` | `post-deployment.yml` |
 | Terraform foundation and Ansible configuration (the older chain, below) | Terraform, `ansible-playbook` | `azure-local-deploy.yml` | `.gitlab-ci.yml` with `stages/*.yml` | `azure-local-deploy.yml` |
+
+### One run for all stages (GitHub Actions)
+
+`deploy-cluster.yml` runs the stages in one run by calling their workflow files, so there is one **Run workflow** and no run ID is typed.
+There is no GitLab or Azure DevOps file for it yet ([PARITY.md](PARITY.md) says what is built on which platform).
+
+| Job on the run page | Stage | Workflow it calls |
+| --- | --- | --- |
+| 0 Plan the run | reads the infrastructure file, works out which stages run, changes nothing | (its own job) |
+| 1 Install the operating system (zero touch provisioning) | `ztp` | `ztp.yml` |
+| 2 Configure the operating system | `os-configuration` | `os-configuration.yml` |
+| 3 Check the machines before the cluster is deployed | `pre-cluster-verification` | `pre-cluster-verification.yml` |
+| 4 Deploy the cluster (Validate, then Deploy) | `cluster-deployment` | `arm-deployment.yml`, or `terraform-cluster-deployment.yml` when `deployment_engine` is `terraform` |
+| 5 Post-deployment | `post-deployment` | `post-deployment.yml` |
+
+The choices of a run, all with a default:
+
+| Input | Choices | Default | What it does |
+| --- | --- | --- | --- |
+| `mode` | `Plan`, `Deploy` | `Plan` | `Plan` runs the plan of every stage in the range and changes nothing ([what it cannot check](#a-plan-that-starts-from-bare-metal) when the run also installs the machines). `Deploy` does the work. |
+| `start_at` | `first`, or a stage | `first` | The stage the run starts at. `first` is the first stage that applies to the infrastructure file. |
+| `stop_after` | a stage | `cluster-deployment` | The last stage of the run. The default stops when the cluster is deployed. |
+| `ztp_from` | `Resolve`, `none`, or a step of zero touch provisioning | `Resolve` | `Resolve` installs from the first step. `none` continues where a stopped run ended. |
+| `deployment_engine` | `arm`, `terraform` | `arm` | What deploys the cluster in stage 4: Microsoft's ARM template, or Terraform with the same checks and values ([below](#cluster-deployment-with-terraform)). |
+| `with_ansible` | on, off | off | On: the OS configuration runs through the Ansible playbook, on the Ansible runner (below). Off: the same script runs on the general runner. |
+| `approved_bootstrap` | on, off | off | Approves the one-time WinRM bootstrap of the OS configuration for this run. |
+| `confirm_wipe_deployed_cluster` | on, off | off | Lets the storage wipe of the OS configuration touch disks that hold the storage pool of an earlier cluster, for this run. It has an effect only when `os_configuration.clear_storage` is true. Nodes that were installed again can still hold that pool. |
+| `resume`, `acknowledge_known_issues` | | off, empty | For a new run after a cluster deployment that failed. |
+
+So "only zero touch provisioning" is `start_at` `ztp` and `stop_after` `ztp`; "the operating system is already installed" is `start_at`
+`os-configuration`; and any one stage runs alone when both name it. The stages, their order and the condition of each
+(zero touch provisioning runs when `scenario.os_install` is `simplified`) are one table, `scripts/common/pipeline/PipelineStages.psd1`, read by
+`scripts/common/pipeline/Resolve-AzlPipelineStage.ps1`. Job 0 prints the answer as a table on the run page. A start after the stop, or a start
+at a stage that does not apply to the file, fails job 0 and nothing else runs.
+
+**Files between stages.** In mode `Deploy` a stage reads what the stage before it published (`ztp-handoff`, `os-configuration-report`). When
+that stage is part of the run, it is read from the run. When the run starts later, job 0 finds the newest run of the repository that holds the
+artifact. The OS configuration, the pre-cluster verification and the cluster deployment all read the handoff, because it holds the name Azure gave
+each machine. The result of the pre-cluster verification is read from the run, or from the report folder of the infrastructure file
+(`deployment.pre_cluster_verification_report_directory`) when the run starts later; the cluster deployment refuses a result that is not `Pass`, is older than four hours
+or was made for another file.
+
+**A failure.** In mode `Deploy` a stage that fails stops the run. In mode `Plan` every stage still runs its plan. To go on after a failure,
+start a new run with `start_at` at the stage that failed.
+
+#### A plan that starts from bare metal
+
+A plan installs nothing. When zero touch provisioning is part of a run in mode `Plan`, the machines do not run the new operating system yet, and
+their Azure Arc machines do not exist or belong to the previous installation. The later stages then leave out only the checks that need the machines:
+
+| Stage | Checked in that plan | Not checked |
+| --- | --- | --- |
+| OS configuration | the infrastructure file; the password of `identity.local_admin.password` can be read | the connection to each machine, its Arc machine, what would change on it, the wipe list |
+| Pre-cluster verification | lists its checks, as in every plan | |
+| Cluster deployment (ARM or Terraform) | every other precondition: the resource group, the providers, the permissions, the names, the secrets, DNS, Active Directory, a leftover failed deployment; with Terraform also `terraform validate` | `ArcMachinesConnected`, `ArcMachineNaming`, `OsConfigurationConverged`, `OsBuildConsistent`; and `SbeValidatedWithSolution` when `deployment.solution_version` is not a full version such as `12.2611.1004.9` |
+| Post-deployment | the infrastructure file | the plan of its steps, which reads the cluster |
+
+The job name says that the machines are left out, and the run page lists each check that was not made with the reason. In the deployment report these
+checks are `Skipped`. A check that is made still fails the plan when it finds an error, so a green plan means that everything that can be checked
+before the installation is in order. It does not mean that the machines were checked.
+
+Nothing is left out in mode `Deploy`, or in a plan that starts after zero touch provisioning. For the full plan, install the machines first
+(`mode` `Deploy`, `start_at` and `stop_after` `ztp`), then start a run in mode `Plan` with `start_at` `os-configuration`. That run also shows the
+wipe list before anything is wiped.
+
+**Terraform, Ansible and PowerShell.** The cluster deployment stage submits Microsoft's ARM template, or runs Terraform when
+`deployment_engine` is `terraform` ([Cluster deployment with Terraform](#cluster-deployment-with-terraform)). Ansible is a choice of the OS configuration: `with_ansible` runs
+`src/ansible/playbooks/02-os-configuration.yml`, whose role starts the same script, so both ways give the same plan, wipe list and report.
+
+**The Ansible runner.** Ansible does not run on Windows, so `with_ansible` needs a self-hosted Linux runner. The variables
+`AZL_ANSIBLE_RUNNER_OS` (`linux`) and `AZL_ANSIBLE_RUNNER_LABEL` name it; task 05 sets both from `devops.pipelines.ansible_runner_label`. When they
+are not set, the general runner is used, and a Windows runner is refused in the first step. The runner needs:
+
+- the runner service registered with the label, and `git`, PowerShell 7 and the Azure CLI on the PATH of its service account;
+- `ansible-core` 2.21 or later on the same PATH (`ansible-playbook`); no collection is needed, the role uses `ansible.builtin` only;
+- the PSWSMan module and the GSSAPI NTLM library (`gss-ntlmssp`) for PowerShell remoting with Negotiate, and a route to the nodes on TCP 5985 (or 5986);
+- the repository's `src/ansible` folder in the checkout, next to `scripts/` and `config/`;
+- every file the infrastructure file names by path, readable on Linux. `hardware.sbe.bundle_path` with `delivery: winrm_copy` is such a file: a
+  Windows drive letter does not work there. An smb bootstrap (`bootstrap_transport: smb`) needs Windows.
+
+**Files on the runner.** A runner service has its own account and does not see the mapped drives of a person who signs in to the same machine. Give
+`hardware.sbe.bundle_path` a folder on the runner, or use `hardware.sbe.source_path` with a UNC path and its credential.
+
+**A run without an approval (unattended).** The one-run workflow adds no approval. Each stage binds the environment its `AZL_ENVIRONMENT_*`
+variable names. An environment with required reviewers waits for them. An environment without reviewers runs straight on: starting the run in
+mode `Deploy` is then the only approval, and that run reinstalls the machines and deploys the cluster. To set this up with the CI/CD setup,
+give the entry of `devops.environments[]` `approval_required: false`, stated explicitly: task 05 accepts it with a warning. An entry that does
+not state the key, and a variable that is empty, are still refused. GitHub offers required reviewers on a private repository only on GitHub
+Enterprise ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
+
+**The Azure sign-in in a long job.** The access token of an OIDC sign-in lasts about one hour, and the cluster deployment waits 2.5 to 3 hours
+in one job. The long steps (zero touch provisioning install, OS configuration Apply, ARM Validate and Deploy, the Terraform deployment, post-deployment Apply) import
+`scripts/common/pipeline/AzlPipelineSignIn.psm1`, which asks the platform for a new ID token and signs in again every 4 minutes while the step
+runs. `sign-in-check.yml` ("Azure sign-in check (read only)") measures it on your runner without deploying anything: it signs in, reads the
+subscription once a minute for the time you choose and writes each renewal and each read to the run page. Run it once with 200 minutes before
+the first deployment of a repository. The GitLab and Azure DevOps parts of the module are written from the platform documentation and have not
+been run.
+
+**A Windows runner and long paths.** The task folders of the toolkit are deep, and Git for Windows refuses a path longer than 260 characters
+unless `core.longpaths` is set: the checkout then fails with `Filename too long`. `deploy-cluster.yml`, the stage workflows and
+`sign-in-check.yml` set it for their own jobs through the `GIT_CONFIG_*` variables of their `env` block, so the runner needs no setup for it.
+The other GitHub workflows do not yet: on a Windows runner set it once on the machine (`git config --system core.longpaths true`).
+
+**What a run creates, and what has to exist before it.** The run does not build the landing zone or the directory. Checked against the scripts
+and templates the stages call:
+
+| Who creates it | What |
+| --- | --- |
+| Stage 1, zero touch provisioning (the ZTP template) | The site and its configuration, the edge machines, and each edge machine's delegated role on the resource group and on the vault of the provisioning password. Azure then creates the Arc machines and a managed resource group. The Azure Local resource provider's role on the resource group only when `provisioning.simplified.assign_hci_rp_role` is `true`. |
+| Stage 2, OS configuration | Nothing in Azure. With `identity.active_directory.join_options.join_timing: os_configuration` it joins the machines to the domain with the LCM user, into the OU of the file. |
+| Stage 3, pre-cluster verification | Nothing. |
+| Stage 4, cluster deployment (Microsoft's quickstart ARM template, or Terraform) | The cluster vault and the witness storage account, the Azure Local resource provider's role on the resource group, three roles for each machine's identity, the cluster, the resource bridge, the custom location, the storage paths and the infrastructure logical network. |
+| You, before the run | The resource group. The roles of the pipeline identity (and of the people who deploy) on it. The OU, the LCM user, the security groups and the DNS records of the machines. The secrets the file refers to. |
+
+Before the first run of an instance, and again after its resource group was deleted:
+
+1. Create the resource group: `scripts/deploy/02-azure-foundation/phase-01-landing-zones/full-deployment/task-03-create-resource-groups/powershell/Deploy-ResourceGroups.ps1 -InfrastructureFile <file>` (`-WhatIf` first).
+   Zero touch provisioning creates a missing group only when its identity holds Contributor on the subscription, and the roles of step 2 need the group to exist.
+2. Assign the roles on it: `scripts/deploy/02-azure-foundation/phase-03-rbac-permissions/task-02-assign-rbac-roles/powershell/Set-DeploymentRoleAssignments.ps1 -InfrastructureFile <file> -RoleSet Deployment`
+   for the pipeline identity (`azure.automation_identity`, the default), and with `-PrincipalName` and `-PrincipalType` for each group or user that deploys. Check `-RoleSet DeploymentSubscription -WhatIf`: it is assigned on the subscription, so it outlives a deleted resource group. Whoever runs this step needs Role Based Access Control Administrator or User Access Administrator on the scope.
+3. Do not run `-RoleSet HciResourceProvider` in front of this route. The quickstart template of stage 4 creates that assignment under a name of its own (`guid('HCIRP-', resource group id, object id)`), and an assignment of the same role to the same principal under another name fails Validate with `RoleAssignmentExists`. For the same reason set `provisioning.simplified.assign_hci_rp_role: false` when stage 4 follows stage 1: the ZTP template uses the portal's name, not the quickstart template's.
+4. A cluster vault that was deleted with an earlier resource group keeps its name while it is soft-deleted. Purge it (`Get-AzKeyVault -InRemovedState`, `Remove-AzKeyVault -InRemovedState`), or give `cluster.key_vault.name` a new name. The plan of stage 4 reports a name that is not available.
+5. Prepare Active Directory and DNS: `scripts/deploy/03-onprem-readiness/phase-01-active-directory/Invoke-ActiveDirectoryPreparation.ps1 -InfrastructureFile <file>` shows what would be created and changes nothing; `-Mode Apply` creates it. It needs the ActiveDirectory and DnsServer modules, so run it on a domain controller or a management machine that has them ([Prepare Active Directory](https://learn.microsoft.com/azure/azure-local/deploy/deployment-prep-active-directory)).
+6. Give the pipeline identity a federated credential for every subject the jobs send, and prove it with `sign-in-check.yml` (5 minutes) before the first deployment. A job that binds an environment sends `<prefix>:environment:<environment>`. A job that binds none sends `<prefix>:ref:refs/heads/<branch>`: every plan job, the pre-cluster verification, the ARM preconditions and Validate, and the sign-in check. So one run needs both credentials. The prefix is `repo:<owner>/<repository>`, or, on a repository whose subject is immutable, `repo:<owner>@<owner id>/<repository>@<repository id>`: `gh api repos/<owner>/<repository>/actions/oidc/customization/sub` returns it as `sub_claim_prefix`. A sign-in that fails with `AADSTS700213` names the subject it sent. `New-AzureLocalDeploymentServicePrincipal.ps1 -CredentialType FederatedCredential -FederatedSubject <subject> -FederatedCredentialName <name>` adds one credential to the identity of the file and changes nothing else ([workload identity federation](https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust)). Task 05 of the CI/CD setup and the pipeline runner module write the first form only.
 
 After the deployment come the validation and the day 2 pipelines (stage 07 and stage 08, [below](#validation-and-day-2-stages-07-and-08)). They are
 the same shape: a read-only job first, and every job that changes the cluster (or puts load on it) behind the one approval environment of
@@ -101,7 +226,7 @@ validate → plan → deploy-foundation → configure-onprem → configure-opera
 | **Configure On-Prem** | Ansible playbooks | Self-hosted (on-prem access) |
 | **Configure Operations** | Ansible playbooks | Self-hosted |
 
-The Azure Local cluster itself is deployed by the ARM pipelines below (schema 5, one script), not by this chain. This chain is the Azure
+The Azure Local cluster itself is deployed by the ARM pipelines or the Terraform cluster workflow below, not by this chain. This chain is the Azure
 foundation (Terraform) and the Ansible plays of `src/ansible` (domain controllers 05, AD preparation 01, OS configuration 02, Arc registration
 03, monitoring 04). K7 checked every script, playbook and path it names against the toolkit: all exist, and every value comes from the variables
 task 05 sets. The chain ends at Configure Operations on every platform. D126 removed the GitLab-only Validate Deployment stage (a policy and
@@ -125,7 +250,7 @@ Terraform init takes the state from `TF_BACKEND_RG`, `TF_BACKEND_SA`, `TF_BACKEN
 
 ### GitHub Actions
 
-- **Location**: `github-actions/` (`azure-local-deploy.yml`, `os-configuration.yml`, `arm-deployment.yml`, `post-deployment.yml`, `cicd-infra.yml`, `discovery.yml`, `pre-cluster-verification.yml`, `validation.yml`, `day2-check-updates.yml`, `day2-update.yml`, `day2-node-maintenance.yml`, `day2-cluster-operations.yml`). This is the only folder of GitHub pipelines: the workflows of this repository's own CI are in `.github/workflows` (K7 removed `archive/github-actions`: see below)
+- **Location**: `github-actions/` (`azure-local-deploy.yml`, `deploy-cluster.yml`, `ztp.yml`, `os-configuration.yml`, `arm-deployment.yml`, `terraform-cluster-deployment.yml`, `post-deployment.yml`, `cicd-infra.yml`, `discovery.yml`, `pre-cluster-verification.yml`, `validation.yml`, `day2-check-updates.yml`, `day2-update.yml`, `day2-node-maintenance.yml`, `day2-cluster-operations.yml`). This is the only folder of GitHub pipelines: the workflows of this repository's own CI are in `.github/workflows` (K7 removed `archive/github-actions`: see below)
 - **Features**: environment protection rules, OIDC sign-in (no client secret), artifact passing
 - **Copy to**: `.github/workflows/` in your repository
 
@@ -258,6 +383,33 @@ Deploy. Guide: [docs/arm-deployment-guide.md](../docs/arm-deployment-guide.md).
 - **GitHub Actions**: `github-actions/arm-deployment.yml` (the environment of `AZL_ENVIRONMENT_ARM_DEPLOYMENT`)
 - **GitLab CI**: `gitlab/stages/arm-deployment.yml` (declares its own stages; include it from a pipeline of its own)
 - **Azure DevOps**: `azure-devops/arm-deployment.yml` (the environment named by the variable `AZL_ENVIRONMENT_ARM_DEPLOYMENT` of `azure-devops/variables/approval-environments.yml`, with an Approvals check; while it is empty, a Deploy fails in the stage `ApprovalEnvironmentNotSet` and nothing is changed)
+
+## Cluster deployment with Terraform
+
+`github-actions/terraform-cluster-deployment.yml` deploys the cluster with `src/terraform/environments/azure-local-cluster` instead of the ARM template. It
+runs `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalTerraformDeployment.ps1`, which first runs the ARM script without
+submitting anything: the checks, the refusals and the values are the ones of the ARM route. It deploys the cluster only; post-deployment creates the
+logical networks and the images. There is no GitLab or Azure DevOps file for it. Run it alone, or through `deploy-cluster.yml` with `deployment_engine`
+`terraform`. Use one engine for a cluster.
+
+| Job | What it does |
+| --- | --- |
+| 4.1 plan | The checks, the Terraform variables and `terraform validate`. Changes nothing and does not read the state. Always runs; the approver reads its summary |
+| 4.2 deploy | Only for `mode` `ValidateAndDeploy`, behind the environment of `AZL_ENVIRONMENT_ARM_DEPLOYMENT`. `terraform apply` sends the validation, waits for it, then sends the deployment (about three hours). There is no approval between the two |
+
+The inputs are those of `arm-deployment.yml`: the run IDs or paths of the OS configuration report, the ZTP handoff and the pre-cluster verification result,
+`mode` (`Plan` or `ValidateAndDeploy`), `resume` and `acknowledge_known_issues`. It needs, besides what the ARM route needs:
+
+- **The state storage.** `devops.state` in the infrastructure file names the storage account, its resource group and the container. The account must exist
+  before the deploy job (`src/terraform/backend` creates it), and the pipeline identity needs Storage Blob Data Contributor on the container. Without
+  `devops.state` the deploy job refuses and changes nothing.
+- **A private state.** The state holds the two deployment passwords and the key of the witness storage account. Give nobody else access to the container.
+  The plan file holds them too: the script deletes it and the workflow does not publish it.
+- **`AZL_TERRAFORM_VERSION`** (`devops.pipelines.tool_versions.terraform`), 1.16 or later.
+
+A design the module does not deploy is refused with the reason: local identity, SAN, rack aware, DHCP on the infrastructure network, no cloud witness, fixed
+storage addresses, and partner credentials of the Solution Builder Extension. Use the ARM route for those. The workflow has never deployed a cluster: run it
+on a test cluster first.
 
 ## Post-deployment (phase 06, the eleven tasks in one run)
 
@@ -421,7 +573,7 @@ Azure DevOps refuses to compile a pipeline with an empty pool, so nothing runs u
 | --- | --- | --- |
 | `AZL_ENVIRONMENT_OS_CONFIGURATION` | `devops.pipelines.environments.os_configuration` | `os-configuration.yml`, stage `Apply` |
 | `AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE` | `devops.pipelines.environments.os_configuration_clear_storage` | `os-configuration.yml`, stage `ConfirmStorageWipe` |
-| `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | `devops.pipelines.environments.arm_deployment` | `arm-deployment.yml`, stage `Deploy`; `pre-cluster-verification.yml`, stage `VerifyWithChanges` |
+| `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | `devops.pipelines.environments.arm_deployment` | `arm-deployment.yml`, stage `Deploy`; `terraform-cluster-deployment.yml`, job `deploy`; `pre-cluster-verification.yml`, stage `VerifyWithChanges` |
 | `AZL_ENVIRONMENT_CICD_INFRA` | `devops.pipelines.environments.cicd_infra` | `cicd-infra.yml`, stage `Apply` (when `apply` is on) |
 | `AZL_ENVIRONMENT_TERRAFORM_DEPLOYMENT` | `devops.pipelines.environments.terraform_deployment` | `azure-local-deploy.yml`, stages `DeployFoundation`, `ConfigureOnPrem` and `ConfigureOperations` |
 | `AZL_ENVIRONMENT_OPERATIONS` | `devops.pipelines.environments.operations` | `day2-update.yml`, `day2-node-maintenance.yml` and `day2-cluster-operations.yml`, stage `Apply`; `validation.yml`, stage `StoragePerformance`; `post-deployment.yml`, stage `Apply` |
@@ -431,7 +583,7 @@ The parameters left are choices of one run (mode, nodes, steps, resume, an artif
 safe choice (`Plan`, `all`, `false`, `none`); only the node has no default. The Azure DevOps pipelines are started by hand, like the same pipelines on
 GitHub and GitLab.
 
-Each environment is an entry of `devops.environments[]` with `approval_required: true`; task 05 stops when a name is not.
+Each environment is an entry of `devops.environments[]` that states `approval_required`: `true` with approvers, or `false`, stated explicitly, for jobs that do not wait for a person (task 05 warns). Task 05 stops when a name is not an entry or the entry does not state the key.
 
 **An empty environment variable refuses to run, on every platform.** A job that names an environment through a variable (GitHub: `environment: ${{ vars.AZL_ENVIRONMENT_* }}`, GitLab: `environment:name: $AZL_ENVIRONMENT_*`) runs with no environment, and so with no approval, when the variable is empty. So every job that changes something has the same guard as the Azure DevOps stage `ApprovalEnvironmentNotSet`: on GitHub its `if` carries `&& vars.AZL_ENVIRONMENT_X != ''` and the job `approval-environment-not-set` runs instead (its `if` is the same condition with `== ''`); on GitLab its rule carries `&& $AZL_ENVIRONMENT_X != null && $AZL_ENVIRONMENT_X != ""` and a job named `<pipeline>-approval-environment-not-set` has the opposite rule. The refusal job writes one error that names the variable and its `devops.pipelines.environments.*` key, exits 1 and sends nothing to any machine. `tests/pipelines/ApprovalEnvironmentPipelines.Tests.ps1` checks every GitHub and GitLab job that binds an `AZL_ENVIRONMENT_*` variable.
 

@@ -39,6 +39,8 @@ Import-Module ([IO.Path]::Combine($script:Here, 'AzlArmDeploymentRun.psm1'))
 Import-Module ([IO.Path]::Combine($script:Here, 'AzlPreClusterGate.psm1'))
 Import-Module ([IO.Path]::Combine($script:Common, 'node-configuration', 'AzlNodeTransport.psm1'))
 Import-Module ([IO.Path]::Combine($script:Common, 'node-configuration', 'AzlRemoting.psm1'))
+Import-Module ([IO.Path]::Combine($script:Common, 'remoting', 'AzlRemotingProfile.psm1'))
+Import-Module ([IO.Path]::Combine($script:Common, 'remoting', 'AzlRemotingSession.psm1'))
 
 $script:Learn = 'https://learn.microsoft.com/en-us/azure/azure-local'
 $script:View = 'view=azloc-2611'
@@ -899,6 +901,7 @@ function Invoke-AzlPclCheckSet {
             $final = [pscustomobject]@{
                 Id = $def.Id; Category = $def.Category; Title = $def.Title; Source = $def.Source; Status = [string]$r.Status; Node = [string]$r.Node
                 Message = (Hide-AzlPclSecret $message); Remedy = (Hide-AzlPclSecret ([string]$r.Remedy)); Blocking = [bool]$blocking; Accepted = [bool]$isAccepted
+                NonBlocking = [bool](($r.Status -eq 'Skipped') -and -not $blocking -and -not $isAccepted)
                 Details = @($r.Details | ForEach-Object { Hide-AzlPclSecret ([string]$_) })
             }
             $all.Add($final)
@@ -949,6 +952,8 @@ function Invoke-AzlPreClusterVerification {
         [switch]$AllowRevalidate
     )
     $script:Secrets.Clear()
+    # TrustedHosts of this machine is touched only in a real run (no -Adapter), or in the store a test gives.
+    $trustedStore = if ($null -eq $Adapter) { Get-AzlTrustedHostsStore } elseif ($Adapter.Contains('TrustedHostsStore')) { $Adapter['TrustedHostsStore'] } else { $null }
     # No -Adapter: the engine builds everything. A table the caller gives holds only what the caller wants to replace (a test's fakes).
     if ($null -eq $Adapter) { $Adapter = [ordered]@{} }
     # Who supplied what decides who wins: a member the caller gave (a test's fake) beats the engine's, which beats a module's default.
@@ -1052,7 +1057,18 @@ function Invoke-AzlPreClusterVerification {
         $runCompleted = $false
         try {
         # The Environment Checker is part of the Azure Local image. The gate never installs or removes it on a node.
-            $results = @(Invoke-AzlPclCheckSet -Ctx $ctx -Run $runState -Definition $selected -Accepted $accepted)
+            # This machine reaches a node by its address, which WinRM refuses over HTTP unless TrustedHosts names it. The OS configuration sets that and puts the
+            # old value back when it ends, so this run does the same, with the same policy (os_configuration.remoting and the environment class).
+            $trustedSession = $null
+            if ($trustedStore -and $trustedStore.Supported) {
+                try {
+                    $remotingProfile = Resolve-AzlRemotingProfile -Infrastructure $infra -Override (ConvertTo-AzlRemotingProfileOverride -Setting $(if ($remotingRaw) { @{ remoting = $remotingRaw } } else { @{} }))
+                    $trustedSession = Set-AzlTrustedHostsPolicy -RemotingProfile $remotingProfile -Address @($remotingProfile.TrustedHosts.Addresses) -Store $trustedStore -Confirm:$false
+                }
+                catch { Write-Warning "TrustedHosts of this machine was not set ($($_.Exception.Message)). The checks that read a node are Skipped if WinRM needs it." }
+            }
+            try { $results = @(Invoke-AzlPclCheckSet -Ctx $ctx -Run $runState -Definition $selected -Accepted $accepted) }
+            finally { if ($trustedSession) { try { $null = Restore-AzlTrustedHostsPolicy -Session $trustedSession -Store $trustedStore -Confirm:$false } catch { Write-Warning "TrustedHosts was not restored: $($_.Exception.Message)" } } }
 
         # ---- the switch port checklist: what the file expects on each switch port (the gate cannot read a switch)
         $checklist = [System.Collections.Generic.List[object]]::new()
@@ -1074,7 +1090,7 @@ function Invoke-AzlPreClusterVerification {
             switchPortChecklist = @($checklist)
             modules = @($extension.Modules | ForEach-Object { [ordered]@{ name = $_.Name; checks = $_.Checks; error = $_.Error } })
             categories = [ordered]@{}
-            checks = @($results | ForEach-Object { [ordered]@{ checkId = $_.Id; category = $_.Category; title = $_.Title; status = $_.Status; node = $_.Node; message = $_.Message; remedy = $_.Remedy; source = $_.Source; blocking = $_.Blocking; accepted = $_.Accepted; details = @($_.Details) } })
+            checks = @($results | ForEach-Object { [ordered]@{ checkId = $_.Id; category = $_.Category; title = $_.Title; status = $_.Status; node = $_.Node; message = $_.Message; remedy = $_.Remedy; source = $_.Source; blocking = $_.Blocking; nonBlocking = $_.NonBlocking; accepted = $_.Accepted; details = @($_.Details) } })
         }
         foreach ($cat in $script:CategoryNames) {
             $inCat = @($results | Where-Object { $_.Category -eq $cat })

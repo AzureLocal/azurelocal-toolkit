@@ -78,13 +78,15 @@ Describe 'GitHub Actions: runner labels and environment names come from the vars
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
             $j = $doc['jobs'][$job]
+            # A job that calls another workflow of the folder has no runner of its own: the called file is checked by this same test.
+            if ($j.Contains('uses')) { [string]$j['uses'] | Should -Match '^\./\.github/workflows/[a-z0-9-]+\.yml$' -Because "$job"; continue }
             $on = $j['runs-on']
             if ($on -is [System.Collections.IList]) {
                 $on[0] | Should -Be 'self-hosted' -Because "$job lists self-hosted first"
                 $dynamic = @($on | Where-Object { $_ -like '${{*' })
                 $dynamic.Count | Should -Be 2 -Because "$job selects the runner by its OS (devops.runners[].os_type) and its label (devops.pipelines.runner_label)"
-                $dynamic[0] | Should -Match 'vars\.AZL_RUNNER_OS'
-                $dynamic[1] | Should -Match 'vars\.AZL_RUNNER_LABEL'
+                $dynamic[0] | Should -Match 'vars\.AZL_(ZTP_)?RUNNER_OS'
+                $dynamic[1] | Should -Match 'vars\.AZL_(ZTP_)?RUNNER_LABEL' # ztp.yml runs on the runner with purpose ztp
                 @($on | Where-Object { $_ -notlike '${{*' -and $_ -ne 'self-hosted' }) | Should -BeNullOrEmpty -Because "$job names no label of its own (self-hosted is GitHub's own label; the OS label is AZL_RUNNER_OS)"
             }
             else {

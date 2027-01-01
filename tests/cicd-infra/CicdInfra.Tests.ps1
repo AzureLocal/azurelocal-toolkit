@@ -616,11 +616,39 @@ Describe 'Task 05: the runner label and approval environments of the pipelines (
         $s = Get-Settings -Change { param($d) $d.devops.pipelines.runner_label = 'not-a-label' }
         { Get-AzlCicdPipelineInput -Settings $s } | Should -Throw '*not an entry of devops.runners[[]].labels*'
     }
-    It 'refuses an environment that devops.environments does not list, or one without an approval' {
+    It 'gives the label and the OS of the Ansible runner, and nothing when the file names none' {
+        $v = Get-AzlCicdPipelineInput -Settings (Get-Settings)
+        ($v | Where-Object Name -EQ 'AZL_ANSIBLE_RUNNER_LABEL').Value | Should -Be 'azure-local'
+        ($v | Where-Object Name -EQ 'AZL_ANSIBLE_RUNNER_OS').Value | Should -Be 'linux'
+        $none = Get-AzlCicdPipelineInput -Settings (Get-Settings -Change { param($d) $d.devops.pipelines.Remove('ansible_runner_label') })
+        @($none | Where-Object Name -Like 'AZL_ANSIBLE_RUNNER_*') | Should -BeNullOrEmpty
+    }
+    It 'refuses an Ansible runner label that no runner has, or that only a Windows runner has' {
+        foreach ($label in 'not-a-label', 'azurelocal-ztp') {
+            $s = Get-Settings -Change { param($d) $d.devops.pipelines.ansible_runner_label = $label }.GetNewClosure()
+            { Get-AzlCicdPipelineInput -Settings $s } | Should -Throw '*runner with os_type linux*'
+        }
+    }
+    It 'refuses an environment that devops.environments does not list, or one whose entry does not state approval_required' {
         $s = Get-Settings -Change { param($d) $d.devops.pipelines.environments.arm_deployment = 'no-such-environment' }
         { Get-AzlCicdPipelineInput -Settings $s } | Should -Throw "*'no-such-environment' is not the name of an entry*"
-        $t = Get-Settings -Change { param($d) $d.devops.pipelines.environments.arm_deployment = 'azr-dev-us' }
+        $t = Get-Settings -Change { param($d) @($d.devops.environments | Where-Object { $_['name'] -eq 'azr-dev-us' })[0].Remove('approval_required'); $d.devops.pipelines.environments.arm_deployment = 'azr-dev-us' }
         { Get-AzlCicdPipelineInput -Settings $t } | Should -Throw '*without approval_required*'
+    }
+    It 'accepts an environment that says approval_required: false (an unattended run), and warns that its jobs do not wait' {
+        $t = Get-Settings -Change { param($d) $d.devops.pipelines.environments.arm_deployment = 'azr-dev-us' }
+        @($t.Environments | Where-Object Name -EQ 'azr-dev-us')[0].ApprovalRequired | Should -BeFalse
+        @($t.Environments | Where-Object Name -EQ 'azr-dev-us')[0].ApprovalStated | Should -BeTrue
+        $warnings = @()
+        $inputs = @(Get-AzlCicdPipelineInput -Settings $t -WarningVariable warnings -WarningAction SilentlyContinue)
+        @($inputs | Where-Object Name -EQ 'AZL_ENVIRONMENT_ARM_DEPLOYMENT')[0].Value | Should -Be 'azr-dev-us'
+        ($warnings -join ' ') | Should -Match "devops\.pipelines\.environments\.arm_deployment 'azr-dev-us' has approval_required: false"
+        ($warnings -join ' ') | Should -Match 'unattended'
+        # an environment with approval_required true is set without a warning
+        $u = Get-Settings
+        $quiet = @()
+        Get-AzlCicdPipelineInput -Settings $u -WarningVariable quiet -WarningAction SilentlyContinue | Out-Null
+        @($quiet | Where-Object { $_ -match 'unattended' }) | Should -BeNullOrEmpty
     }
     It 'a file without devops.pipelines sets no runner label or environment, and the registry defaults of the rest' {
         Start-Recording { param($f, $a) New-Out '' }

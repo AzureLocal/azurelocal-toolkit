@@ -43,7 +43,7 @@
     cluster.key_vault.soft_delete_retention_days, scenario.environment_class, landing_zone.* (management_groups[], subscriptions[], resource_groups[], networks[], connectivity, virtual_machines[]),
     operations.monitoring.*, operations.notifications.emails, security.defender_for_cloud.security_contact_email, devops.*,
     identity.active_directory.*, networking.management.*, networking.ntp_servers, networking.outbound.*, scenario.outbound_path,
-    cluster.name, nodes[].name, nodes[].management.ip_address, landing_zone.virtual_machines[] (name, hostname, role, private_ip, os,
+    cluster.name, nodes[].name, nodes[].network_adapters[].ip_address or nodes[].management.ip_address, landing_zone.virtual_machines[] (name, hostname, role, private_ip, os,
     deploy_target, dc_promotion, dsrm_password: the machines of the Ansible inventory), devops.runners[] (name, os_type, count,
     private_ips, admin_username and the settings of each runner), scenario.cloud.
 
@@ -397,6 +397,8 @@ $script:Forms = [ordered]@{
             $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0]) must be a list.")
             return [pscustomobject]@{ Found = $true; Value = @() }
         }
+        $nodes = Get-KeyValue $Infra 'nodes'
+        $portRdma = Get-AzlArmPortRdma -Nodes @(if ($nodes.Found) { $nodes.Value })
         for ($i = 0; $i -lt $v.Value.Count; $i++) {
             $item = $v.Value[$i]
             if ($item -isnot [System.Collections.IDictionary] -or
@@ -433,11 +435,11 @@ $script:Forms = [ordered]@{
                 }
             }
             if (-not $valid) { continue }
-            $result.Add([ordered]@{
-                name = Get-IacText $item['name']
-                trafficType = @($trafficTypes.ToArray())
-                adapter = @($adapters.ToArray())
-            })
+            # The same converter as the ARM route, so both send the same intent.
+            $source = @{ name = Get-IacText $item['name']; traffic = @($trafficTypes.ToArray() | ForEach-Object { $_.ToLowerInvariant() })
+                adapters = @($adapters.ToArray()); overrides = $(if ($item.Contains('overrides')) { $item['overrides'] }) }
+            try { $result.Add((ConvertTo-AzlArmIntent -Intent $source -Resolve { param($name) [string]$name } -PortRdma $portRdma)) }
+            catch { $Ctx.Errors.Add("$($Entry.Name): $($Entry.Keys[0])[$i]: $($_.Exception.Message)") }
         }
         [pscustomobject]@{ Found = $true; Value = @($result.ToArray()) }
     }
@@ -491,18 +493,18 @@ $script:Forms = [ordered]@{
             $index++
             if ($item -isnot [System.Collections.IDictionary]) { continue }
             $name = Get-IacText $item['name']
-            if ($item.Contains('arc_machine_name') -and -not (Test-Empty $item['arc_machine_name'])) {
-                $name = Get-IacText $item['arc_machine_name']
-            }
-            $address = $null
-            if ($item.Contains('management') -and $item['management'] -is [System.Collections.IDictionary] -and $item['management'].Contains('ip_address')) {
-                $address = Get-IacText $item['management']['ip_address']
-            }
+            $arcName = if ($item.Contains('arc_machine_name')) { Get-IacText $item['arc_machine_name'] } else { '' }
+            # The management port of nodes[].network_adapters, else nodes[].management: the one reader every task script uses.
+            $node = Get-AzlInfrastructureNode -Infrastructure $Infra -Name (Get-IacText $item['name']) | Select-Object -First 1
+            $address = if ($node) { $node.ManagementIp } else { $null }
             if ((Test-Empty $name) -or (Test-Empty $address)) {
-                $Ctx.Errors.Add("nodes[$index]: the Arc machine name or the management.ip_address is missing ($($Entry.Name)).")
+                $Ctx.Errors.Add("nodes[$index]: the name or the management address (network_adapters[].ip_address of the port with role management, or management.ip_address) is missing ($($Entry.Name)).")
                 continue
             }
-            $out.Add([ordered]@{ name = $name; ipv4Address = $address })
+            # The deployment gets the node name; the Arc machine is looked up by its own name, which differs after zero touch provisioning.
+            $server = [ordered]@{ name = $name; ipv4Address = $address }
+            if ($arcName) { $server.arc_machine_name = $arcName }
+            $out.Add($server)
         }
         [pscustomobject]@{ Found = ($out.Count -gt 0); Value = $out.ToArray() }
     }
@@ -556,6 +558,7 @@ $modules = [IO.Path]::Combine($repoRoot, 'scripts', 'common')
 try {
     Import-Module ([IO.Path]::Combine($modules, 'infrastructure', 'AzlInfrastructure.psm1')) -Force
     Import-Module ([IO.Path]::Combine($modules, 'cicd-infra', 'AzlCicdInfra.psm1')) -Force
+    Import-Module ([IO.Path]::Combine($modules, 'arm-deployment', 'AzlArmDeployment.psm1')) -Force
 }
 catch { Exit-Failed "Cannot load a toolkit module: $($_.Exception.Message)" }
 
@@ -720,6 +723,11 @@ function Add-BackendHcl([string]$TargetName, [string]$AreaSuffix, [string]$Folde
         if (-not $have -and $e.HasDefault) { $value = if ($e.Type -eq 'boolean') { $e.Default -eq 'true' } else { $e.Default }; $have = $true }
         if (-not $have) { $ctx.Errors.Add("$($e.Name): $($e.Keys -join ', ') is missing or empty in the file."); continue }
         if ($e.Type -eq 'boolean' -and $value -isnot [bool]) { $value = ([string]$value) -eq 'true' }
+        # One state file for each cluster: two clusters that share a state account must not share a state.
+        if ($name -eq 'key' -and $TargetName -eq 'AzureLocalCluster') {
+            $cluster = Get-KeyValue $infra 'cluster.name'
+            if ($cluster.Found -and -not (Test-Empty $cluster.Value)) { $value = ([string]$value) -replace '\.tfstate$', "-$($cluster.Value).tfstate" }
+        }
         Test-SecretReference $value $e.Name
         $lines.Add("$name = $(ConvertTo-HclValue $value)")
     }

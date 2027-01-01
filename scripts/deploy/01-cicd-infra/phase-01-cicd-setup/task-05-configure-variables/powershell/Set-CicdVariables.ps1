@@ -30,8 +30,10 @@
     cron line of day2-check-updates.yml (devops.pipelines.schedules.check_for_updates). On GitLab, which keeps a schedule in the project, it creates or
     updates the project pipeline schedule of the check for updates instead. Commit the changed files in a pull request.
 
-    A label that the general runner does not have, or an environment that devops.environments[] does not list with approval_required true, stops the
-    task before it changes anything.
+    A label that the general runner does not have, or an environment that devops.environments[] does not list, stops the task before it changes
+    anything. So does an environment whose entry does not state approval_required. approval_required: true means the jobs of that environment wait
+    for its approvers. approval_required: false, written in so many words, means an unattended run: the jobs start at once and starting the run is
+    the only approval; the task accepts it and warns.
 
     Reads the devops (including devops.pipelines, devops.state and devops.runners[]), azure, deployment, key_vaults and landing_zone sections of infrastructure.yml (schema 5).
     Idempotent: it creates what is missing and leaves the rest. -WhatIf reads what exists and

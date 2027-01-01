@@ -6,6 +6,8 @@
 #
 # Job 1 `plan` is read only. It publishes the plan report and the wipe list (which disks on which node would be wiped, when
 # os_configuration.clear_storage is true) as an artifact and in the job summary.
+# In a plan of deploy-cluster.yml that also contains zero touch provisioning (machines_not_installed), the machines do not run the new operating system yet:
+# the job then checks the infrastructure file and the local administrator password, opens no session to a machine, and says what it did not check.
 # Job 2 `confirm-storage-wipe` runs only for mode Apply when os_configuration.clear_storage is true in the master file: a second, separate
 # approval (the environment of AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE) that the reviewer gives after reading the wipe list. While that
 # variable is empty and the plan would wipe, the job storage-wipe-approval-environment-not-set fails instead and Apply does not run. The same two
@@ -19,6 +21,8 @@
 #   ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID  the app registration of azure.automation_identity, azure.tenant_id, azure.subscription_id
 #   AZL_AUTH_METHOD                   devops.authentication.method: oidc (a federated credential, no secret; the only method)
 #   AZL_RUNNER_OS, AZL_RUNNER_LABEL   devops.runners[].os_type of the general runner and devops.pipelines.runner_label
+#   AZL_ANSIBLE_RUNNER_OS, AZL_ANSIBLE_RUNNER_LABEL  only for the input with_ansible: devops.runners[].os_type of the runner that has the label
+#                                     devops.pipelines.ansible_runner_label. Not set: the general runner, which must then be a Linux one
 #   AZL_ENVIRONMENT_OS_CONFIGURATION  devops.pipelines.environments.os_configuration (the approval environment)
 #   AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE  devops.pipelines.environments.os_configuration_clear_storage (the second approval of a storage
 #                                     wipe; use different reviewers than the first environment where you can)
@@ -40,11 +44,45 @@
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_OS_CONFIGURATION is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
 # ApprovalEnvironmentNotSet of Azure DevOps. A job with an empty environment name would otherwise run with no approval.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local OS configuration
+run-name: "2 OS configuration (${{ inputs.mode }})"
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      with_ansible:
+        type: boolean
+        required: false
+        default: false
+      handoff_run_id:
+        type: string
+        required: false
+        default: ''
+      approved_bootstrap:
+        type: boolean
+        required: false
+        default: false
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      confirm_wipe_deployed_cluster:
+        type: boolean
+        required: false
+        default: false
+      machines_not_installed:  # set by deploy-cluster.yml only: mode Plan of a run that also installs the machines
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
+      with_ansible:
+        description: 'Run the OS configuration through the Ansible playbook 02-os-configuration.yml, on the runner of AZL_ANSIBLE_RUNNER_LABEL (Linux, with ansible-core and pwsh). Off: the script runs on the general runner'
+        type: boolean
+        default: false
       handoff_run_id:
         description: 'Optional: run ID of the ZTP workflow whose artifact ztp-handoff holds the handoff files (replaces AZL_HANDOFF_PATH)'
         required: false
@@ -81,6 +119,11 @@ defaults:
     shell: pwsh
 
 env:
+  # Git for Windows refuses a path longer than 260 characters unless core.longpaths is set, and the task folders of the toolkit are deep. Git reads these three
+  # variables as configuration (https://git-scm.com/docs/git-config#ENVIRONMENT), so the checkout works on a Windows runner that was not set up for long paths.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: 'core.longpaths'
+  GIT_CONFIG_VALUE_0: 'true'
   OSCONFIG_SCRIPT: scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Invoke-AzureLocalOsConfiguration.ps1
   AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
   HANDOFF_PATH: ${{ vars.AZL_HANDOFF_PATH }}
@@ -90,12 +133,23 @@ env:
 
 jobs:
   plan:
-    name: Plan (read only)
-    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    name: 2.1 Plan the OS configuration (read only${{ inputs.machines_not_installed && inputs.mode == 'Plan' && '; without the machines, they are not installed yet' || '' }})
+    runs-on: [self-hosted, "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}", "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}"]
     outputs:
       clear_storage: ${{ steps.storage.outputs.clear_storage }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Ansible has no Windows control node (https://docs.ansible.com/ansible/latest/os_guide/intro_windows.html), and the role uses the runner's own ansible-core and pwsh.
+      - name: Check that this runner can run Ansible
+        if: ${{ inputs.with_ansible }}
+        shell: pwsh
+        run: |
+          if ($IsWindows) { Write-Error 'This runner is Windows, and Ansible does not run on Windows. Register a Linux runner and set AZL_ANSIBLE_RUNNER_OS and AZL_ANSIBLE_RUNNER_LABEL (devops.pipelines.ansible_runner_label), or run with with_ansible off. Nothing was changed.' -ErrorAction Continue; exit 1 }
+          if (-not (Get-Command ansible-playbook -ErrorAction SilentlyContinue)) { Write-Error 'ansible-playbook is not on the PATH of this runner. pipelines/README.md lists what the Ansible runner needs. Nothing was changed.' -ErrorAction Continue; exit 1 }
+          ansible-playbook --version
+          exit $LASTEXITCODE
 
       - name: Fetch the ZTP handoff artifact
         if: ${{ inputs.handoff_run_id != '' }}
@@ -137,11 +191,45 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Plan
+      # Only in a plan of a run that also installs the machines. The script has no plan without the nodes, so this step makes the checks it makes before it opens
+      # a session: the infrastructure file and the password. An error in one of them fails the job. The summary step below prints what was not checked.
+      - name: Check the file and the password only (the machines are not installed yet)
+        if: ${{ inputs.machines_not_installed && inputs.mode == 'Plan' }}
         shell: pwsh
+        run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineMachinePlan.psm1
+          $check = Write-AzlPipelineOsConfigurationInputCheck -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -ReportDirectory "$env:RUNNER_TEMP/osconfig-plan"
+          foreach ($problem in $check.Problems) { Write-Error $problem -ErrorAction Continue }
+          if (-not $check.Passed) { exit 1 }
+          Write-Output 'The file and the password are in order. The machines were not checked: a plan installs nothing, so they do not run the new operating system yet.'
+
+      # with_ansible: the role azurelocal_os_configuration starts the same script, so the reports and the artifacts are the same.
+      - name: Plan the OS configuration with Ansible (playbooks/02-os-configuration.yml, phase plan)
+        if: ${{ inputs.with_ansible && !(inputs.machines_not_installed && inputs.mode == 'Plan') }}
+        shell: pwsh
+        run: |
+          $root = "$env:RUNNER_TEMP/osconfig-ansible-plan"
+          Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          $v = @{ azurelocal_os_configuration_phase = 'plan'; azurelocal_os_configuration_infrastructure_file = (Resolve-Path -LiteralPath $env:AZL_INFRASTRUCTURE_FILE).Path; azurelocal_os_configuration_report_root = $root; azurelocal_os_configuration_toolkit_root = $env:GITHUB_WORKSPACE }
+          if ($env:HANDOFF_PATH -and (Test-Path -LiteralPath $env:HANDOFF_PATH)) { $v.azurelocal_os_configuration_handoff_path = @((Resolve-Path -LiteralPath $env:HANDOFF_PATH).Path) }
+          $v | ConvertTo-Json | Set-Content -LiteralPath "$env:RUNNER_TEMP/osconfig-plan.vars.json"
+          $env:ANSIBLE_CONFIG = "$env:GITHUB_WORKSPACE/src/ansible/ansible.cfg"
+          ansible-playbook "$env:GITHUB_WORKSPACE/src/ansible/playbooks/02-os-configuration.yml" -i localhost, -e "@$env:RUNNER_TEMP/osconfig-plan.vars.json"
+          $code = $LASTEXITCODE
+          $report = Get-ChildItem -Path "$root/*/plan" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($report) { Copy-Item -LiteralPath $report.FullName -Destination "$env:RUNNER_TEMP/osconfig-plan" -Recurse -Force }
+          exit $code
+
+      - name: Plan the OS configuration (Invoke-AzureLocalOsConfiguration.ps1 -Mode Plan)
+        if: ${{ !inputs.with_ansible && !(inputs.machines_not_installed && inputs.mode == 'Plan') }}
+        shell: pwsh
+        env:
+          CONFIRM_WIPE_DEPLOYED_CLUSTER: ${{ inputs.confirm_wipe_deployed_cluster }}
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$env:RUNNER_TEMP/osconfig-plan" }
           if ($env:HANDOFF_PATH -and (Test-Path -LiteralPath $env:HANDOFF_PATH)) { $p.HandoffPath = $env:HANDOFF_PATH }
+          # The plan gets the same confirmation as the Apply: without it the disks of such a node are not on the wipe list, and the Apply refuses disks that are not on it.
+          if ($env:CONFIRM_WIPE_DEPLOYED_CLUSTER -eq 'true') { $p.ConfirmWipeDeployedCluster = $true }
           & $env:OSCONFIG_SCRIPT @p
           exit $LASTEXITCODE
 
@@ -163,10 +251,10 @@ jobs:
   # Second, explicit approval for a storage wipe. Runs only for mode Apply with os_configuration.clear_storage true in the master file, and only
   # when both approval environments are set; otherwise it is skipped. The reviewer reads the wipe list this job prints, then approves.
   confirm-storage-wipe:
-    name: Confirm storage wipe (second approval)
+    name: 2.2 Confirm the storage wipe (waits only when its environment has reviewers)
     needs: plan
     if: ${{ inputs.mode == 'Apply' && needs.plan.outputs.clear_storage == 'true' && vars.AZL_ENVIRONMENT_OS_CONFIGURATION != '' && vars.AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE != '' }}
-    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    runs-on: [self-hosted, "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}", "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}"]
     # Required reviewers on this environment are the second approval gate.
     environment: ${{ vars.AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE }}
     # Prints one file: the toolkit's limit, not a figure from Microsoft.
@@ -187,15 +275,26 @@ jobs:
           else { Write-Error 'The plan artifact has no wipe-list.txt, so there is nothing to approve. Reject this job.' -ErrorAction Continue; exit 1 }
 
   apply:
-    name: Apply (needs approval)
+    name: 2.3 Configure the operating system (changes the machines)
     needs: [plan, confirm-storage-wipe]
     # Runs after the plan, and for a storage wipe only after the second approval (a skipped confirm-storage-wipe is fine only when nothing is wiped).
     if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.mode == 'Apply' && (needs.plan.outputs.clear_storage != 'true' || needs.confirm-storage-wipe.result == 'success') && vars.AZL_ENVIRONMENT_OS_CONFIGURATION != '' }}
-    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    runs-on: [self-hosted, "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}", "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}"]
     # Required reviewers on this environment are the approval gate.
     environment: ${{ vars.AZL_ENVIRONMENT_OS_CONFIGURATION }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Ansible has no Windows control node (https://docs.ansible.com/ansible/latest/os_guide/intro_windows.html), and the role uses the runner's own ansible-core and pwsh.
+      - name: Check that this runner can run Ansible
+        if: ${{ inputs.with_ansible }}
+        shell: pwsh
+        run: |
+          if ($IsWindows) { Write-Error 'This runner is Windows, and Ansible does not run on Windows. Register a Linux runner and set AZL_ANSIBLE_RUNNER_OS and AZL_ANSIBLE_RUNNER_LABEL (devops.pipelines.ansible_runner_label), or run with with_ansible off. Nothing was changed.' -ErrorAction Continue; exit 1 }
+          if (-not (Get-Command ansible-playbook -ErrorAction SilentlyContinue)) { Write-Error 'ansible-playbook is not on the PATH of this runner. pipelines/README.md lists what the Ansible runner needs. Nothing was changed.' -ErrorAction Continue; exit 1 }
+          ansible-playbook --version
+          exit $LASTEXITCODE
 
       - name: Fetch the ZTP handoff artifact
         if: ${{ inputs.handoff_run_id != '' }}
@@ -233,12 +332,52 @@ jobs:
           name: os-configuration-plan
           path: ${{ runner.temp }}/osconfig-plan
 
-      - name: Apply
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Configure the operating system with Ansible (playbooks/02-os-configuration.yml, phase apply)
+        if: ${{ inputs.with_ansible }}
         shell: pwsh
         env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
           APPROVED_BOOTSTRAP: ${{ inputs.approved_bootstrap }}
           CONFIRM_WIPE_DEPLOYED_CLUSTER: ${{ inputs.confirm_wipe_deployed_cluster }}
         run: |
+          $root = "$env:RUNNER_TEMP/osconfig-ansible-apply"
+          Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          # approved: true is the pipeline's approval (the environment of this job); the wipe list is the one the Plan job published.
+          $v = @{ azurelocal_os_configuration_phase = 'apply'; azurelocal_os_configuration_approved = $true; azurelocal_os_configuration_infrastructure_file = (Resolve-Path -LiteralPath $env:AZL_INFRASTRUCTURE_FILE).Path; azurelocal_os_configuration_report_root = $root; azurelocal_os_configuration_toolkit_root = $env:GITHUB_WORKSPACE; azurelocal_os_configuration_approved_wipe_list = "$env:RUNNER_TEMP/osconfig-plan/wipe-list.json"; azurelocal_os_configuration_approved_bootstrap = ($env:APPROVED_BOOTSTRAP -eq 'true'); azurelocal_os_configuration_confirm_wipe_deployed_cluster = ($env:CONFIRM_WIPE_DEPLOYED_CLUSTER -eq 'true') }
+          if ($env:HANDOFF_PATH -and (Test-Path -LiteralPath $env:HANDOFF_PATH)) { $v.azurelocal_os_configuration_handoff_path = @((Resolve-Path -LiteralPath $env:HANDOFF_PATH).Path) }
+          $v | ConvertTo-Json | Set-Content -LiteralPath "$env:RUNNER_TEMP/osconfig-apply.vars.json"
+          $env:ANSIBLE_CONFIG = "$env:GITHUB_WORKSPACE/src/ansible/ansible.cfg"
+          ansible-playbook "$env:GITHUB_WORKSPACE/src/ansible/playbooks/02-os-configuration.yml" -i localhost, -e "@$env:RUNNER_TEMP/osconfig-apply.vars.json"
+          $code = $LASTEXITCODE
+          $report = Get-ChildItem -Path "$root/*/apply" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($report) { Copy-Item -LiteralPath $report.FullName -Destination "$env:RUNNER_TEMP/osconfig-apply" -Recurse -Force }
+          exit $code
+
+      - name: Configure the operating system (Invoke-AzureLocalOsConfiguration.ps1 -Mode Apply)
+        if: ${{ !inputs.with_ansible }}
+        shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
+          APPROVED_BOOTSTRAP: ${{ inputs.approved_bootstrap }}
+          CONFIRM_WIPE_DEPLOYED_CLUSTER: ${{ inputs.confirm_wipe_deployed_cluster }}
+        run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Apply'; ReportDirectory = "$env:RUNNER_TEMP/osconfig-apply"; ApprovedWipeList = "$env:RUNNER_TEMP/osconfig-plan/wipe-list.json" }
           if ($env:HANDOFF_PATH -and (Test-Path -LiteralPath $env:HANDOFF_PATH)) { $p.HandoffPath = $env:HANDOFF_PATH }
           # -ApprovedBootstrap is the pipeline approval of the one-time bootstrap: the reviewer of this job gave it by running it with the input set.
@@ -268,7 +407,7 @@ jobs:
     name: Refuse, no approval environment is set
     needs: plan
     if: ${{ inputs.mode == 'Apply' && vars.AZL_ENVIRONMENT_OS_CONFIGURATION == '' }}
-    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    runs-on: [self-hosted, "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}", "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}"]
     # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 5
     steps:
@@ -284,7 +423,7 @@ jobs:
     name: Refuse, no approval environment of the storage wipe is set
     needs: plan
     if: ${{ inputs.mode == 'Apply' && needs.plan.outputs.clear_storage == 'true' && vars.AZL_ENVIRONMENT_OS_CONFIGURATION != '' && vars.AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE == '' }}
-    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    runs-on: [self-hosted, "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}", "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}"]
     # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 5
     steps:

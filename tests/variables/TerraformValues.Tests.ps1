@@ -39,7 +39,7 @@ BeforeAll {
     # ------------------------------------------------------------------------------------------------------------------------------
     $script:LiteralException = @(
         @{ Argument = '*'; Pattern = '^(Standard|Static|Dynamic)$'; Reason = 'Public IPs of a VPN gateway, a Bastion host and a NAT gateway are Standard SKU and Static (Microsoft Learn: About active-active mode VPN gateways; About Azure Bastion configuration settings; Public IP addresses, SKU). A NIC address is Static when the file gives it, else Dynamic; a gateway''s private address is Dynamic.' }
-        @{ Argument = 'type'; Pattern = '^(Vpn|IPsec|UserAssigned)$'; Reason = 'Resource kinds the module exists to create: a VPN gateway (not ExpressRoute), the IPsec type of a site-to-site connection, the user-assigned identity the runner signs in as.' }
+        @{ Argument = 'type'; Pattern = '^(Vpn|IPsec|UserAssigned|SystemAssigned)$'; Reason = 'Resource kinds the module exists to create: a VPN gateway (not ExpressRoute), the IPsec type of a site-to-site connection, the user-assigned identity the runner signs in as, the system-assigned identity of a cluster.' }
         @{ Argument = 'vpn_type'; Pattern = '^RouteBased$'; Reason = 'Active-active and BGP need a route-based VPN (Microsoft Learn: About active-active mode VPN gateways); policy based is the legacy Basic SKU.' }
         @{ Argument = 'generation'; Pattern = '^Generation[12]$'; Reason = 'The VPN gateway generation follows the SKU (Microsoft Learn: VPN Gateway SKUs).' }
         @{ Argument = 'min_tls_version'; Pattern = '^TLS1_2$'; Reason = 'TLS 1.2 is the minimum Azure Storage supports (Microsoft Learn: Enforce a minimum required version of TLS for requests to a storage account).' }
@@ -56,6 +56,7 @@ BeforeAll {
         @{ Argument = 'principal_type'; Pattern = '^ServicePrincipal$'; Reason = 'A managed identity is a service principal in Entra ID.' }
         @{ Argument = 'skip_service_principal_aad_check'; Pattern = '^true$'; Reason = 'The identity is created in the same run and may not have replicated yet; its type is known.' }
         @{ Argument = 'name'; Pattern = '^default$'; Reason = 'A subscription has one Defender for Cloud security contact and its name is always default (Microsoft Learn: Microsoft.Security securityContacts).' }
+        @{ Argument = 'resource_provider_registrations'; Pattern = '^none$'; Reason = 'A setting of the azurerm provider, not of a deployment: the resource providers are registered and checked by the toolkit before the apply, never by Terraform on its own.' }
         @{ Argument = 'use_oidc|use_azuread_auth'; Pattern = '^true$'; Reason = 'Sign-in is by OpenID Connect or the Azure CLI session and Entra ID, never a client secret, an access key or a SAS token (the toolkit forbids a secret).' }
         @{ Argument = 'type'; Pattern = '^Microsoft\.HybridCompute/gateways@\d{4}-\d{2}-\d{2}$'; Reason = 'The Azure resource type and API version of the Arc gateway (Microsoft Learn: Microsoft.HybridCompute gateways); azurerm has no resource for it.' }
         @{ Argument = 'gatewayType'; Pattern = '^Public$'; Reason = 'The one Arc gateway type Microsoft offers.' }
@@ -66,7 +67,6 @@ BeforeAll {
         @{ Argument = 'registered'; Pattern = '^true$'; Reason = 'The module exists to register the feature.' }
         @{ Argument = '*'; Pattern = '^(Management|Compute|Storage)$'; Reason = 'The traffic type names of a network intent (Microsoft Learn: Deploy Azure Local using an Azure Resource Manager template; networkIntents trafficType).' }
         @{ Argument = '*'; Pattern = '^(Express|InfraOnly|KeepStorage)$'; Reason = 'The configurationMode values of the storage setting (Microsoft Learn: Deploy Azure Local using an Azure Resource Manager template; storage configurationMode).' }
-        @{ Argument = 'random_suffix'; Pattern = '^false$'; Reason = 'The Key Vault name from the file is used exactly as given; the module adds no random suffix (the module''s own variable).' }
         @{ Argument = '*'; Pattern = '^/providers/Microsoft\.AzureStackHCI/storageContainers/$'; Reason = 'The resource-ID path of an Azure Local storage path, joined to the cluster resource group ID (Microsoft Learn: Create logical networks for Azure Local).' }
         @{ Argument = 'response_export_values'; Pattern = '^properties\.(gatewayId|gatewayEndpoint)$'; Reason = 'The two properties of the Arc gateway the module outputs.' }
         @{ Argument = 'start_date|end_date'; Pattern = '^T00:00:00Z$'; Reason = 'A budget period starts and ends at midnight UTC; Azure takes the date as a timestamp.' }
@@ -100,6 +100,31 @@ BeforeAll {
         @{ Argument = 'id'; Pattern = '^main$'; Reason = 'The for_each key of the single NAT gateway module instance (a name inside the module, not a resource name).' }
         @{ Argument = 'sku'; Pattern = '^Basic$'; Reason = 'Basic is the default Azure Bastion SKU (Microsoft Learn: About Azure Bastion configuration settings), used only when landing_zone.connectivity.bastion.sku is empty.' }
         @{ Argument = 'create_public_ip'; Pattern = '^false$'; Reason = 'The Bastion public IP is the azurerm_public_ip of the module (Standard and Static); the AVM module must not create a second one.' }
+        # ---- azure-local-cluster module: the values of Microsoft's deployment template
+        @{ Argument = 'type'; Pattern = '^Microsoft\.(AzureStackHCI/(edgeDevices|clusters|clusters/deploymentSettings)@2025-09-15-preview|KeyVault/vaults/secrets@2023-07-01|ExtendedLocation/customLocations@2021-08-15)$'; Reason = 'The Azure resource types and API versions the cluster deployment needs: those of Microsoft''s template create-cluster (quickstarts/microsoft.azurestackhci in Azure/azure-quickstart-templates), and the custom location the deployment makes.' }
+        @{ Argument = 'resource_id'; Pattern = '^(/secrets/|/providers/Microsoft\.AzureStackHCI/edgeDevices/default)$'; Reason = 'Azure resource ID grammar: a secret of a vault, and the one edge device of an Arc machine, which is always named default.' }
+        @{ Argument = 'role_definition_id'; Pattern = '^/providers/Microsoft\.Authorization/roleDefinitions/$'; Reason = 'Azure resource ID grammar of a role definition.' }
+        @{ Argument = 'hci_rp_role|secrets_user|device_management|infra_vms'; Pattern = '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'; Reason = 'The IDs of the Azure built-in roles the template assigns, the same in every tenant (Microsoft Learn: Azure built-in roles).' }
+        @{ Argument = 'client_id'; Pattern = '^1412d89f-b8a8-4111-b4fd-e82905cbd85d$'; Reason = 'The application ID of the Microsoft.AzureStackHCI resource provider, the same in every tenant (Microsoft Learn: Deploy Azure Local using an Azure Resource Manager template).' }
+        @{ Argument = 'hvciProtection|drtmProtection|sideChannelMitigationEnforced'; Pattern = '^true$'; Reason = 'Fixed in Microsoft''s template: it has no parameter for these three security settings.' }
+        @{ Argument = 'version'; Pattern = '^10\.0\.0\.0$'; Reason = 'The version of the deployment configuration, fixed in Microsoft''s template.' }
+        @{ Argument = 'deploymentMode'; Pattern = '^(Validate|Deploy)$'; Reason = 'The two modes of a deployment request (Microsoft Learn: clusters/deploymentSettings).' }
+        @{ Argument = 'kind'; Pattern = '^HCI$'; Reason = 'The kind of the edge device, fixed in Microsoft''s template.' }
+        @{ Argument = 'method'; Pattern = '^PUT$'; Reason = 'The HTTP method that creates or updates an Azure resource.' }
+        @{ Argument = 'secret_names'; Pattern = '^(AzureStackLCMUserCredential|LocalAdminCredential|WitnessStorageKey)$'; Reason = 'The names under which the deployment looks for its three secrets, fixed in Microsoft''s template.' }
+        @{ Argument = 'contentType'; Pattern = '^Secret$'; Reason = 'The content type of the deployment secrets, fixed in Microsoft''s template.' }
+        @{ Argument = 'secretLocation'; Pattern = '^secrets/$'; Reason = 'The path of a secret in the address of its vault.' }
+        @{ Argument = 'witnessType'; Pattern = '^Cloud$'; Reason = 'The module deploys a cloud witness only; Invoke-AzureLocalTerraformDeployment.ps1 refuses a design without one.' }
+        @{ Argument = 'useDhcp'; Pattern = '^false$'; Reason = 'The module deploys fixed infrastructure addresses only; Invoke-AzureLocalTerraformDeployment.ps1 refuses a design with DHCP.' }
+        @{ Argument = 'enableStorageAutoIp'; Pattern = '^true$'; Reason = 'The module deploys automatic storage addresses only; Invoke-AzureLocalTerraformDeployment.ps1 refuses a design with fixed ones.' }
+        @{ Argument = 'azureServiceEndpoint'; Pattern = '^\.blob\.$'; Reason = 'The part of a blob address in front of the storage suffix of the cloud; the suffix is read from the account.' }
+        @{ Argument = 'enabled_for_deployment|enabled_for_disk_encryption|enabled_for_template_deployment|enable_rbac_authorization|public_network_access_enabled'; Pattern = '^true$'; Reason = 'The settings of the deployment vault, fixed in Microsoft''s template.' }
+        @{ Argument = 'purge_protection_enabled'; Pattern = '^false$'; Reason = 'Microsoft''s template sets no purge protection on the cluster vault.' }
+        @{ Argument = 'allow_nested_items_to_be_public|cross_tenant_replication_enabled'; Pattern = '^false$'; Reason = 'The witness account is read with its key by the cluster only: nothing in it is public and nothing is copied to another tenant.' }
+        @{ Argument = 'data_plane_available'; Pattern = '^false$'; Reason = 'The witness account is made through Azure Resource Manager only, as the template does, so the runner needs no route to the blob address.' }
+        @{ Argument = 'status'; Pattern = '^properties\.reportedProperties\.(validationStatus|deploymentStatus)\.status$'; Reason = 'The two properties in which Azure reports the result of the validation and of the deployment (Microsoft Learn: clusters/deploymentSettings).' }
+        @{ Argument = 'limit_at_scope'; Pattern = '^true$'; Reason = 'Azure refuses a second assignment of a role only at the same scope, so only that scope is read.' }
+        @{ Argument = 'key'; Pattern = '^url$'; Reason = 'The namespace of the name-based UUID (RFC 9562) that gives a role assignment its fixed name.' }
             # ---- pipeline-runner root (src/terraform/environments/pipeline-runner): the values are fixed by Azure, GitHub or this root's naming convention
         @{ Argument = '*'; Pattern = '^(DnsPlatformTcp|DnsPlatformUdp|HttpInternet|HttpsInternet|DenyOtherOutbound|ExtraHttps\d+)$'; Reason = 'NSG rule names of the runner subnet: the Azure platform DNS, internet HTTPS/HTTP and default-deny rules the root creates (the same names the toolkit PowerShell NSG scripts use).' }
         @{ Argument = '*'; Pattern = '^(53|80|443|4096)$'; Reason = 'Ports of the runner NSG rules: DNS 53 (Azure platform DNS), HTTP 80 and HTTPS 443 (outbound to Azure and the package feeds), 4096 the lowest priority for the default deny. Fixed by the protocols and the Azure NSG priority range.' }

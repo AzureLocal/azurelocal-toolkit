@@ -49,7 +49,7 @@ variable "identity_model" {
 
   validation {
     condition     = var.identity_model == "active_directory"
-    error_message = "The AVM cluster module 2.0.2 supports only Active Directory: domain_fqdn and adou_path are required, and it has no identity provider input. Local identity needs another route."
+    error_message = "The cluster module supports only Active Directory: domain_fqdn and adou_path are required, and it has no identity provider input. Local identity needs another route."
   }
 }
 
@@ -59,7 +59,7 @@ variable "storage_architecture" {
 
   validation {
     condition     = var.storage_architecture == "s2d"
-    error_message = "The AVM cluster module 2.0.2 has no SAN input; its storage architecture is Storage Spaces Direct."
+    error_message = "The cluster module has no SAN input; its storage architecture is Storage Spaces Direct."
   }
 }
 
@@ -79,15 +79,17 @@ variable "custom_location_name" {
 }
 
 variable "hci_resource_provider_object_id" {
-  description = "Object ID of the Azure Local resource provider service principal."
+  description = "Object ID of the Azure Local resource provider service principal. Empty looks it up in the directory."
   type        = string
+  default     = ""
 }
 
 variable "servers" {
   description = "Arc-registered servers that will form the cluster."
   type = list(object({
-    name        = string
-    ipv4Address = string
+    name             = string
+    ipv4Address      = string
+    arc_machine_name = optional(string)
   }))
 }
 
@@ -127,34 +129,43 @@ variable "ending_address" {
 }
 
 variable "network_intents" {
-  description = "One converged intent, or a Management and Compute intent plus a Storage intent."
+  description = "Network intents, one entry each, in the shape of the ARM template's intentList."
   type = list(object({
-    name        = string
-    trafficType = list(string)
-    adapter     = list(string)
+    name                               = string
+    trafficType                        = list(string)
+    adapter                            = list(string)
+    overrideVirtualSwitchConfiguration = bool
+    virtualSwitchConfigurationOverrides = object({
+      enableIov              = string
+      loadBalancingAlgorithm = string
+    })
+    overrideQosPolicy = bool
+    qosPolicyOverrides = object({
+      priorityValue8021Action_Cluster = string
+      priorityValue8021Action_SMB     = string
+      bandwidthPercentage_SMB         = string
+    })
+    overrideAdapterProperty = bool
+    adapterPropertyOverrides = object({
+      jumboPacket             = string
+      networkDirect           = string
+      networkDirectTechnology = string
+    })
   }))
 
   validation {
-    condition     = length(var.network_intents) >= 1 && length(var.network_intents) <= 2 && length([for intent in var.network_intents : intent if contains(intent.trafficType, "Management")]) == 1
-    error_message = "Provide one or two intents with exactly one Management intent. The module builds one converged intent or a Management+Compute intent plus a Storage intent."
+    condition     = length([for intent in var.network_intents : intent if contains(intent.trafficType, "Management")]) == 1
+    error_message = "Exactly one intent carries Management traffic."
   }
 
   validation {
-    condition = (
-      length(var.network_intents) == 1
-      ? alltrue([
-        for intent in var.network_intents :
-        alltrue([for traffic_type in ["Management", "Compute", "Storage"] : contains(intent.trafficType, traffic_type)])
-      ])
-      : length(var.network_intents) == 2 && length([
-        for intent in var.network_intents : intent
-        if contains(intent.trafficType, "Management") && contains(intent.trafficType, "Compute") && !contains(intent.trafficType, "Storage")
-        ]) == 1 && length([
-        for intent in var.network_intents : intent
-        if contains(intent.trafficType, "Storage") && !contains(intent.trafficType, "Management") && !contains(intent.trafficType, "Compute")
-      ]) == 1
-    )
-    error_message = "Supported shapes are one converged intent containing Management, Compute and Storage, or a Management+Compute intent plus a Storage-only intent. Management on one intent with Compute+Storage on another is not supported by the module."
+    condition     = length([for intent in var.network_intents : intent if contains(intent.trafficType, "Storage")]) == 1
+    error_message = "Exactly one intent carries Storage traffic."
+  }
+
+  validation {
+    condition     = length(flatten([for intent in var.network_intents : intent.adapter])) == length(distinct(flatten([for intent in var.network_intents : intent.adapter])))
+    error_message = "Each adapter belongs to one intent only."
   }
 }
 
@@ -270,4 +281,92 @@ variable "image_hyperv_generation" {
   description = "Hyper-V generation for Marketplace images; Azure Local Marketplace guidance lists generation-two SKUs."
   type        = string
   default     = "V2"
+}
+
+variable "drift_control_enforced" {
+  description = "Re-apply the security baseline regularly (driftControlEnforced)."
+  type        = bool
+}
+
+variable "credential_guard_enforced" {
+  description = "Credential Guard (credentialGuardEnforced)."
+  type        = bool
+}
+
+variable "smb_signing_enforced" {
+  description = "SMB signing (smbSigningEnforced)."
+  type        = bool
+}
+
+variable "smb_cluster_encryption" {
+  description = "Encrypt the SMB traffic inside the cluster (smbClusterEncryption)."
+  type        = bool
+}
+
+variable "bitlocker_boot_volume" {
+  description = "BitLocker on the OS volume (bitlockerBootVolume)."
+  type        = bool
+}
+
+variable "bitlocker_data_volumes" {
+  description = "BitLocker on the data volumes (bitlockerDataVolumes)."
+  type        = bool
+}
+
+variable "wdac_enforced" {
+  description = "Application Control (wdacEnforced)."
+  type        = bool
+}
+
+variable "streaming_data_client" {
+  description = "Telemetry to Microsoft (streamingDataClient)."
+  type        = bool
+}
+
+variable "eu_location" {
+  description = "Keep the telemetry in the European Union (euLocation)."
+  type        = bool
+}
+
+variable "episodic_data_upload" {
+  description = "Upload diagnostic data when needed (episodicDataUpload)."
+  type        = bool
+}
+
+variable "keyvault_soft_delete_retention_days" {
+  description = "Soft-delete retention of the Key Vault the deployment creates (softDeleteRetentionDays)."
+  type        = number
+}
+
+variable "storage_account_type" {
+  description = "SKU of the cloud witness storage account (storageAccountType)."
+  type        = string
+}
+
+variable "validate_timeout_minutes" {
+  description = "How long the apply waits for the validation."
+  type        = number
+}
+
+variable "deploy_timeout_minutes" {
+  description = "How long the apply waits for the deployment."
+  type        = number
+}
+
+variable "sbe_partner_info" {
+  description = "Solution Builder Extension details, as the ARM template's sbePartnerInfo. Invoke-AzureLocalTerraformDeployment.ps1 writes it. Null sends none."
+  type        = any
+  default     = null
+}
+
+variable "deployment_user_password_key_vault_id" {
+  description = "Resource ID of the Key Vault holding the deployment user password; Invoke-AzureLocalTerraformDeployment.ps1 writes it. Null looks the vault up by name in the provider's subscription."
+  type        = string
+  default     = null
+}
+
+variable "local_admin_password_key_vault_id" {
+  description = "Resource ID of the Key Vault holding the local administrator password; Invoke-AzureLocalTerraformDeployment.ps1 writes it. Null looks the vault up by name in the provider's subscription."
+  type        = string
+  default     = null
 }

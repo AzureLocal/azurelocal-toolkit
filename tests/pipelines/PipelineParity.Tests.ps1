@@ -48,11 +48,19 @@ Describe 'The generated parity table (pipelines/PARITY.md)' {
     }
     It 'every pipeline is Equal on GitHub Actions, GitLab CI and Azure DevOps, except what the owner put in future scope for Azure DevOps (named, never hidden)' {
         $rows = @((Get-Text 'pipelines/PARITY.md') -split "`r?`n" | Where-Object { $_ -match '^\| [a-z0-9-]+ \| `scripts/|^\| [a-z0-9-]+ \| `config/|^\| [a-z0-9-]+ \| none \|' })
-        $rows.Count | Should -Be 15
+        $rows.Count | Should -Be 19
         # Azure DevOps future scope (owner decision): these three pipelines have no Azure DevOps file, and azure-local-deploy does not run the Arc registration script yet.
         $futureNew = @('operational-foundations', 'testing-validation', 'handover')
+        # GitHub Actions only so far: zero touch provisioning, the cluster deployment with Terraform, the one-run cluster deployment and the sign-in check have no GitLab CI and no Azure DevOps file.
+        $githubOnly = @('terraform-cluster-deployment', 'ztp', 'deploy-cluster', 'sign-in-check')
         foreach ($r in $rows) {
             $name = ($r -split ' \| ')[0].TrimStart('|', ' ')
+            if ($githubOnly -contains $name) {
+                $r | Should -Match '\| Equal on the covered platforms \(GitLab CI, Azure DevOps: not yet covered: future scope\) \|$' -Because $name
+                (Test-Path ([IO.Path]::Combine($script:Repo, 'pipelines', 'azure-devops', "$name.yml"))) | Should -BeFalse -Because "$name is future scope on Azure DevOps"
+                (Test-Path ([IO.Path]::Combine($script:Repo, 'pipelines', 'gitlab', 'stages', "$name.yml"))) | Should -BeFalse -Because "$name is future scope on GitLab CI"
+                continue
+            }
             if ($futureNew -contains $name) {
                 $r | Should -Match '\| Equal on the covered platforms \(Azure DevOps: not yet covered: future scope\) \|$' -Because $name
                 (Test-Path ([IO.Path]::Combine($script:Repo, 'pipelines', 'azure-devops', "$name.yml"))) | Should -BeFalse -Because "$name is future scope on Azure DevOps"
@@ -64,9 +72,16 @@ Describe 'The generated parity table (pipelines/PARITY.md)' {
         }
         @($rows | Where-Object { $_ -match 'DIFFERENT' }) | Should -BeNullOrEmpty
     }
-    It 'the table names the Azure DevOps future scope explicitly' {
+    It 'the table names the Azure DevOps and GitLab CI future scope explicitly' {
         $text = Get-Text 'pipelines/PARITY.md'
         $text | Should -Match '## Azure DevOps: not yet covered \(future scope\)'
+        $text | Should -Match '## GitLab CI: not yet covered \(future scope\)'
+        foreach ($n in 'terraform-cluster-deployment', 'ztp', 'deploy-cluster', 'sign-in-check') {
+            $text | Should -Match ('- `' + $n + '`: no GitLab CI pipeline \(not yet covered: future scope\)')
+            $text | Should -Match ('- `' + $n + '`: no Azure DevOps pipeline \(not yet covered: future scope\)')
+        }
+        # what is built for the one-run deployment and the unattended run is said per platform, never implied
+        $text | Should -Match '\| One run for all stages, with start-at and stop-after \| `github-actions/deploy-cluster\.yml` \| not built \| not built \|'
         foreach ($n in 'operational-foundations', 'testing-validation', 'handover') { $text | Should -Match ('\| ' + $n + ' \| `github-actions/[^|]+\| `gitlab/[^|]+\| not yet covered: future scope \|') }
     }
     It 'lists every pipeline file: none is left out of the table' {

@@ -16,12 +16,12 @@
       "additionalProperties": false,
       "properties": {
         "schema_version": {
-          "description": "The schema version this file follows. Major 5. A minor version adds optional keys only; a major version can rename or remove keys. Each key's description says which version added it ('since'). Version history, in order: 5.2 adds nodes[].network_adapters, BIOS settings, the site IP range and the maintenance environment's network. 5.3 adds the BIOS phases (bios_during_provisioning), networking.management.static_method and provisioning_dhcp_range, nodes[].maintenance_address, provisioning.simplified.maintenance_password, and the SAN details (storage.san.array, fibre_channel and iscsi, nodes[].san); it also adds _metadata.scope: ztp for a file that holds only what azurelocal-ztp reads. 5.4 puts every azurelocal-ztp setting in this schema, so no tool keeps a key of its own: the BIOS actions ZTP derives from the hardware inventory (provisioning.simplified.isolate_san_adapters and enable_embedded_nics, nodes[].san.hbas[].type), the Azure resource choices, timeouts, retries, the USB image and the maintenance environment of simplified provisioning, and hardware.bmc.rfs_write_attribute and verify_certificate. 5.4.1 adds provisioning.simplified.timeouts.adapters_minutes. 5.4.2 adds hardware.sbe.delivery and node_pull_url (how the SBE package reaches the nodes during OS configuration). 5.4.3 adds os_configuration.clear_storage, the switch that lets the OS configuration run wipe leftover local storage. 5.4.4 adds os_configuration.network (confirm_minutes, stable_seconds: the commit-confirmed window of a guarded network change) and os_configuration.remoting with transport, bootstrap_transport and allowed_source_cidrs. 5.5 puts the CI/CD infrastructure in devops (the project, its settings, the environments, the Azure sign-in, the runners with their network and roles) and adds the domain join (identity.active_directory.domain_join_account, join_options, local_admin_members). 5.6 adds the deployment block (the timeouts, polling, approval and resume of the toolkit's Validate and Deploy run) and the remote management security profile: scenario.environment_class, the profile keys of os_configuration.remoting (allow_any_source, trusted_hosts, use_https, isolation_confirmed, certificate; bootstrap_transport also takes smb and auto) and a purpose marker on networking.logical_networks[] and networking.cluster_networks[] (the values management and oob of networking.vlans[].purpose also count). A missing scenario.environment_class means production. 5.6.1 adds identity.active_directory.security_groups[].local_groups. 5.6.2 identifies the adapters of nodes[].network_adapters[] by hardware facts (mac_address is required; port_index, pci_location, vendor, os_name_override and allowed_vlans are optional). 5.6.3 adds enabled, ip_allocation_method and nsg_name to networking.logical_networks[]. A file written for 5.6.0 stays valid: a minor version adds optional keys only, except that 5.6.2 requires the MAC of every adapter. 5.6.4 adds the SBE package as a requirement: hardware.sbe.requirement and not_applicable_reason (whether the OEM package is required, or not applicable with a reason), source_path (the share or folder where the downloaded package is available to the automation), source_username and source_password (the read credential, a Key Vault reference), and the optional package_sha256 and package_size_bytes. The build-time side-load (delivery) is unchanged and stays off by default. 5.6.5 adds landing_zone.policy (required_tags, management_group): the tag names and the management group of the Tier 1 tag policy, which the Azure Policy task assigns in audit mode. 5.6.6 adds operations.monitoring.action_group: the name of the Azure Monitor action group that the alerting task creates. 5.6.7 adds security.defender_for_cloud: the free level of Microsoft Defender for Cloud that Azure Local needs. 5.6.8 adds security.defender_for_cloud.security_contact_email. 5.6.9 adds the storage keys the volume and storage path scripts read: storage.pool, storage.csv, storage.paths and, on storage.volumes, provisioning_type, file_system, parity_percent, media_type and deduplication. 5.6.10 adds what the SAN deployment needs: networking.cluster_network_properties and, for iSCSI, storage.san.iscsi.networks, jumbo_packet and chap.mutual. 5.6.11 adds what the logical network, network security group and VM image scripts read: networking.network_security_groups (name and rules with name, priority, direction, access, protocol, source and destination address prefixes and port ranges, description), networking.logical_networks[].vm_switch_name and storage.vm_images (name, os_type, publisher, offer, sku, version, storage_path). 5.6.12 adds operations.monitoring.retention_days and removes operations.notifications.teams_webhook and operations.monitoring.health_alerts. 5.6.13 adds the secrets section (provider, file directory, command) and lets a secret reference use the env://, file:// and command:// forms besides keyvault://. 5.6.14 adds hardware.inventory (output_directory, file_name_prefix, format, timeout_seconds), which Get-HardwareInventory.ps1 reads. 5.6.15 adds what Enable-ArcSdn.ps1 reads: sdn.acknowledge_maintenance_window and sdn.acknowledge_dns_record, the rules of sdn.prefix, and sdn.dns_records (read now); it removes sdn.default_access_policy. 5.6.16 adds storage.san.luns[].unique_id (how New-SanVolume.ps1 finds the disk of a LUN) and removes security.backup_key_vault. 5.6.17 adds landing_zone.management_groups[].role and azure.automation_identity.object_id (the two keys the Terraform landing zone and identity modules need) and makes the Terraform and Ansible code readers of the file (New-IacVariableFiles.ps1). 5.6.19 adds provisioning.iso.image_uri (the address Invoke-MountGoldImageISO.ps1 gives the BMC virtual media), landing_zone.subscriptions[].billing_scope and workload, point_to_site.protocols, root_certificate_name and root_certificate, bastion.network and the nat_gateway object of landing_zone.connectivity, and a list of values for landing_zone.virtual_machines[].os. 5.6.20 adds operations.updates.install_after_deployment and operations.updates.target_version (read by Start-SolutionUpdateAfterDeployment.ps1) and removes keys that no tool read (see MIGRATION, To 5.6.20). 5.6.21 adds landing_zone.network_security_groups[] (the network security groups of the Azure landing zone networks: name and rules, created by New-LandingZoneNsg.ps1) and security.baseline_settings[] (type, name, value and acknowledge_weaker_security of the security baseline settings that Set-SecurityBaselines.ps1 changes with Set-AzsSecurity). 5.6.23 adds landing_zone.networks[].allow_forwarded_traffic, allow_gateway_transit and use_remote_gateways (the options of the virtual network peerings Deploy-VirtualNetworks.ps1 makes) and identity.active_directory.precreate_computer_objects (Set-ADConfiguration.ps1 pre-creates the computer objects of the machines and the cluster). 5.6.24 adds hardware.sbe.partner_properties[] (name and value pairs that the hardware vendor's SBE asks for; ARM partnerProperties) and hardware.sbe.partner_credentials[] (secret_name and secret: the secret that the SBE needs, which the deployment template writes into the cluster Key Vault under secret_name; secret is a reference, never the value; ARM partnerCredentiallist). 5.6.25 adds devops.pipelines.runner_label and devops.pipelines.environments.* (the runner label and the approval environment of each of the toolkit's pipelines; task 05 sets them as pipeline variables). 5.6.26 removes registry entries that only the old variables.yml layout had (environment.env_name, env_type, env_owner and env_description, site.env_name and identity.active_directory.security_groups_by_role); a file never accepted them, so a file of any 5.6 version stays valid. 5.6.27 adds devops.pipelines.service_connection and devops.pipelines.variable_group (Azure DevOps: the names of the service connection and the variable group task 05 creates and the pipelines take as run parameters); a file without them stays valid. 5.6.28 adds the keys every pipeline, Ansible role, Terraform module and config template reads instead of a value of its own (devops.pipelines.infrastructure_file, handoff_path and tool_versions, devops.state.*, devops.runners[].*, devops.runner_network.*, devops.runner_access, identity.active_directory functional levels and DNS forwarders, landing_zone connectivity, virtual machine, policy and key vault keys, security.defender_for_cloud alert keys, network_devices[] ports, MTU and HA, hardware.sbe.requirement vendor); every key is optional, so a file of any 5.6 version stays valid. 5.6.29 adds deployment.events_directory (the one folder where the toolkit runs write their event feeds and Sonar reads them); a file without it stays valid. 5.6.30 adds landing_zone.budgets[] (the Cost Management budgets that Deploy-CostBudgets.ps1 creates: name, scope, subscription, resource_group, amount, time_grain, start_date, end_date, thresholds, forecast_thresholds, contact_emails); a file without it stays valid. 5.6.31 adds operations.monitoring.action_group_enable_if_disabled (whether the alerting task enables an action group that exists but is disabled; default false, report only); a file without it stays valid. 5.6.35 adds what hardware discovery writes (owner decision O7): nodes[].bmc.mac_address, hardware.drives.capacity.model and cache.model, and hardware.boot_drives (type, count, size_gb, model); a file without them stays valid. The current version is 5.6.35.",
+          "description": "The schema version this file follows. Major 5. A minor version adds optional keys only; a major version can rename or remove keys. Each key's description says which version added it ('since'). Version history, in order: 5.2 adds nodes[].network_adapters, BIOS settings, the site IP range and the maintenance environment's network. 5.3 adds the BIOS phases (bios_during_provisioning), networking.management.static_method and provisioning_dhcp_range, nodes[].maintenance_address, provisioning.simplified.maintenance_password, and the SAN details (storage.san.array, fibre_channel and iscsi, nodes[].san); it also adds _metadata.scope: ztp for a file that holds only what azurelocal-ztp reads. 5.4 puts every azurelocal-ztp setting in this schema, so no tool keeps a key of its own: the BIOS actions ZTP derives from the hardware inventory (provisioning.simplified.isolate_san_adapters and enable_embedded_nics, nodes[].san.hbas[].type), the Azure resource choices, timeouts, retries, the USB image and the maintenance environment of simplified provisioning, and hardware.bmc.rfs_write_attribute and verify_certificate. 5.4.1 adds provisioning.simplified.timeouts.adapters_minutes. 5.4.2 adds hardware.sbe.delivery and node_pull_url (how the SBE package reaches the nodes during OS configuration). 5.4.3 adds os_configuration.clear_storage, the switch that lets the OS configuration run wipe leftover local storage. 5.4.4 adds os_configuration.network (confirm_minutes, stable_seconds: the commit-confirmed window of a guarded network change) and os_configuration.remoting with transport, bootstrap_transport and allowed_source_cidrs. 5.5 puts the CI/CD infrastructure in devops (the project, its settings, the environments, the Azure sign-in, the runners with their network and roles) and adds the domain join (identity.active_directory.domain_join_account, join_options, local_admin_members). 5.6 adds the deployment block (the timeouts, polling, approval and resume of the toolkit's Validate and Deploy run) and the remote management security profile: scenario.environment_class, the profile keys of os_configuration.remoting (allow_any_source, trusted_hosts, use_https, isolation_confirmed, certificate; bootstrap_transport also takes smb and auto) and a purpose marker on networking.logical_networks[] and networking.cluster_networks[] (the values management and oob of networking.vlans[].purpose also count). A missing scenario.environment_class means production. 5.6.1 adds identity.active_directory.security_groups[].local_groups. 5.6.2 identifies the adapters of nodes[].network_adapters[] by hardware facts (mac_address is required; port_index, pci_location, vendor, os_name_override and allowed_vlans are optional). 5.6.3 adds enabled, ip_allocation_method and nsg_name to networking.logical_networks[]. A file written for 5.6.0 stays valid: a minor version adds optional keys only, except that 5.6.2 requires the MAC of every adapter. 5.6.4 adds the SBE package as a requirement: hardware.sbe.requirement and not_applicable_reason (whether the OEM package is required, or not applicable with a reason), source_path (the share or folder where the downloaded package is available to the automation), source_username and source_password (the read credential, a Key Vault reference), and the optional package_sha256 and package_size_bytes. The build-time side-load (delivery) is unchanged and stays off by default. 5.6.5 adds landing_zone.policy (required_tags, management_group): the tag names and the management group of the Tier 1 tag policy, which the Azure Policy task assigns in audit mode. 5.6.6 adds operations.monitoring.action_group: the name of the Azure Monitor action group that the alerting task creates. 5.6.7 adds security.defender_for_cloud: the free level of Microsoft Defender for Cloud that Azure Local needs. 5.6.8 adds security.defender_for_cloud.security_contact_email. 5.6.9 adds the storage keys the volume and storage path scripts read: storage.pool, storage.csv, storage.paths and, on storage.volumes, provisioning_type, file_system, parity_percent, media_type and deduplication. 5.6.10 adds what the SAN deployment needs: networking.cluster_network_properties and, for iSCSI, storage.san.iscsi.networks, jumbo_packet and chap.mutual. 5.6.11 adds what the logical network, network security group and VM image scripts read: networking.network_security_groups (name and rules with name, priority, direction, access, protocol, source and destination address prefixes and port ranges, description), networking.logical_networks[].vm_switch_name and storage.vm_images (name, os_type, publisher, offer, sku, version, storage_path). 5.6.12 adds operations.monitoring.retention_days and removes operations.notifications.teams_webhook and operations.monitoring.health_alerts. 5.6.13 adds the secrets section (provider, file directory, command) and lets a secret reference use the env://, file:// and command:// forms besides keyvault://. 5.6.14 adds hardware.inventory (output_directory, file_name_prefix, format, timeout_seconds), which Get-HardwareInventory.ps1 reads. 5.6.15 adds what Enable-ArcSdn.ps1 reads: sdn.acknowledge_maintenance_window and sdn.acknowledge_dns_record, the rules of sdn.prefix, and sdn.dns_records (read now); it removes sdn.default_access_policy. 5.6.16 adds storage.san.luns[].unique_id (how New-SanVolume.ps1 finds the disk of a LUN) and removes security.backup_key_vault. 5.6.17 adds landing_zone.management_groups[].role and azure.automation_identity.object_id (the two keys the Terraform landing zone and identity modules need) and makes the Terraform and Ansible code readers of the file (New-IacVariableFiles.ps1). 5.6.19 adds provisioning.iso.image_uri (the address Invoke-MountGoldImageISO.ps1 gives the BMC virtual media), landing_zone.subscriptions[].billing_scope and workload, point_to_site.protocols, root_certificate_name and root_certificate, bastion.network and the nat_gateway object of landing_zone.connectivity, and a list of values for landing_zone.virtual_machines[].os. 5.6.20 adds operations.updates.install_after_deployment and operations.updates.target_version (read by Start-SolutionUpdateAfterDeployment.ps1) and removes keys that no tool read (see MIGRATION, To 5.6.20). 5.6.21 adds landing_zone.network_security_groups[] (the network security groups of the Azure landing zone networks: name and rules, created by New-LandingZoneNsg.ps1) and security.baseline_settings[] (type, name, value and acknowledge_weaker_security of the security baseline settings that Set-SecurityBaselines.ps1 changes with Set-AzsSecurity). 5.6.23 adds landing_zone.networks[].allow_forwarded_traffic, allow_gateway_transit and use_remote_gateways (the options of the virtual network peerings Deploy-VirtualNetworks.ps1 makes) and identity.active_directory.precreate_computer_objects (Set-ADConfiguration.ps1 pre-creates the computer objects of the machines and the cluster). 5.6.24 adds hardware.sbe.partner_properties[] (name and value pairs that the hardware vendor's SBE asks for; ARM partnerProperties) and hardware.sbe.partner_credentials[] (secret_name and secret: the secret that the SBE needs, which the deployment template writes into the cluster Key Vault under secret_name; secret is a reference, never the value; ARM partnerCredentiallist). 5.6.25 adds devops.pipelines.runner_label and devops.pipelines.environments.* (the runner label and the approval environment of each of the toolkit's pipelines; task 05 sets them as pipeline variables). 5.6.26 removes registry entries that only the old variables.yml layout had (environment.env_name, env_type, env_owner and env_description, site.env_name and identity.active_directory.security_groups_by_role); a file never accepted them, so a file of any 5.6 version stays valid. 5.6.27 adds devops.pipelines.service_connection and devops.pipelines.variable_group (Azure DevOps: the names of the service connection and the variable group task 05 creates and the pipelines take as run parameters); a file without them stays valid. 5.6.28 adds the keys every pipeline, Ansible role, Terraform module and config template reads instead of a value of its own (devops.pipelines.infrastructure_file, handoff_path and tool_versions, devops.state.*, devops.runners[].*, devops.runner_network.*, devops.runner_access, identity.active_directory functional levels and DNS forwarders, landing_zone connectivity, virtual machine, policy and key vault keys, security.defender_for_cloud alert keys, network_devices[] ports, MTU and HA, hardware.sbe.requirement vendor); every key is optional, so a file of any 5.6 version stays valid. 5.6.29 adds deployment.events_directory (the one folder where the toolkit runs write their event feeds and Sonar reads them); a file without it stays valid. 5.6.30 adds landing_zone.budgets[] (the Cost Management budgets that Deploy-CostBudgets.ps1 creates: name, scope, subscription, resource_group, amount, time_grain, start_date, end_date, thresholds, forecast_thresholds, contact_emails); a file without it stays valid. 5.6.31 adds operations.monitoring.action_group_enable_if_disabled (whether the alerting task enables an action group that exists but is disabled; default false, report only); a file without it stays valid. 5.6.32 adds security.telemetry.diagnostic_level and operations.security_logging. 5.6.33 adds values of _metadata.scope (the planning scopes and one scope per tool) and no key. 5.6.34 adds hardware.discovery.output_directory. 5.6.35 adds what hardware discovery writes (owner decision O7): nodes[].bmc.mac_address, hardware.drives.capacity.model and cache.model, and hardware.boot_drives (type, count, size_gb, model); a file without them stays valid. 5.6.36 adds operations.post_cluster (enabled, skip_steps, allow_node_restarts). 5.6.37 changes no key: sdn.prefix is optional and network security group rules can name a network of the file. 5.6.38 adds storage.san.iscsi.qos (enabled, priority). 5.6.39 adds azure.automation_identity.certificate_thumbprint. 5.6.40 adds identity.active_directory.join_options.node_placement. 5.6.41 adds azure.automation_identity.federated_credential and certificate, azure.arc_registration_identity and azure.role_sets. 5.6.42 adds identity.active_directory.break_glass_account. 5.6.43 adds hardware.gpu.mode. 5.6.44 adds identity.entra.pim.eligible_assignments[] and identity.entra.conditional_access.policies[]. 5.6.45 removes devops.authentication.client_secret and azure.automation_identity.client_secret (no client secret anywhere). 5.6.46 adds the scope value ad_preparation and no key. 5.6.47 adds the management_vm section and identity.active_directory.join_options.join_timing. 5.6.48 adds azure.role_sets.ztp_key_vault. 5.6.49 adds _metadata.scope estate, the sections tenant, onprem and hub_attachment, and the landing zone keys of a whole tenant. The current version is 5.6.49.",
           "type": "string",
           "pattern": "^5\\.[0-9]+\\.[0-9]+$"
         },
         "scope": {
-          "description": "Schema 5.3. full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and the sections a scenario choice makes required). ztp: a file for azurelocal-ztp on its own, with no automation after it. It holds only what ZTP reads, so the cluster deployment's sections (cluster, intents, storage, identity) are not required. Use infrastructure.ztp.example.yml to start one. To grow it into the full file, add the rest and set scope to full (or remove the key). From 5.6.33 two more kinds of scope exist. A planning scope (trailwright, surveyor) marks a whole design written by a planning tool: everything full requires is required, except the MACs of the ports (nodes[].network_adapters[].mac_address, nodes[].management.mac_address), which hardware discovery fills; set scope to full once discovery has run. A tool scope (os_configuration, deployment, cicd_infra, terraform, ansible, monitoring, discovery, ranger, beacon, s2d_cartographer, loadtools, draftsman) marks a cut that New-InfrastructureArtifacts.ps1 -Cut <tool> wrote: it holds only the keys that tool reads, and Test-InfrastructureFile.ps1 (Test-AzlInfrastructure, Import-AzlInfrastructure) checks it against schema/tools/<tool>.schema.json instead of the full schema. Every tool of _tool_catalog that has keys is a value here (the generator stops when one is missing).",
+          "description": "Schema 5.3. full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and the sections a scenario choice makes required). ztp: a file for azurelocal-ztp on its own, with no automation after it. It holds only what ZTP reads, so the cluster deployment's sections (cluster, intents, storage, identity) are not required. Use infrastructure.ztp.example.yml to start one. To grow it into the full file, add the rest and set scope to full (or remove the key). From 5.6.33 two more kinds of scope exist. A planning scope (trailwright, surveyor) marks a whole design written by a planning tool: everything full requires is required, except the MACs of the ports (nodes[].network_adapters[].mac_address, nodes[].management.mac_address), which hardware discovery fills; set scope to full once discovery has run. A tool scope (os_configuration, deployment, cicd_infra, terraform, ansible, monitoring, discovery, ranger, beacon, s2d_cartographer, loadtools, draftsman) marks a cut that New-InfrastructureArtifacts.ps1 -Cut <tool> wrote: it holds only the keys that tool reads, and Test-InfrastructureFile.ps1 (Test-AzlInfrastructure, Import-AzlInfrastructure) checks it against schema/tools/<tool>.schema.json instead of the full schema. Every tool of _tool_catalog that has keys is a value here (the generator stops when one is missing). From 5.6.49, estate marks a file for a whole tenant (tenant, landing_zone, onprem, hub_attachment, key_vaults, devops) and not for one instance: Test-InfrastructureFile.ps1 checks its keys, types, values and secret references against the full schema, and does not ask for a required key.",
           "default": "full",
           "enum": [
             "full",
@@ -40,7 +40,8 @@
             "s2d_cartographer",
             "loadtools",
             "draftsman",
-            "ad_preparation"
+            "ad_preparation",
+            "estate"
           ]
         },
         "file_version": {
@@ -453,6 +454,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "ztp_key_vault": {
+              "description": "Schema 5.6.48. Key Vault scope: the vault of provisioning.simplified.admin.password, for simplified provisioning (scenario.os_install simplified) only. Principal: azure.automation_identity. Default: Role Based Access Control Administrator, assigned with a condition: the identity can assign only that same role, only to a service principal, never to itself (Learn: Simplified machine provisioning).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }
@@ -501,6 +509,24 @@
               "$ref": "#/$defs/cidr",
               "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(/([0-9]|[12][0-9]|3[0-2]))?$"
             }
+          },
+          "public_network_access": {
+            "description": "Public network access of the vault: Enabled or Disabled. Not read by the tools yet.",
+            "type": "string",
+            "enum": [
+              "Enabled",
+              "Disabled"
+            ]
+          },
+          "build": {
+            "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+            "type": "boolean",
+            "default": true
+          },
+          "retained": {
+            "description": "The vault exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -976,7 +1002,7 @@
                   "minimum": 0
                 },
                 "rdma": {
-                  "description": "RDMA technology the port supports: none, iwarp, roce (RoCE) or roce_v2 (RoCEv2). A record of the hardware; what is sent to Azure is networking.intents[].overrides.adapter.network_direct_technology. Documentation only; not read by the tools.",
+                  "description": "RDMA technology the port supports: none, iwarp, roce (RoCE) or roce_v2 (RoCEv2), as the hardware and the switch are set up. The deployment (ARM and Terraform) sends it as the network direct technology of the intent the port is in, unless networking.intents[].overrides.adapter.network_direct_technology is set; ports of one intent that name different technologies are an error.",
                   "type": "string",
                   "enum": [
                     "none",
@@ -1298,7 +1324,7 @@
               "minimum": 0
             },
             "mode": {
-              "description": "Schema 5.6.43. How the GPUs are given to virtual machines: DDA (Discrete Device Assignment, a whole GPU to one virtual machine) or GPU-P (GPU partitioning, a GPU shared between virtual machines). Only meaningful when enabled is true; leave empty when the machines carry no GPUs. Not read by the tools yet.",
+              "description": "Schema 5.6.43. How the GPUs are given to virtual machines: DDA (Discrete Device Assignment, a whole GPU to one virtual machine) or GPU-P (GPU partitioning, a GPU shared between virtual machines). Only meaningful when enabled is true; leave empty when the machines carry no GPUs. Trailwright writes it; no toolkit script reads it yet.",
               "type": "string",
               "default": "",
               "enum": [
@@ -2665,6 +2691,11 @@
               "type": "string",
               "pattern": "^[Oo][Uu]=.+,[Dd][Cc]=.+$"
             },
+            "node_ou_path": {
+              "description": "Distinguished name of the OU for the computer objects of the nodes, when it differs from ou_path (optional; no script uses it yet). Unset: the nodes use ou_path, as before. The domain join, the checks and the deployment still work with ou_path only, also when this key is set. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^[Oo][Uu]=.+,[Dd][Cc]=.+$"
+            },
             "lcm_user": {
               "description": "The LCM deployment user, created in the OU by the AD preparation module. ARM AzureStackLCMAdminUsername and AzureStackLCMAdminPassword.",
               "type": "object",
@@ -3120,7 +3151,7 @@
               "additionalProperties": false,
               "properties": {
                 "name": {
-                  "description": "The array's name, for example its hostname in the array manager. Documentation only; not read by the tools.",
+                  "description": "The array's name, for example its hostname in the array manager. Trailwright writes it; no script reads it (documentation only).",
                   "type": "string",
                   "minLength": 1
                 },
@@ -4820,6 +4851,25 @@
                   "description": "The value of the tag.",
                   "type": "string"
                 }
+              },
+              "component": {
+                "description": "Name of the deployment component that owns the entry, when it is not the default of the section. Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "reason": {
+                "description": "Why build is false, or a remark. Not read by the tools yet.",
+                "type": "string"
+              },
+              "build": {
+                "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": true
+              },
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
               }
             },
             "required": [
@@ -5100,6 +5150,30 @@
                     "route_table": {
                       "description": "Name of the route table on the subnet.",
                       "type": "string"
+                    },
+                    "note": {
+                      "description": "A remark about the subnet. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "retained": {
+                      "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "delegation": {
+                      "description": "Service the subnet is delegated to. Not read by the tools yet.",
+                      "type": "string",
+                      "pattern": "^[A-Za-z]+\\.[A-Za-z]+/[A-Za-z]+$"
+                    },
+                    "private_endpoint_network_policies": {
+                      "description": "Which network policies (route tables, network security groups) apply to the private endpoints of the subnet. Not read by the tools yet.",
+                      "type": "string",
+                      "enum": [
+                        "Disabled",
+                        "Enabled",
+                        "NetworkSecurityGroupEnabled",
+                        "RouteTableEnabled"
+                      ]
                     }
                   },
                   "required": [
@@ -5127,6 +5201,42 @@
               },
               "use_remote_gateways": {
                 "description": "Schema 5.6.23. Whether the peerings that start in this network use the gateway of the peer (Microsoft Learn: Virtual network peering, Use remote gateways). Set it on the spokes. The peer must set allow_gateway_transit to true and have a gateway. Default false.",
+                "type": "boolean",
+                "default": false
+              },
+              "dns_servers_apply": {
+                "description": "When dns_servers is set on the network: at_creation, or after_promotion when the servers are domain controllers that are still to be built (the network uses the DNS of Azure until then). Not read by the tools yet.",
+                "type": "string",
+                "default": "at_creation",
+                "enum": [
+                  "at_creation",
+                  "after_promotion"
+                ]
+              },
+              "landing_zone": {
+                "description": "Name of the landing zone the network belongs to (an entry of landing_zone.landing_zones). Not read by the tools yet.",
+                "type": "string"
+              },
+              "purpose": {
+                "description": "What the network is for, in words. Not read by the tools yet.",
+                "type": "string"
+              },
+              "component": {
+                "description": "Name of the deployment component that owns the entry, when it is not the default of the section. Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "reason": {
+                "description": "Why build is false, or a remark. Not read by the tools yet.",
+                "type": "string"
+              },
+              "build": {
+                "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": true
+              },
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
                 "type": "boolean",
                 "default": false
               }
@@ -5246,6 +5356,37 @@
                     "destination_port_ranges"
                   ]
                 }
+              },
+              "preserve_jit_rules": {
+                "description": "true: automation keeps the just-in-time access rules that Microsoft Defender for Cloud wrote into the group. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              },
+              "component": {
+                "description": "Name of the deployment component that owns the entry, when it is not the default of the section. Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              },
+              "subnets": {
+                "description": "Subnets the group is attached to, each written <network>/<subnet>. Not read by the tools yet.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
+                }
+              },
+              "resource_group": {
+                "$ref": "#/$defs/resource_group",
+                "description": "Resource group of the resource. Not read by the tools yet."
+              },
+              "subscription": {
+                "description": "Name of the subscription that holds the resource (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                "type": "string"
               }
             },
             "required": [
@@ -5337,6 +5478,82 @@
                       "shared_key": {
                         "$ref": "#/$defs/kv_ref",
                         "description": "A Key Vault secret reference: keyvault://<vault>/<secret>. The vault must be listed in key_vaults."
+                      },
+                      "ipsec_policy": {
+                        "description": "Custom IPsec and IKE policy of the connection. One policy, as one object.",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "ike_encryption": {
+                            "description": "IKE encryption algorithm. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "ike_integrity": {
+                            "description": "IKE integrity algorithm. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "dh_group": {
+                            "description": "Diffie-Hellman group. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "ipsec_encryption": {
+                            "description": "IPsec encryption algorithm. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "ipsec_integrity": {
+                            "description": "IPsec integrity algorithm. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "pfs_group": {
+                            "description": "Perfect forward secrecy group. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "sa_lifetime_seconds": {
+                            "description": "Security association lifetime in seconds. Not read by the tools yet.",
+                            "type": "integer"
+                          },
+                          "sa_data_size_kilobytes": {
+                            "description": "Security association data size in kilobytes. Not read by the tools yet.",
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "dpd_timeout_seconds": {
+                        "description": "Dead Peer Detection timeout of the connection, in seconds. Not read by the tools yet.",
+                        "type": "integer",
+                        "minimum": 9,
+                        "maximum": 3600
+                      },
+                      "bgp": {
+                        "description": "Whether the connection runs BGP with the peer. Not read by the tools yet.",
+                        "type": "boolean"
+                      },
+                      "peer_device": {
+                        "description": "The device at the other end, in words. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "description": "Why build is false, or a remark. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "build": {
+                        "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                        "type": "boolean",
+                        "default": true
+                      },
+                      "bgp_peer_address_input": {
+                        "description": "Name of the landing_zone.inputs entry that supplies the BGP address of the peer, when peer_bgp_address is not written in the file. Not read by the tools yet.",
+                        "type": "string",
+                        "pattern": "^[A-Z][A-Z0-9_]*$"
+                      },
+                      "public_address_input": {
+                        "description": "Name of the landing_zone.inputs entry that supplies the public address of the peer, when peer_public_ip is not written in the file. Not read by the tools yet.",
+                        "type": "string",
+                        "pattern": "^[A-Z][A-Z0-9_]*$"
+                      },
+                      "site": {
+                        "description": "Name of the entry in `onprem.sites` that the connection reaches. Not read by the tools yet.",
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -5382,11 +5599,108 @@
                     "root_certificate": {
                       "$ref": "#/$defs/kv_ref",
                       "description": "Schema 5.6.19. A secret reference to the public certificate data of the root certificate (the base64 text of the .cer file, without the BEGIN and END lines), for authentication certificate. The data is public; a reference keeps the file free of a long value."
+                    },
+                    "custom_routes": {
+                      "description": "Address ranges the gateway advertises to point-to-site clients besides the networks it is attached to, in CIDR form. Not read by the tools yet.",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/cidr"
+                      }
+                    },
+                    "policy_groups": {
+                      "description": "Point-to-site policy groups: each Entra group gets its own address pool, so the address of a client says which group it is in.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "priority": {
+                            "description": "Priority of the policy group, with the lowest number taking precedence when a user belongs to several groups. Not read by the tools yet.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 65535
+                          },
+                          "is_default": {
+                            "description": "Whether this group applies to users who belong to no other group. Not read by the tools yet.",
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "name": {
+                            "description": "Name of the policy group on the gateway. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "member_name": {
+                            "description": "Name of the policy member on the gateway. Default: entra_group. An existing gateway keeps its live name. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "client_configuration_name": {
+                            "description": "Name of the client connection configuration that gives this group its pool. Default: name. An existing gateway keeps its live name. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "entra_group": {
+                            "description": "Display name of the Microsoft Entra group whose members get this pool. Not read by the tools yet.",
+                            "type": "string"
+                          },
+                          "address_pool": {
+                            "$ref": "#/$defs/cidr",
+                            "description": "Address pool of the group, in CIDR form. Not read by the tools yet."
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "audience_application": {
+                      "description": "Display name of the Microsoft Entra application that the VPN sign-in uses (authentication entra_id). Not read by the tools yet.",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "address_pool"
                   ]
+                },
+                "vpn_type": {
+                  "description": "Type of the gateway: RouteBased or PolicyBased. Not read by the tools yet.",
+                  "type": "string",
+                  "default": "RouteBased",
+                  "enum": [
+                    "RouteBased",
+                    "PolicyBased"
+                  ]
+                },
+                "retained": {
+                  "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "custom_bgp_addresses": {
+                  "description": "Azure custom APIPA BGP addresses of the gateway, each in 169.254.21.0 to 169.254.22.255. Not read by the tools yet.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^169[.]254[.](21|22)[.](25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$"
+                  }
+                },
+                "enable_bgp": {
+                  "description": "Whether the gateway runs BGP. Not read by the tools yet.",
+                  "type": "boolean"
+                },
+                "zones": {
+                  "description": "Availability zones of the gateway public IP, with all three required for a zone-redundant gateway. Not read by the tools yet.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "1",
+                      "2",
+                      "3"
+                    ]
+                  }
+                },
+                "subscription": {
+                  "description": "Name of the subscription that holds the resource (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                  "type": "string"
                 }
               },
               "required": [
@@ -5416,6 +5730,15 @@
                 },
                 "public_ip_name": {
                   "description": "Schema 5.6.28. Name of the public IP address of the Bastion host (Standard SKU, static: Microsoft Learn, About Azure Bastion configuration settings). Needed by the Terraform networking module.",
+                  "type": "string"
+                },
+                "retained": {
+                  "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "subscription": {
+                  "description": "Name of the subscription that holds the resource (an entry of landing_zone.subscriptions). Not read by the tools yet.",
                   "type": "string"
                 }
               },
@@ -5491,11 +5814,289 @@
                 "private_ip": {
                   "$ref": "#/$defs/ipv4",
                   "description": "Private address of the firewall. Documentation only; not read by the tools. A record of the landing zone design."
+                },
+                "snat_private_ranges": {
+                  "description": "The SNAT private ranges of the firewall policy. 255.255.255.255/32 makes the firewall rewrite the source of all traffic to its own address. Not read by the tools yet.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/cidr"
+                  }
+                },
+                "accepts_from": {
+                  "description": "The only source ranges the firewall admits, in CIDR form. Not read by the tools yet.",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/cidr"
+                  }
+                },
+                "public_ip_names": {
+                  "description": "Names of the firewall's public IP addresses: the data address first, then the management address (Basic needs both). Not read by the tools yet.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "policy": {
+                  "description": "Name of the firewall policy. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "network": {
+                  "description": "Name of the virtual network the firewall is in (an entry of landing_zone.networks with AzureFirewallSubnet and AzureFirewallManagementSubnet). Not read by the tools yet.",
+                  "type": "string"
+                },
+                "rule_collection_groups": {
+                  "description": "Fully expanded rule collection groups for the firewall policy.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "Name of the rule collection group. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "priority": {
+                        "description": "Evaluation priority of the rule collection group. Not read by the tools yet.",
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 65000
+                      },
+                      "rule_collections": {
+                        "description": "Rule collections in the rule collection group.",
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "description": "Name of the rule collection. Not read by the tools yet.",
+                              "type": "string"
+                            },
+                            "priority": {
+                              "description": "Evaluation priority of the rule collection. Not read by the tools yet.",
+                              "type": "integer",
+                              "minimum": 100,
+                              "maximum": 65000
+                            },
+                            "action": {
+                              "description": "Action applied to traffic that matches a rule in the collection. Not read by the tools yet.",
+                              "type": "string",
+                              "enum": [
+                                "Allow",
+                                "Deny"
+                              ]
+                            },
+                            "rules": {
+                              "description": "Network rules in the rule collection.",
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "description": "Name of the network rule. Not read by the tools yet.",
+                                    "type": "string"
+                                  },
+                                  "protocols": {
+                                    "description": "Network protocols matched by the rule. Not read by the tools yet.",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "TCP",
+                                        "UDP",
+                                        "ICMP",
+                                        "Any"
+                                      ]
+                                    }
+                                  },
+                                  "source_addresses": {
+                                    "description": "Source IPv4 addresses or CIDR ranges, with an asterisk matching any source. Not read by the tools yet.",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^(\\*|((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(/([0-9]|[12][0-9]|3[0-2]))?)$"
+                                    }
+                                  },
+                                  "destination_addresses": {
+                                    "description": "Destination IPv4 addresses or CIDR ranges, with an asterisk matching any destination. Not read by the tools yet.",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^(\\*|((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(/([0-9]|[12][0-9]|3[0-2]))?)$"
+                                    }
+                                  },
+                                  "destination_ports": {
+                                    "description": "Destination ports or port ranges, with an asterisk matching any port and required for ICMP rules. Not read by the tools yet.",
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^(\\*|[0-9]{1,5}(-[0-9]{1,5})?)$"
+                                    }
+                                  },
+                                  "description": {
+                                    "description": "Explanation of the network rule's purpose. Not read by the tools yet.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "retained": {
+                  "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "dns_proxy": {
+                  "description": "Whether the firewall policy enables DNS proxy. Not read by the tools yet.",
+                  "type": "boolean"
+                },
+                "threat_intel_mode": {
+                  "description": "Threat intelligence mode of the firewall policy. Not read by the tools yet.",
+                  "type": "string",
+                  "enum": [
+                    "Alert",
+                    "Deny",
+                    "Off"
+                  ]
+                },
+                "management_ip_configuration_name": {
+                  "description": "Name of the management IP configuration of the firewall. Default: the second of public_ip_names. An existing firewall keeps its live name. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "ip_configuration_name": {
+                  "description": "Name of the data IP configuration of the firewall. Default: the first of public_ip_names. An existing firewall keeps its live name. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "subscription": {
+                  "description": "Name of the subscription that holds the resource (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                  "type": "string"
                 }
               },
               "required": [
                 "name"
               ]
+            },
+            "expressroute": {
+              "description": "ExpressRoute gateway and circuits of the hub.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "build": {
+                  "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                  "type": "boolean",
+                  "default": true
+                },
+                "reason": {
+                  "description": "Why build is false, or a remark. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "gateway_name": {
+                  "description": "Name of the ExpressRoute gateway, in the same GatewaySubnet as the VPN gateway. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "circuits": {
+                  "description": "ExpressRoute circuits, one per site.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "Name of the circuit. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "site": {
+                        "description": "The site the circuit serves: the name of an entry of onprem.sites. Not read by the tools yet.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              }
+            },
+            "dns_resolver": {
+              "description": "Azure DNS Private Resolver of the hub.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "subscription": {
+                  "description": "Name of the subscription that holds the resource (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                  "type": "string"
+                },
+                "resource_group": {
+                  "$ref": "#/$defs/resource_group",
+                  "description": "Resource group of the resource. Not read by the tools yet."
+                },
+                "retained": {
+                  "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "name": {
+                  "description": "Name of the resolver. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "network": {
+                  "description": "Name of the entry in landing_zone.networks that holds the resolver and its endpoint subnets. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "inbound_endpoint": {
+                  "description": "The inbound endpoint: the address clients send queries to.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Name of the inbound endpoint. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "address": {
+                      "$ref": "#/$defs/ipv4",
+                      "description": "Private address of the inbound endpoint. Not read by the tools yet."
+                    },
+                    "subnet": {
+                      "description": "Name of the delegated subnet that holds the endpoint. Not read by the tools yet.",
+                      "type": "string"
+                    }
+                  }
+                },
+                "outbound_endpoint": {
+                  "description": "The outbound endpoint, used by the forwarding ruleset.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Name of the outbound endpoint. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "subnet": {
+                      "description": "Name of the delegated subnet that holds the endpoint. Not read by the tools yet.",
+                      "type": "string"
+                    }
+                  }
+                },
+                "forwarding_ruleset": {
+                  "description": "Name of the DNS forwarding ruleset. Not read by the tools yet.",
+                  "type": "string"
+                }
+              }
             }
           }
         },
@@ -5620,6 +6221,162 @@
                 "description": "Schema 5.6.28. Version of the Marketplace image of os (VMs in Azure): latest, or a version such as 26100.1234.250101. Default latest.",
                 "type": "string",
                 "default": "latest"
+              },
+              "reason": {
+                "description": "Why build is false, or a remark. Not read by the tools yet.",
+                "type": "string"
+              },
+              "build": {
+                "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "component": {
+                "description": "Name of the deployment component that owns the entry, when it is not the default of the section. Not read by the tools yet.",
+                "type": "string"
+              },
+              "note": {
+                "description": "A remark about the machine. Not read by the tools yet.",
+                "type": "string"
+              },
+              "windows_admin_center": {
+                "description": "Whether Windows Admin Center is installed on the machine, for a machine whose role is not windows_admin_center. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "time_source": {
+                "description": "Time source of the domain controller that holds the PDC emulator role. The other domain controllers follow the domain hierarchy. Not read by the tools yet.",
+                "type": "string"
+              },
+              "backup": {
+                "description": "Whether the machine is protected by landing_zone.backup. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "patch_group": {
+                "description": "Patch group of the machine in Azure Update Manager (landing_zone.update_management): A or B. No value: assessment only. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "A",
+                  "B"
+                ]
+              },
+              "data_disks": {
+                "description": "Data disks of the machine (VMs in Azure).",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Name of the data disk. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "drive_letter": {
+                      "description": "Drive letter the guest gives the disk. Not read by the tools yet.",
+                      "type": "string",
+                      "pattern": "^[D-Z]$"
+                    },
+                    "lun": {
+                      "description": "Logical unit number of the disk. Not read by the tools yet.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 63
+                    },
+                    "size_gb": {
+                      "description": "Size of the disk in GB. Not read by the tools yet.",
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "storage_account_type": {
+                      "description": "Storage type of the disk. Not read by the tools yet.",
+                      "type": "string",
+                      "enum": [
+                        "Standard_LRS",
+                        "StandardSSD_LRS",
+                        "StandardSSD_ZRS",
+                        "Premium_LRS",
+                        "Premium_ZRS"
+                      ]
+                    },
+                    "caching": {
+                      "description": "Caching of the disk. Not read by the tools yet.",
+                      "type": "string",
+                      "enum": [
+                        "None",
+                        "ReadOnly",
+                        "ReadWrite"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "image": {
+                "description": "Marketplace image of the machine, when it is not the image os stands for. Its version is image_version.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "publisher": {
+                    "description": "Image publisher. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "offer": {
+                    "description": "Image offer. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "sku": {
+                    "description": "Image SKU. Not read by the tools yet.",
+                    "type": "string"
+                  }
+                }
+              },
+              "security_type": {
+                "description": "Security type of the VM: TrustedLaunch or Standard. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "TrustedLaunch",
+                  "Standard"
+                ]
+              },
+              "os_disk_name": {
+                "description": "Name of the OS disk (VMs in Azure). Not read by the tools yet.",
+                "type": "string"
+              },
+              "nic_name": {
+                "description": "Name of the network interface of the machine (VMs in Azure). Not read by the tools yet.",
+                "type": "string"
+              },
+              "private_ip_allocation": {
+                "description": "Whether private_ip is fixed (static) or given by the subnet (dynamic). Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "static",
+                  "dynamic"
+                ]
+              },
+              "kind": {
+                "description": "Kind of compute resource, when the entry is not a single VM. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "vm",
+                  "vmss",
+                  "avd_host_pool",
+                  "container_app_environment",
+                  "container_group"
+                ]
+              },
+              "zone": {
+                "description": "Availability zone of the machine (VMs in Azure). Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
               }
             },
             "required": [
@@ -5635,6 +6392,18 @@
           "properties": {
             "name": {
               "description": "Name of the workspace. Documentation only; not read by the tools. operations.monitoring.log_analytics_workspace names the workspace the monitoring scripts use.",
+              "type": "string"
+            },
+            "retained": {
+              "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+              "type": "boolean"
+            },
+            "resource_group": {
+              "$ref": "#/$defs/resource_group",
+              "description": "Resource group of the workspace. Not read by the tools yet."
+            },
+            "subscription": {
+              "description": "Name of the subscription that holds the workspace (an entry of landing_zone.subscriptions). Not read by the tools yet.",
               "type": "string"
             }
           },
@@ -5664,6 +6433,1568 @@
               "purpose": {
                 "description": "What the account is for, for example cloud witness.",
                 "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "container_registries": {
+          "description": "Container registries of the landing zone.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Name of the registry (5 to 50 letters and digits). Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9]{5,50}$"
+              },
+              "subscription": {
+                "description": "Name of the subscription of the registry (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                "type": "string"
+              },
+              "resource_group": {
+                "$ref": "#/$defs/resource_group",
+                "description": "Resource group of the registry. Not read by the tools yet."
+              },
+              "sku": {
+                "description": "SKU of the registry. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "Basic",
+                  "Standard",
+                  "Premium"
+                ]
+              },
+              "public_network_access": {
+                "description": "Public network access of the registry: Enabled or Disabled. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "Enabled",
+                  "Disabled"
+                ]
+              },
+              "build": {
+                "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "reason": {
+                "description": "Why build is false, or a remark. Not read by the tools yet.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "arc_gateway": {
+          "description": "Where the Azure Arc gateway of the tenant is. Its name and resource group are networking.outbound.arc_gateway.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "subscription": {
+              "description": "Name of the subscription that holds the Arc gateway (an entry of landing_zone.subscriptions). The scripts create and look up the gateway in azure.subscription_id, whatever this key says. Not read by the tools yet.",
+              "type": "string"
+            }
+          }
+        },
+        "dns": {
+          "description": "Name resolution of the tenant.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "private_zones": {
+              "description": "Private DNS zones for the tenant.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Name of the private DNS zone. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "subscription": {
+                    "description": "Name of the subscription of the zone (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "resource_group": {
+                    "$ref": "#/$defs/resource_group",
+                    "description": "Resource group of the zone. Not read by the tools yet."
+                  },
+                  "links": {
+                    "description": "Virtual networks the zone is linked to.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "description": "Name of the link. A link without a name is documented but not built. Not read by the tools yet.",
+                          "type": "string"
+                        },
+                        "network": {
+                          "description": "Name of the linked virtual network (an entry of landing_zone.networks). Not read by the tools yet.",
+                          "type": "string"
+                        },
+                        "registration_enabled": {
+                          "description": "Whether the machines of the linked network register their names in the zone. Not read by the tools yet.",
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "retained": {
+                          "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                          "type": "boolean",
+                          "default": false
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
+                  },
+                  "records": {
+                    "description": "A records the tenant keeps for endpoints in this tenant or another tenant.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "description": "Name of the A record, relative to the zone. Not read by the tools yet.",
+                          "type": "string"
+                        },
+                        "address": {
+                          "$ref": "#/$defs/ipv4",
+                          "description": "IPv4 address of the A record. Not read by the tools yet."
+                        },
+                        "source_tenant": {
+                          "description": "Short name of the tenant that owns the endpoint. Not read by the tools yet.",
+                          "type": "string"
+                        },
+                        "ttl": {
+                          "description": "Time to live of the A record in seconds. Default 3600. An existing record keeps its live value. Not read by the tools yet.",
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647
+                        },
+                        "retained": {
+                          "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                          "type": "boolean",
+                          "default": false
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
+                  },
+                  "retained": {
+                    "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "forwarding_ruleset": {
+              "description": "DNS forwarding ruleset of the resolver of the hub: which domains go to which DNS servers.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the DNS forwarding ruleset. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "subscription": {
+                  "description": "Name of the subscription of the ruleset (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                  "type": "string"
+                },
+                "resource_group": {
+                  "$ref": "#/$defs/resource_group",
+                  "description": "Resource group of the ruleset. Not read by the tools yet."
+                },
+                "outbound_endpoint": {
+                  "description": "Name of the outbound endpoint the ruleset uses (landing_zone.connectivity.dns_resolver.outbound_endpoint.name). Not read by the tools yet.",
+                  "type": "string"
+                },
+                "links": {
+                  "description": "Virtual networks the ruleset is linked to.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "Name of the link. A link without a name is documented but not built. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "network": {
+                        "description": "Name of the linked virtual network (an entry of landing_zone.networks). Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "retained": {
+                        "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "rules": {
+                  "description": "Forwarding rules of the ruleset.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "description": "Name of the rule. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "domain": {
+                        "description": "DNS domain the rule forwards, written with a dot at the end. Not read by the tools yet.",
+                        "type": "string",
+                        "pattern": "^([A-Za-z0-9-]+\\.)+$"
+                      },
+                      "targets": {
+                        "description": "DNS servers the rule forwards the queries to.",
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "address": {
+                              "$ref": "#/$defs/ipv4",
+                              "description": "IPv4 address of the DNS server. Not read by the tools yet."
+                            },
+                            "port": {
+                              "description": "Port of the DNS server. Not read by the tools yet.",
+                              "type": "integer",
+                              "default": 53,
+                              "minimum": 1,
+                              "maximum": 65535
+                            }
+                          }
+                        }
+                      },
+                      "state": {
+                        "description": "State of the rule: Enabled or Disabled. Not read by the tools yet.",
+                        "type": "string",
+                        "default": "Enabled",
+                        "enum": [
+                          "Enabled",
+                          "Disabled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "retained": {
+                  "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            },
+            "hub_resolver": {
+              "$ref": "#/$defs/ipv4",
+              "description": "Address of the inbound endpoint of the DNS resolver in the hub tenant, which answers the names of the private endpoints of this tenant. Not read by the tools yet."
+            },
+            "onprem_resolvers": {
+              "description": "Addresses of the DNS servers on the on-premises sites that this tenant uses. Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ipv4"
+              }
+            }
+          }
+        },
+        "route_tables": {
+          "description": "Route tables of the tenant and the routes they hold.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "subscription": {
+                "description": "Name of the subscription that holds the resource (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                "type": "string"
+              },
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              },
+              "component": {
+                "description": "Name of the deployment component that owns the entry, when it is not the default of the section. Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "internet_prefix_inputs": {
+                "description": "Names of landing_zone.inputs entries whose prefixes get a route with next hop Internet, resolved when the automation runs. Not read by the tools yet.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
+              },
+              "internet_resource_ips": {
+                "description": "Names of public IP resources whose address gets a /32 route with next hop Internet, read from Azure when the automation runs. Not read by the tools yet.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "name": {
+                "description": "Name of the route table. Not read by the tools yet.",
+                "type": "string"
+              },
+              "resource_group": {
+                "$ref": "#/$defs/resource_group",
+                "description": "Resource group of the route table. Not read by the tools yet."
+              },
+              "subnets": {
+                "description": "The subnets the table is attached to, each written <network>/<subnet>. Not read by the tools yet.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
+                }
+              },
+              "propagate_gateway_routes": {
+                "description": "Whether routes learnt by the VPN gateway are propagated to the attached subnets. Not read by the tools yet.",
+                "type": "boolean",
+                "default": true
+              },
+              "routes": {
+                "description": "The routes of the table.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "description": "Name of the route. Not read by the tools yet.",
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9_])?$"
+                    },
+                    "next_hop_type": {
+                      "description": "Type of next hop for the route. Not read by the tools yet.",
+                      "type": "string",
+                      "default": "VirtualAppliance",
+                      "enum": [
+                        "VirtualAppliance",
+                        "VirtualNetworkGateway",
+                        "VnetLocal",
+                        "Internet",
+                        "None"
+                      ]
+                    },
+                    "prefix": {
+                      "$ref": "#/$defs/cidr",
+                      "description": "Destination range, in CIDR form. Not read by the tools yet."
+                    },
+                    "next_hop": {
+                      "$ref": "#/$defs/ipv4",
+                      "description": "Next hop address (a virtual appliance or firewall). Required for next_hop_type VirtualAppliance; omitted for Internet. Not read by the tools yet."
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "peerings": {
+          "description": "Virtual network peerings, one entry per direction (each direction is its own Azure resource). Use it when a peering needs a name, or when the remote network is in another tenant; for a plain peering landing_zone.networks[].peer_with is enough.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              },
+              "component": {
+                "description": "Name of the deployment component that owns the entry, when it is not the default of the section. Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "name": {
+                "description": "Name of the peering resource. Not read by the tools yet.",
+                "type": "string"
+              },
+              "network": {
+                "description": "The local virtual network the peering is created on (an entry of landing_zone.networks). Not read by the tools yet.",
+                "type": "string"
+              },
+              "remote_network": {
+                "description": "The virtual network at the other end. Not read by the tools yet.",
+                "type": "string"
+              },
+              "remote_tenant": {
+                "description": "Short name (tenant.name) of the tenant that holds the remote network, for a cross-tenant peering. Empty: the same tenant. Not read by the tools yet.",
+                "type": "string"
+              },
+              "allow_forwarded_traffic": {
+                "description": "Whether the peering accepts traffic that a machine outside the peered network sent. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "allow_gateway_transit": {
+                "description": "Whether the peer may use the VPN or ExpressRoute gateway of this network. Set on the hub side of a landing-zone peering. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              },
+              "use_remote_gateways": {
+                "description": "Whether this network uses the gateway of the peer. Set on the landing-zone side. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "landing_zones": {
+          "description": "The landing zones of the tenant: the management group and the subscription of each, and what it holds.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "The landing zone. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "connectivity",
+                  "identity",
+                  "management",
+                  "devops",
+                  "security",
+                  "core",
+                  "avd",
+                  "workloads",
+                  "azure_local",
+                  "ai"
+                ]
+              },
+              "management_group": {
+                "description": "Name of the management group the subscription of the landing zone is under (an entry of landing_zone.management_groups). Not read by the tools yet.",
+                "type": "string"
+              },
+              "subscription": {
+                "description": "Name of the landing zone's subscription (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                "type": "string"
+              },
+              "holds": {
+                "description": "What the landing zone holds, in words. Not read by the tools yet.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "defender": {
+          "description": "Microsoft Defender for Cloud on every subscription of the landing zone. The settings for the subscription of the Azure Local instance are security.defender_for_cloud.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "management_group": {
+              "description": "Name of the management group the policies are assigned at. Not read by the tools yet.",
+              "type": "string"
+            },
+            "excluded_management_groups": {
+              "description": "Management groups under management_group that the policies skip (notScopes). Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "location": {
+              "description": "Azure region of the policy assignment identities and of the export resource groups. Not read by the tools yet.",
+              "type": "string"
+            },
+            "workspace": {
+              "description": "The Log Analytics workspace that receives the exported Defender for Cloud data, when it is not the workspace of landing_zone.log_analytics.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the workspace. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "resource_group": {
+                  "$ref": "#/$defs/resource_group",
+                  "description": "Resource group of the workspace. Not read by the tools yet."
+                },
+                "subscription": {
+                  "description": "Name of the subscription that holds the workspace (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                  "type": "string"
+                }
+              }
+            },
+            "export_resource_group": {
+              "description": "Name of the resource group that the export policy creates in each subscription to hold the export configuration. Not read by the tools yet.",
+              "type": "string"
+            },
+            "contact_emails": {
+              "description": "E-mail addresses of the security contact set on every subscription of the landing zone. The contact of the subscription of the Azure Local instance is security.defender_for_cloud.security_contact_email. Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "assignments_enabled": {
+              "description": "Whether the Defender for Cloud policies are assigned at management_group. false: the plan is set on each subscription. Not read by the tools yet.",
+              "type": "boolean",
+              "default": true
+            },
+            "export_enabled": {
+              "description": "Whether the policy for the continuous export of Defender for Cloud data to the workspace (landing_zone.log_analytics) is assigned. Not read by the tools yet.",
+              "type": "boolean",
+              "default": false
+            },
+            "servers_exclusion_policy": {
+              "description": "Whether the built-in policy that sets Defender for Servers to Free on the machines with the exclusion tag is assigned. Not read by the tools yet.",
+              "type": "boolean",
+              "default": false
+            },
+            "servers_sub_plan": {
+              "description": "Plan of Defender for Servers: P1 or P2. Not read by the tools yet.",
+              "type": "string",
+              "default": "P2",
+              "enum": [
+                "P1",
+                "P2"
+              ]
+            },
+            "exclude_lighthouse": {
+              "description": "true: Defender for Servers is Free on the console server manager (landing_zone.lighthouse), an appliance that cannot run the sensor. Not read by the tools yet.",
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "update_management": {
+          "description": "Azure Update Manager for the machines of the landing zone: the maintenance configurations, the scopes that attach them to the machines by tag, the policies, the workbook and the alert rules. The updates of the Azure Local instance are operations.updates.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "management_group": {
+              "description": "Name of the management group whose subscriptions the policies cover. Not read by the tools yet.",
+              "type": "string"
+            },
+            "excluded_management_groups": {
+              "description": "Management groups under management_group that the policies skip (notScopes). Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "subscription": {
+              "description": "Name in landing_zone.subscriptions of the subscription that holds the maintenance configurations, the workbook and the alert rules. Not read by the tools yet.",
+              "type": "string"
+            },
+            "resource_group": {
+              "description": "Resource group the stack creates in that subscription for the Update Manager resources. Not read by the tools yet.",
+              "type": "string"
+            },
+            "location": {
+              "description": "Azure region of the resource group and the resources. Not read by the tools yet.",
+              "type": "string"
+            },
+            "time_zone": {
+              "description": "Windows time zone name of the maintenance windows. Not read by the tools yet.",
+              "type": "string"
+            },
+            "start_time": {
+              "description": "Start time of every window, HH:mm, in time_zone. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+            },
+            "duration": {
+              "description": "Length of every window, HH:mm (1:30 to 4:00). Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^0[1-4]:[0-5][0-9]$"
+            },
+            "reboot_setting": {
+              "description": "When a patch run restarts the machine: IfRequired, Never or Always. Not read by the tools yet.",
+              "type": "string",
+              "default": "IfRequired",
+              "enum": [
+                "IfRequired",
+                "Never",
+                "Always"
+              ]
+            },
+            "exclude_subscriptions": {
+              "description": "Names in landing_zone.subscriptions that get no maintenance scope. Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "maintenance_configurations": {
+              "description": "The maintenance configurations, one for each operating system and patch group.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Azure name of the maintenance configuration. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "os": {
+                    "description": "Operating system the configuration patches. Not read by the tools yet.",
+                    "type": "string",
+                    "enum": [
+                      "Windows",
+                      "Linux"
+                    ]
+                  },
+                  "patch_group": {
+                    "description": "Value of the patch group tag the configuration targets: A or B. Not read by the tools yet.",
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B"
+                    ]
+                  },
+                  "recur_every": {
+                    "description": "Azure recurrence of the window, for example Month Second Sunday. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "first_run_date": {
+                    "description": "Date of the first window, YYYY-MM-DD; it must fall on the recurrence day. Not read by the tools yet.",
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "workbook_name": {
+              "description": "Name of the Update Manager reporting workbook. Not read by the tools yet.",
+              "type": "string"
+            },
+            "alert_failed_name": {
+              "description": "Name of the alert rule that fires when a patch run fails. Not read by the tools yet.",
+              "type": "string"
+            },
+            "alert_missing_name": {
+              "description": "Name of the alert rule that fires when a critical or security update has been missing for more than missing_critical_days. Not read by the tools yet.",
+              "type": "string"
+            },
+            "alert_untagged_name": {
+              "description": "Name of the alert rule that fires when a machine has no valid patch group tag. Not read by the tools yet.",
+              "type": "string"
+            },
+            "action_group_name": {
+              "description": "Name of the action group that the alert rules notify. Not read by the tools yet.",
+              "type": "string"
+            },
+            "notify_owners": {
+              "description": "Whether the action group notifies the Owners of the subscription. Not read by the tools yet.",
+              "type": "boolean",
+              "default": true
+            },
+            "notify_emails": {
+              "description": "Additional email addresses the action group notifies. Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "missing_critical_days": {
+              "description": "Days a critical or security update may stay missing before the alert fires. Default 14. Not read by the tools yet.",
+              "type": "integer",
+              "default": 14
+            },
+            "tag_lighthouse": {
+              "description": "Whether the console server manager (landing_zone.lighthouse) gets the tag that keeps it out of the patch groups: an appliance is updated by its vendor's own method. Not read by the tools yet.",
+              "type": "boolean",
+              "default": false
+            },
+            "group_b_jumps": {
+              "description": "Names of the jump machines that go in patch group B. Not read by the tools yet.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tag_machines": {
+              "description": "Machines that get a patch group tag and that no other section of the file names.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "vm_name": {
+                    "description": "Name of the machine. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "subscription": {
+                    "description": "Name of the subscription of the machine (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "resource_group": {
+                    "$ref": "#/$defs/resource_group",
+                    "description": "Resource group of the machine. Not read by the tools yet."
+                  },
+                  "group": {
+                    "description": "Patch group of the machine: A, B or Excluded. Not read by the tools yet.",
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "Excluded"
+                    ]
+                  }
+                }
+              }
+            },
+            "hotpatch_machines": {
+              "description": "Azure Edition (hotpatch) machines that no other section of the file names; each gets a waiver of the patch mode prerequisite.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "vm_name": {
+                    "description": "Name of the machine. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "subscription": {
+                    "description": "Name of the subscription of the machine (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "resource_group": {
+                    "$ref": "#/$defs/resource_group",
+                    "description": "Resource group of the machine. Not read by the tools yet."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "monitoring": {
+          "description": "Guest monitoring of the machines of the landing zone. The workspace is landing_zone.log_analytics; the monitoring of the Azure Local instance is operations.monitoring.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "data_collection_rules": {
+              "description": "The data collection rules the machines of the landing zone are associated with.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Name of the data collection rule. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "vm (Windows events and Linux syslog of each machine) or syslog (what the syslog collectors receive from devices). Not read by the tools yet.",
+                    "type": "string",
+                    "enum": [
+                      "vm",
+                      "syslog"
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "domain_join": {
+          "description": "How the member servers of the landing zone join the domain. The cluster nodes join with identity.active_directory.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": {
+              "description": "Secret reference to the user name of the join account. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^keyvault://[A-Za-z0-9-]+/[A-Za-z0-9-]+$"
+            },
+            "password": {
+              "description": "Secret reference to the password of the join account. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^keyvault://[A-Za-z0-9-]+/[A-Za-z0-9-]+$"
+            },
+            "ou_path": {
+              "description": "Distinguished name of the OU the joined member servers go to. Not read by the tools yet.",
+              "type": "string"
+            }
+          }
+        },
+        "backup": {
+          "description": "Azure Backup of the machines of the landing zone: one entry per Recovery Services vault. The backup of the Azure Local instance and its workloads is operations.backup.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "protects": {
+                "description": "What the vault protects: domain_controllers (each landing_zone.virtual_machines[] entry with backup true) and lighthouse (the machine of landing_zone.lighthouse). Not read by the tools yet.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "domain_controllers",
+                    "lighthouse"
+                  ]
+                }
+              },
+              "subscription": {
+                "description": "Name of the subscription of the vault (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                "type": "string"
+              },
+              "resource_group": {
+                "description": "Resource group of the vault. Not read by the tools yet.",
+                "type": "string"
+              },
+              "vault": {
+                "description": "Name of the Recovery Services vault. Not read by the tools yet.",
+                "type": "string"
+              },
+              "policy": {
+                "description": "Name of the backup policy. Not read by the tools yet.",
+                "type": "string"
+              },
+              "policy_type": {
+                "description": "Type of the backup policy: Enhanced, which Trusted Launch machines need. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "Enhanced"
+                ]
+              },
+              "schedule": {
+                "description": "Backup frequency. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "Daily"
+                ]
+              },
+              "retention_days": {
+                "description": "Daily retention in days. Not read by the tools yet.",
+                "type": "integer"
+              },
+              "build": {
+                "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "reason": {
+                "description": "Why build is false, or a remark. Not read by the tools yet.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "lighthouse": {
+          "description": "Central manager of the out-of-band console servers: an appliance that runs as an Azure VM, keeps a VPN tunnel to the console server of each site and gives the operators one place to reach the serial and management ports when the normal network is down. Opengear Lighthouse is one such product. It is not Azure Lighthouse, the Azure service for the delegated management of customer tenants.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "description": "Role of the manager: primary (it holds the console servers and enrols the dependents) or dependent (a second instance, for example in another region or tenant, that follows a primary). Not read by the tools yet.",
+              "type": "string",
+              "enum": [
+                "primary",
+                "dependent"
+              ]
+            },
+            "primary": {
+              "description": "For a dependent: the primary manager it enrols to.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "description": "Address (DNS name or IPv4) of the primary manager. Not read by the tools yet.",
+                  "type": "string"
+                }
+              }
+            },
+            "lhvpn_subnet": {
+              "$ref": "#/$defs/cidr",
+              "description": "Address range of the VPN overlay between the manager and its console servers, in CIDR form. It must not overlap another range of the design. Not read by the tools yet."
+            },
+            "dependents": {
+              "description": "Primary only: the dependent managers it enrols.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "tenant": {
+                    "description": "Short name of the tenant the dependent runs in (tenant.name). Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "vm_name": {
+                    "description": "Azure name of the VM of the dependent. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "address": {
+                    "description": "Address (DNS name or IPv4) of the dependent. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "lhvpn_subnet": {
+                    "$ref": "#/$defs/cidr",
+                    "description": "Address range of the VPN overlay of the dependent, in CIDR form. Not read by the tools yet."
+                  },
+                  "admin_username": {
+                    "description": "Secret reference to the administrator user name of the dependent. Not read by the tools yet.",
+                    "type": "string",
+                    "pattern": "^keyvault://[A-Za-z0-9-]+/[A-Za-z0-9-]+$"
+                  },
+                  "admin_password": {
+                    "description": "Secret reference to the administrator password of the dependent. Not read by the tools yet.",
+                    "type": "string",
+                    "pattern": "^keyvault://[A-Za-z0-9-]+/[A-Za-z0-9-]+$"
+                  }
+                }
+              }
+            },
+            "vm_name": {
+              "description": "Azure name of the VM of the manager. Not read by the tools yet.",
+              "type": "string"
+            },
+            "host_name": {
+              "description": "Host name of the guest, which the manager also shows as its own name. Not read by the tools yet.",
+              "type": "string"
+            },
+            "subscription": {
+              "description": "Name of the subscription of the VM (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+              "type": "string"
+            },
+            "resource_group": {
+              "$ref": "#/$defs/resource_group",
+              "description": "Resource group of the VM. Not read by the tools yet."
+            },
+            "network": {
+              "description": "Name of the virtual network of the VM (an entry of landing_zone.networks). Not read by the tools yet.",
+              "type": "string"
+            },
+            "subnet": {
+              "description": "Name of the subnet of the VM. Not read by the tools yet.",
+              "type": "string"
+            },
+            "address": {
+              "$ref": "#/$defs/ipv4",
+              "description": "Private IPv4 address of the VM. Not read by the tools yet."
+            },
+            "size": {
+              "description": "Azure VM size. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^Standard_[A-Za-z0-9_]+$"
+            },
+            "nic_name": {
+              "description": "Name of the network interface of the VM. Not read by the tools yet.",
+              "type": "string"
+            },
+            "os_disk": {
+              "description": "Operating system disk of the VM.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the operating system disk. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "storage_account_type": {
+                  "description": "Storage type of the operating system disk. Not read by the tools yet.",
+                  "type": "string",
+                  "enum": [
+                    "Premium_LRS",
+                    "StandardSSD_LRS",
+                    "Standard_LRS"
+                  ]
+                },
+                "size_gb": {
+                  "description": "Size of the operating system disk in GB. Larger than the image, so that the appliance has room for logs. Not read by the tools yet.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "public_ip": {
+              "description": "Public IP address of the VM, which the console servers and the dependents dial in to.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the public IP address resource. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "sku": {
+                  "description": "SKU of the public IP address. Not read by the tools yet.",
+                  "type": "string",
+                  "enum": [
+                    "Standard",
+                    "Basic"
+                  ]
+                },
+                "allocation": {
+                  "description": "Allocation of the public IP address: Static or Dynamic. Not read by the tools yet.",
+                  "type": "string",
+                  "enum": [
+                    "Static",
+                    "Dynamic"
+                  ]
+                },
+                "dns_label": {
+                  "description": "DNS label of the public IP address. Not read by the tools yet.",
+                  "type": "string"
+                }
+              }
+            },
+            "image": {
+              "description": "Managed image the VM is built from. The vendor of the appliance supplies the disk image; it is no Marketplace image.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "resource_group": {
+                  "description": "Resource group of the managed image. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Name of the managed image. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "version": {
+                  "description": "Version of the appliance software in the image. Not read by the tools yet.",
+                  "type": "string"
+                }
+              }
+            },
+            "network_security_group": {
+              "description": "Network security group of the VM.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "Name of the network security group. Not read by the tools yet.",
+                  "type": "string"
+                },
+                "rules": {
+                  "description": "Rules of the network security group.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "source_from": {
+                        "description": "Name of a fact that the automation reads from Azure when it runs and uses as the source of the rule, for example the public addresses of the dependent appliances. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Name of the rule. Not read by the tools yet.",
+                        "type": "string"
+                      },
+                      "priority": {
+                        "description": "Priority of the rule; the lowest number is evaluated first. Not read by the tools yet.",
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 4096
+                      },
+                      "direction": {
+                        "description": "Direction of the traffic: Inbound or Outbound. Not read by the tools yet.",
+                        "type": "string",
+                        "enum": [
+                          "Inbound",
+                          "Outbound"
+                        ]
+                      },
+                      "access": {
+                        "description": "What the rule does with matching traffic: Allow or Deny. Not read by the tools yet.",
+                        "type": "string",
+                        "enum": [
+                          "Allow",
+                          "Deny"
+                        ]
+                      },
+                      "protocol": {
+                        "description": "Protocol the rule matches. Not read by the tools yet.",
+                        "type": "string",
+                        "enum": [
+                          "*",
+                          "Tcp",
+                          "Udp",
+                          "Icmp"
+                        ]
+                      },
+                      "source_address_prefixes": {
+                        "description": "Source ranges the rule matches, in CIDR form. Not read by the tools yet.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "source_input": {
+                        "description": "Name of the landing_zone.inputs entry that supplies the source ranges when the automation runs, for ranges that must not be in the file. Not read by the tools yet.",
+                        "type": "string",
+                        "pattern": "^[A-Z][A-Z0-9_]*$"
+                      },
+                      "destination_port_ranges": {
+                        "description": "Destination ports or port ranges the rule matches. Not read by the tools yet.",
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(\\*|[0-9]{1,5}(-[0-9]{1,5})?)$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              }
+            },
+            "admin_username": {
+              "$ref": "#/$defs/kv_ref",
+              "description": "Secret reference to the administrator user name of the appliance. Not read by the tools yet."
+            },
+            "admin_password": {
+              "$ref": "#/$defs/kv_ref",
+              "description": "Secret reference to the administrator password of the appliance. Not read by the tools yet."
+            }
+          }
+        },
+        "inputs": {
+          "description": "Values the design leaves open: each entry names a value that the operator supplies when the automation runs.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Name of the value, which other keys of the file use to point to it (for example public_address_input). Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "description": {
+                "description": "What the value is. Not read by the tools yet.",
+                "type": "string"
+              },
+              "format": {
+                "description": "Format of the value. Not read by the tools yet.",
+                "type": "string",
+                "default": "string",
+                "enum": [
+                  "string",
+                  "ipv4",
+                  "cidr_list",
+                  "string_list",
+                  "secret"
+                ]
+              },
+              "referenced_by": {
+                "description": "Paths in this file that use the value. Not read by the tools yet.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "private_endpoints": {
+          "description": "Private endpoints of the landing zone: the private address of an Azure resource in a subnet of yours.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Name of the private endpoint. Not read by the tools yet.",
+                "type": "string"
+              },
+              "subscription": {
+                "description": "Name of the subscription of the endpoint (an entry of landing_zone.subscriptions). Not read by the tools yet.",
+                "type": "string"
+              },
+              "resource_group": {
+                "$ref": "#/$defs/resource_group",
+                "description": "Resource group of the endpoint. Not read by the tools yet."
+              },
+              "network": {
+                "description": "Name of the virtual network of the endpoint (an entry of landing_zone.networks). Not read by the tools yet.",
+                "type": "string"
+              },
+              "subnet": {
+                "description": "Name of the subnet of the endpoint. Not read by the tools yet.",
+                "type": "string"
+              },
+              "target": {
+                "description": "Name of the Azure resource the endpoint leads to. Not read by the tools yet.",
+                "type": "string"
+              },
+              "target_type": {
+                "description": "Azure resource type of the target. Not read by the tools yet.",
+                "type": "string"
+              },
+              "connection_name": {
+                "description": "Name of the private link service connection of the endpoint. Default: the endpoint name. An existing endpoint keeps its live name. Not read by the tools yet.",
+                "type": "string"
+              },
+              "group_id": {
+                "description": "Private Link sub-resource of the target, for example vault for a Key Vault or blob for a storage account. Not read by the tools yet.",
+                "type": "string"
+              },
+              "ip_configurations": {
+                "description": "Static IP configurations for the private endpoint. Omit for an endpoint whose address Azure allocates; an existing endpoint keeps its live allocation, and its address is the one in its DNS record.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "member_name": {
+                      "description": "Name of the Private Link group member that receives the static address. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "address": {
+                      "$ref": "#/$defs/ipv4",
+                      "description": "Static IPv4 address assigned to the Private Link group member. Not read by the tools yet."
+                    }
+                  }
+                }
+              },
+              "private_dns_zones": {
+                "description": "Names of the private DNS zones in the endpoint's zone group. Not read by the tools yet.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "hub_zone_record": {
+                "description": "Whether the hub tenant also keeps a DNS record for the endpoint in its own private DNS zone. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              },
+              "retained": {
+                "description": "The resource exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      }
+    },
+    "tenant": {
+      "description": "The tenant an environment file (_metadata.scope estate) describes. The tenant id is azure.tenant_id and the primary region azure.location.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary_domain": {
+          "description": "The primary (initial) domain of the Microsoft Entra tenant. Not read by the tools yet.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Short name of the tenant. Not read by the tools yet.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,23}$"
+        },
+        "display_name": {
+          "description": "Display name of the tenant. Not read by the tools yet.",
+          "type": "string"
+        },
+        "role": {
+          "description": "Place of the tenant in a hub and spoke estate: hub (the tenant the other tenants are attached to) or spoke. Not read by the tools yet.",
+          "type": "string",
+          "enum": [
+            "hub",
+            "spoke"
+          ]
+        },
+        "repository": {
+          "description": "Name of the repository that holds this file. Not read by the tools yet.",
+          "type": "string"
+        },
+        "design_page": {
+          "description": "Path of the design page that the values of this file come from. Not read by the tools yet.",
+          "type": "string"
+        },
+        "codes": {
+          "description": "The codes that appear in the tenant's resource names.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "subscription": {
+              "description": "The code of the tenant in the names of its management groups and subscriptions. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,15}$"
+            },
+            "resource": {
+              "description": "The code of the tenant in the names of its resources. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,15}$"
+            },
+            "prefix": {
+              "description": "The prefix of the network resource names, when it differs from codes.resource. Not read by the tools yet.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{1,23}$"
+            }
+          }
+        }
+      }
+    },
+    "hub_attachment": {
+      "description": "How a spoke tenant is attached to a hub tenant: a peering between the two hub networks, and a firewall in the spoke that accepts traffic from the firewall of the hub only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hub_tenant": {
+          "description": "Short name of the hub tenant. Not read by the tools yet.",
+          "type": "string"
+        },
+        "hub_network": {
+          "description": "Name of the hub virtual network at the other end of the peering. Not read by the tools yet.",
+          "type": "string"
+        },
+        "spoke_network": {
+          "description": "The spoke hub virtual network the attachment is in (an entry of landing_zone.networks). Not read by the tools yet.",
+          "type": "string"
+        },
+        "peering": {
+          "description": "Name of the spoke-side peering (an entry of landing_zone.peerings). Not read by the tools yet.",
+          "type": "string"
+        },
+        "hub_peering": {
+          "description": "Name of the peering on the hub side, which is in the hub tenant. Not read by the tools yet.",
+          "type": "string"
+        },
+        "firewall_subnets": {
+          "description": "The two firewall subnets of the spoke hub network, in CIDR form: AzureFirewallSubnet, then AzureFirewallManagementSubnet. Not read by the tools yet.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/cidr"
+          }
+        },
+        "hub_source": {
+          "$ref": "#/$defs/cidr",
+          "description": "The firewall subnet of the hub, in CIDR form: the only source the spoke firewall accepts. Not read by the tools yet."
+        },
+        "routed_from_hub": {
+          "description": "The ranges the hub routes to this spoke, in CIDR form. Not read by the tools yet.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/cidr"
+          }
+        },
+        "not_routed_from_hub": {
+          "description": "Ranges of the spoke that the hub does not route, with the reason.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "prefix": {
+                "$ref": "#/$defs/cidr",
+                "description": "The range, in CIDR form. Not read by the tools yet."
+              },
+              "reason": {
+                "description": "Why the hub does not route the range. Not read by the tools yet.",
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "onprem": {
+      "description": "The on-premises sites of a tenant. The VLANs of the Azure Local instance are networking.vlans.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sites": {
+          "description": "One entry per site.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Name of the site. Not read by the tools yet.",
+                "type": "string"
+              },
+              "administered": {
+                "description": "What the tenant administers on the site: everything (firewall, switches and VLANs) or firewall_only. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "everything",
+                  "firewall_only"
+                ]
+              },
+              "firewall": {
+                "description": "The site firewall at the other end of the site-to-site connection. Its addresses and its autonomous system number are in landing_zone.connectivity.vpn_gateway.site_to_site[].",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "Name of the firewall. Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "connection": {
+                    "description": "Name of the site-to-site connection on the tenant's VPN gateway (an entry of landing_zone.connectivity.vpn_gateway.site_to_site). Not read by the tools yet.",
+                    "type": "string"
+                  },
+                  "accepted_from_azure": {
+                    "description": "Ranges the site firewall accepts from Azure, in CIDR form. Not read by the tools yet.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/cidr"
+                    }
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "vlans": {
+                "description": "The routed VLANs of the site.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "VLAN ID. Not read by the tools yet.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4094
+                    },
+                    "role": {
+                      "description": "What the VLAN carries. Not read by the tools yet.",
+                      "type": "string",
+                      "enum": [
+                        "management",
+                        "out_of_band",
+                        "compute",
+                        "workload",
+                        "transit",
+                        "nat",
+                        "firewall_recovery"
+                      ]
+                    },
+                    "name": {
+                      "description": "Name of the VLAN. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "$ref": "#/$defs/cidr",
+                      "description": "Range of the VLAN, in CIDR form. Not read by the tools yet."
+                    },
+                    "gateway": {
+                      "$ref": "#/$defs/ipv4",
+                      "description": "Gateway address of the VLAN on the site firewall. Not read by the tools yet."
+                    },
+                    "routed_from_hub": {
+                      "description": "Whether the hub tenant reaches the VLAN. Not read by the tools yet.",
+                      "type": "boolean"
+                    },
+                    "local_only": {
+                      "description": "true for a VLAN that stays on the site and is not routed off it (for example the firewall recovery port). Not read by the tools yet.",
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "storage_vlans": {
+                "description": "The storage VLANs of the site: local to the site and never routed.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "VLAN ID. Not read by the tools yet.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4094
+                    },
+                    "name": {
+                      "description": "Name of the VLAN. Not read by the tools yet.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "$ref": "#/$defs/cidr",
+                      "description": "Range of the VLAN, in CIDR form. Not read by the tools yet."
+                    },
+                    "routed": {
+                      "description": "Always false: a storage VLAN is never routed. Not read by the tools yet.",
+                      "type": "boolean",
+                      "default": false,
+                      "const": false
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "reserved_ranges": {
+                "description": "Other ranges the site holds that are reserved and not routed.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "prefix": {
+                      "$ref": "#/$defs/cidr",
+                      "description": "The range, in CIDR form. Not read by the tools yet."
+                    },
+                    "note": {
+                      "description": "What the range is. Not read by the tools yet.",
+                      "type": "string"
+                    }
+                  }
+                }
               }
             },
             "required": [
@@ -5845,6 +8176,11 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "ztp": {
+                  "description": "The environment that gates the Execute job of the zero touch provisioning workflow (pipelines/github-actions/ztp.yml), which reinstalls the machines.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
                 "os_configuration": {
                   "description": "Schema 5.6.25. The environment that gates the Apply job of the OS configuration pipelines (pipelines/github-actions/os-configuration.yml, pipelines/gitlab/os-configuration.gitlab-ci.yml, pipelines/azure-devops/os-configuration.yml).",
                   "type": "string",
@@ -5911,6 +8247,28 @@
               "type": "string",
               "default": "ztp-state",
               "pattern": "^[A-Za-z0-9._][A-Za-z0-9._/-]*$"
+            },
+            "ansible_runner_label": {
+              "description": "GitHub only. The one label by which os-configuration.yml chooses the runner when a run sets with_ansible (AZL_ANSIBLE_RUNNER_LABEL; the OS label AZL_ANSIBLE_RUNNER_OS is the os_type of that runner). It must be an entry of devops.runners[].labels of a Linux runner. Empty: the general runner, which must then be Linux.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "ztp_runner_label": {
+              "description": "The one label by which ztp.yml chooses the zero touch provisioning runner. It must be an entry of devops.runners[].labels of the runner with purpose ztp. Empty: the pipelines do not provision.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "ztp_repository": {
+              "description": "The GitHub repository (owner/name) ztp.yml checks out for the azurelocal-ztp scripts (AZL_ZTP_REPOSITORY).",
+              "type": "string",
+              "default": "AzureLocal/azurelocal-ztp",
+              "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+            },
+            "ztp_ref": {
+              "description": "The branch, tag or commit of that repository ztp.yml checks out (AZL_ZTP_REF). Pin a commit or a tag for a repeatable run.",
+              "type": "string",
+              "default": "main",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
             },
             "tool_versions": {
               "description": "Schema 5.6.28. The tool versions every toolkit pipeline installs, the same on GitHub, GitLab and Azure DevOps. Task 05 sets each as an AZL_*_VERSION variable (GitHub repository variable, GitLab project variable, Azure DevOps variable group). The pipeline files hold no version of their own.",
@@ -6200,6 +8558,32 @@
                   "publisher",
                   "offer",
                   "sku"
+                ]
+              },
+              "reason": {
+                "description": "Why build is false, or a remark. Not read by the tools yet.",
+                "type": "string"
+              },
+              "build": {
+                "description": "false: the design names the resource, but automation skips it. Not read by the tools yet.",
+                "type": "boolean"
+              },
+              "admin_password": {
+                "$ref": "#/$defs/kv_ref",
+                "description": "Secret reference to the password of the local administrator of a Linux runner. A Windows runner uses windows_admin_password_secret. Not read by the tools yet."
+              },
+              "computer_name_prefix": {
+                "description": "Prefix of the computer names of a scale set; Azure adds the suffix of the instance. Not read by the tools yet.",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,14}$"
+              },
+              "platform": {
+                "description": "The CI/CD platform of this runner, when it is not devops.platform. Not read by the tools yet.",
+                "type": "string",
+                "enum": [
+                  "github",
+                  "gitlab",
+                  "azure_devops"
                 ]
               }
             },
@@ -6545,6 +8929,10 @@
                   "None"
                 ]
               }
+            },
+            "retained": {
+              "description": "The state storage account exists and is kept: automation adopts it by name and never creates or replaces it. Not read by the tools yet.",
+              "type": "boolean"
             }
           }
         }

@@ -57,7 +57,7 @@ Describe 'The variables template of the approval environments' {
     }
     It 'every name is one task 05 sets on GitHub and GitLab from devops.pipelines.environments (the same names on the three platforms)' {
         $module = Import-Module ([IO.Path]::Combine($script:Repo, 'scripts', 'common', 'cicd-infra', 'AzlCicdInfra.psm1')) -Force -PassThru
-        $table = @(& $module { $script:AzlPipelineVariable } | Where-Object { $_.Name -like 'AZL_ENVIRONMENT_*' })
+        $table = @(& $module { $script:AzlPipelineVariable } | Where-Object { $_.Name -like 'AZL_ENVIRONMENT_*' -and 'azure_devops' -in $_.Platforms }) # ZTP runs from azurelocal-ztp's own files on Azure DevOps
         $names = @((Get-Yaml $script:TemplateFile)['variables'] | ForEach-Object { [string]$_['name'] })
         @($table | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @($names | Sort-Object)
         foreach ($v in $table) {

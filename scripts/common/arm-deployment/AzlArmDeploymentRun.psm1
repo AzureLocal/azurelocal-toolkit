@@ -263,7 +263,7 @@ function Get-AzlArmRunSetting {
         it reads them; the gate's -Fix uses the same two), deploymentNamePrefix azl (the first part of the ARM deployment names <prefix>-validate-<hash> and
         <prefix>-deploy-<hash>; letters, digits and hyphens, starting with a letter, at most 30 characters), reportDirectoryPrefix azl-arm (when -ReportDirectory is not given,
         the report folder is <temp folder>/<prefix>-<cluster name>; letters, digits, hyphens, underscores and dots, at most 40 characters), and the limits of the pre-cluster verification:
-        verificationLdapTimeoutSeconds 20 (one directory query), verificationEndpointTimeoutSeconds 5 (one TCP connect to an endpoint), verificationRemoteCallSeconds 180
+        verificationLdapTimeoutSeconds 20 (one directory query), verificationEndpointTimeoutSeconds 5 (one TCP connect to an endpoint), verificationRemoteCallSeconds 1800
         (one read only call to a node), verificationSessionOpenSeconds 20 and verificationSessionOperationSeconds 60 (the default WinRM session of the identity checks),
         verificationPortTimeoutSeconds 3 (one TCP connect to a domain controller port), verificationWebTimeoutSeconds 6 (one web request from a node),
         verificationResultFutureToleranceMinutes 5 (how far ahead of this clock a gate result may be dated). The master file's
@@ -284,7 +284,7 @@ function Get-AzlArmRunSetting {
         secretMode = 'Placeholder'
         verificationMinMemoryGiB = 32; verificationMinBootDiskGB = 200; verificationMinDataDiskGB = 500; verificationMinLinkGbps = 10; verificationMaxClockSkewSeconds = 300
         providerRegistrationTimeoutMinutes = 15; providerRegistrationPollSeconds = 10; deploymentNamePrefix = 'azl'; reportDirectoryPrefix = 'azl-arm'
-        verificationLdapTimeoutSeconds = 20; verificationEndpointTimeoutSeconds = 5; verificationRemoteCallSeconds = 180; verificationSessionOpenSeconds = 20; verificationSessionOperationSeconds = 60
+        verificationLdapTimeoutSeconds = 20; verificationEndpointTimeoutSeconds = 5; verificationRemoteCallSeconds = 1800; verificationSessionOpenSeconds = 20; verificationSessionOperationSeconds = 60
         verificationPortTimeoutSeconds = 3; verificationWebTimeoutSeconds = 6; verificationResultFutureToleranceMinutes = 5
     }
     $apply = {
@@ -2297,7 +2297,7 @@ function Invoke-AzlArmDeploymentRun {
         state = 'Start'; stateHistory = @(); exitCode = 0; message = ''; nextAction = ''; preconditions = @(); approval = $null
         validate = [ordered]@{ status = ''; deploymentName = ''; action = ''; actionReason = ''; failedSteps = @(); ignoredSteps = @(); steps = @() }
         deploy = [ordered]@{ status = ''; deploymentName = ''; action = ''; actionReason = ''; failedSteps = @(); ignoredSteps = @(); steps = @() }
-        knownIssue = $null; warnings = @(); settings = $null; preClusterVerification = $null
+        knownIssue = $null; warnings = @(); gaps = @(); settings = $null; preClusterVerification = $null
     }
     $run = [ordered]@{
         RunId = $report.runId; Mode = $Mode; Cluster = ''; SchemaVersion = ''; EventPath = ''; Adapter = $Adapter; Settings = $null; State = (New-AzlArmRunState)
@@ -2383,7 +2383,7 @@ function Invoke-AzlArmDeploymentRun {
         $hash = Get-AzlArmParameterHash -ParameterSet $set -TemplateIdentity $templateIdentity
         $run.ValidateName = "$($run.Settings.deploymentNamePrefix)-validate-$hash"; $run.DeployName = "$($run.Settings.deploymentNamePrefix)-deploy-$hash"
         $report.parameterHash = $hash; $report.deploymentSettingsApiVersion = $set.DeploymentSettingsApiVersion
-        $report.warnings = @($set.Warnings)
+        $report.warnings = @($set.Warnings); $report.gaps = @($set.Gaps)
         $parameterFile = Join-Path $reportDir "$cluster.parameters.json"
         ConvertTo-AzlArmParameterFile -ParameterSet $set -Infrastructure $infra | Set-Content -LiteralPath $parameterFile -Encoding utf8NoBOM
         Format-AzlArmParameterSource -ParameterSet $set | Set-Content -LiteralPath (Join-Path $reportDir 'parameter-sources.md') -Encoding utf8NoBOM

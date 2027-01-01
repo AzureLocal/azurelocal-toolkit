@@ -26,7 +26,7 @@ BeforeAll {
     function New-ADOrganizationalUnit { [CmdletBinding()] param([string]$Name, [string]$Path, [string]$Server, [pscredential]$Credential) }
     function Get-ADUser { [CmdletBinding()] param([string]$Filter, [string]$Server, [pscredential]$Credential) }
     function Get-ADGroup { [CmdletBinding()] param([string]$Filter, [string]$Server, [pscredential]$Credential) }
-    function Get-ADComputer { [CmdletBinding()] param([string]$Filter, [string]$Server, [pscredential]$Credential) }
+    function Get-ADComputer { [CmdletBinding()] param([string]$Filter, [string[]]$Properties, [string]$Server, [pscredential]$Credential) }
     function New-ADComputer { [CmdletBinding()] param([string]$Name, [string]$Path, [bool]$Enabled, [string]$Server, [pscredential]$Credential) }
     function New-ADGroup { [CmdletBinding()] param([string]$Name, [string]$GroupScope, [string]$GroupCategory, [string]$Path, [string]$Description, [string]$Server, [pscredential]$Credential) }
     function New-ADUser { [CmdletBinding()] param([string]$Name, [string]$SamAccountName, [string]$UserPrincipalName, [string]$Path, [securestring]$AccountPassword, [bool]$Enabled, [string]$DisplayName, [bool]$PasswordNeverExpires, [bool]$CannotChangePassword, [string]$Server, [pscredential]$Credential) }
@@ -66,6 +66,7 @@ BeforeAll {
         $global:AzlAdUsers = @()          # sAMAccountNames that exist
         $global:AzlAdGroupsExisting = @()
         $global:AzlAdComputersExisting = @()
+        $global:AzlAdComputerOwner = 'IIC\lcm-iic-azl-01'
         $global:AzlAdCalls = [System.Collections.Generic.List[object]]::new()
         $global:AzlAdFilters = [System.Collections.Generic.List[string]]::new()
     }
@@ -82,7 +83,7 @@ BeforeAll {
 
 Describe 'the Active Directory tasks (mocked directory)' {
     AfterAll {
-        Remove-Variable -Name AzlAdOu, AzlAdOuExists, AzlAdParentOus, AzlAdUsers, AzlAdGroupsExisting, AzlAdComputersExisting, AzlAdCalls, AzlAdFilters, AzlAdRemoteModuleMissing -Scope Global -ErrorAction SilentlyContinue
+        Remove-Variable -Name AzlAdOu, AzlAdOuExists, AzlAdParentOus, AzlAdUsers, AzlAdGroupsExisting, AzlAdComputersExisting, AzlAdComputerOwner, AzlAdCalls, AzlAdFilters, AzlAdRemoteModuleMissing -Scope Global -ErrorAction SilentlyContinue
         Remove-Item Env:AZL_TEST_LCM_PW, Env:AZL_TEST_JOIN_PW, Env:AZL_TEST_GLASS_PW -ErrorAction SilentlyContinue
     }
 
@@ -96,8 +97,8 @@ Describe 'the Active Directory tasks (mocked directory)' {
         Mock New-ADOrganizationalUnit { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'ou'; Name = $Name; Path = $Path; Server = $Server }) }
         Mock Get-ADUser { $global:AzlAdFilters.Add($Filter); $n = if ($Filter -match "'(?<n>[^']+)'") { $Matches['n'] } else { '' }; if ($global:AzlAdUsers -contains $n) { [pscustomobject]@{ SamAccountName = $n } } }
         Mock Get-ADGroup { $n = if ($Filter -match "'(?<n>[^']+)'") { $Matches['n'] } else { '' }; if ($global:AzlAdGroupsExisting -contains $n) { [pscustomobject]@{ Name = $n } } }
-        Mock Get-ADComputer { $n = if ($Filter -match "'(?<n>[^']+)'") { $Matches['n'] } else { '' }; if ($global:AzlAdComputersExisting -contains $n) { [pscustomobject]@{ Name = $n } } }
-        Mock New-ADComputer { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'computer'; Name = $Name; Path = $Path; Enabled = $Enabled; Server = $Server }) }
+        Mock Get-ADComputer { $n = if ($Filter -match "'(?<n>[^']+)'") { $Matches['n'] } else { '' }; if ($global:AzlAdComputersExisting -contains $n) { [pscustomobject]@{ Name = $n; nTSecurityDescriptor = [pscustomobject]@{ Owner = $global:AzlAdComputerOwner } } } }
+        Mock New-ADComputer { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'computer'; Name = $Name; Path = $Path; Enabled = $Enabled; Server = $Server; User = $(if ($Credential) { $Credential.UserName }); PasswordIsTheSecret = ($Credential -and $Credential.GetNetworkCredential().Password -eq $env:AZL_TEST_LCM_PW) }) }
         Mock New-ADGroup { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'group'; Name = $Name; Path = $Path; Scope = $GroupScope; Category = $GroupCategory; Description = $Description; Server = $Server }) }
         Mock New-ADUser { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'user'; Name = $Name; Sam = $SamAccountName; Upn = $UserPrincipalName; Path = $Path; Enabled = $Enabled; HasPassword = ($null -ne $AccountPassword); DisplayName = $DisplayName; NeverExpires = $PasswordNeverExpires; CannotChange = $CannotChangePassword; Server = $Server }) }
         Mock Set-ADObject { $global:AzlAdCalls.Add([pscustomobject]@{ Cmd = 'gpo'; Identity = $Identity; Options = $Replace['gPOptions']; Server = $Server }) }
@@ -164,6 +165,36 @@ Describe 'the Active Directory tasks (mocked directory)' {
             ($objects | Where-Object Name -EQ 'iic-azl-01').Enabled | Should -BeFalse
             ($objects | Where-Object Name -EQ 'iic-n01').Enabled | Should -BeTrue
             @($objects.Path | Select-Object -Unique) | Should -Be $global:AzlAdOu
+        }
+
+        It 'creates the computer objects as the LCM user, also when the run has its own -Credential: the join can reuse only an object the join account owns or has rights on' {
+            foreach ($extra in @{}, @{ Credential = [pscredential]::new('IIC\admin', (ConvertTo-SecureString 'x' -AsPlainText -Force)) }) {
+                Reset-Directory
+                $r = Invoke-Tool $script:Prep (New-InfraFile -Directory @{ precreate_computer_objects = $true }) $extra
+                $r.ExitCode | Should -Be 0 -Because $r.Text
+                $objects = @($global:AzlAdCalls | Where-Object Cmd -EQ 'computer')
+                $objects.Count | Should -Be 3
+                @($objects.User | Select-Object -Unique) | Should -Be 'lcm-iic-azl-01@improbability.cloud'
+                @($objects.PasswordIsTheSecret | Select-Object -Unique) | Should -BeTrue
+            }
+        }
+
+        It 'plans the computer objects under -WhatIf without reading the secret' {
+            $r = Invoke-Tool $script:Prep (New-InfraFile -Directory @{ precreate_computer_objects = $true; lcm_user = [ordered]@{ username = 'lcm-iic-azl-01'; password = 'env://AZL_TEST_NOT_SET' } }) -DryRun
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $global:AzlAdCalls.Count | Should -Be 0
+            @($r.Rows | Where-Object Action -EQ 'WouldCreate').Count | Should -Be 5
+        }
+
+        It 'warns when a computer object that exists belongs to another account, and leaves it alone' {
+            $global:AzlAdOuExists = $true; $global:AzlAdUsers = @('lcm-iic-azl-01'); $global:AzlAdComputersExisting = @('iic-n01', 'iic-n02', 'iic-azl-01')
+            $file = New-InfraFile -Directory @{ precreate_computer_objects = $true }
+            (Invoke-Tool $script:Prep $file).Text | Should -Not -Match 'belongs to'
+            $global:AzlAdComputerOwner = 'IIC\Domain Admins'
+            $r = Invoke-Tool $script:Prep $file
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            $r.Text | Should -Match 'iic-n01 belongs to IIC\\Domain Admins, not to the LCM user lcm-iic-azl-01'
+            $global:AzlAdCalls.Count | Should -Be 0
         }
 
         It 'leaves a computer object that exists alone' {

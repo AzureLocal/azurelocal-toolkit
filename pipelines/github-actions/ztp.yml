@@ -1,0 +1,235 @@
+# Zero touch provisioning of the Azure Local machines (azurelocal-ztp): install the operating system and register them in Azure Arc.
+# Plan, then Execute. It runs one entry point, Invoke-ZtpEnvironment.ps1, and nothing else.
+#
+# Settings (Settings > Secrets and variables > Actions), all set by task 05 of the CI/CD setup from infrastructure.yml:
+#   ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, AZL_AUTH_METHOD   the sign-in (OIDC)
+#   AZL_ZTP_RUNNER_OS, AZL_ZTP_RUNNER_LABEL   the runner with purpose ztp (Windows, on the management network:
+#                                             https://github.com/AzureLocal/azurelocal-ztp/blob/main/docs/runbook/pipelines.md)
+#   AZL_ZTP_REPOSITORY, AZL_ZTP_REF           devops.pipelines.ztp_repository and ztp_ref
+#   AZL_ENVIRONMENT_ZTP                       devops.pipelines.environments.ztp, the approval in front of the reinstall
+#   AZL_INFRASTRUCTURE_FILE, AZL_POWERSHELL_YAML_VERSION, AZL_AZ_POWERSHELL_VERSION, AZL_AZ_KEYVAULT_VERSION
+# No approval environment, no change: while AZL_ENVIRONMENT_ZTP is empty the Execute job does not run.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
+name: Azure Local zero touch provisioning
+run-name: "1 Zero touch provisioning (${{ inputs.mode }})"
+
+on:
+  workflow_call:  # called by deploy-cluster.yml
+    inputs:
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      nodes:
+        type: string
+        required: false
+        default: 'all'
+      from:
+        type: string
+        required: false
+        default: 'none'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Plan: changes nothing. Execute: reinstalls the machines, after the plan'
+        type: choice
+        options: [Plan, Execute]
+        default: Plan
+      nodes:
+        description: 'Machines, comma separated, or all'
+        type: string
+        default: all
+      from:
+        description: 'Run this step of the installation and every later one. Resolve: from the first step (a new installation). none: continue where the last run stopped'
+        type: choice
+        options: [none, Resolve, Media, Boot, Bootstrap, Vouchers, Device, Azure, Ready, Network, Restore, Handoff, Sbe]
+        default: none
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+# The share, the BMCs and the state file serve one run.
+concurrency:
+  group: azure-local-ztp
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  # Git for Windows refuses a path longer than 260 characters unless core.longpaths is set, and the task folders of the toolkit are deep. Git reads these three
+  # variables as configuration (https://git-scm.com/docs/git-config#ENVIRONMENT), so the checkout works on a Windows runner that was not set up for long paths.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: 'core.longpaths'
+  GIT_CONFIG_VALUE_0: 'true'
+  AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
+  AZL_POWERSHELL_YAML_VERSION: ${{ vars.AZL_POWERSHELL_YAML_VERSION }}
+  AZL_AZ_POWERSHELL_VERSION: ${{ vars.AZL_AZ_POWERSHELL_VERSION }}
+  AZL_AZ_KEYVAULT_VERSION: ${{ vars.AZL_AZ_KEYVAULT_VERSION }}
+  AZL_TOOLKIT_ROOT: ${{ github.workspace }}
+  ZTP_NODES: ${{ inputs.nodes }}
+  ZTP_FROM: ${{ inputs.from }}
+
+jobs:
+  plan:
+    name: 1.1 Plan the installation (changes nothing)
+    runs-on: [self-hosted, "${{ vars.AZL_ZTP_RUNNER_OS }}", "${{ vars.AZL_ZTP_RUNNER_LABEL }}"]
+    # A plan reads and checks only: the toolkit's limit, not a figure from Microsoft.
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Check out the zero touch provisioning scripts (AZL_ZTP_REPOSITORY at AZL_ZTP_REF)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.AZL_ZTP_REPOSITORY }}
+          ref: ${{ vars.AZL_ZTP_REF }}
+          path: ztp
+
+      - name: Install the PowerShell modules (devops.pipelines.tool_versions)
+        shell: pwsh
+        run: |
+          $modules = [ordered]@{ 'powershell-yaml' = $env:AZL_POWERSHELL_YAML_VERSION; 'Az' = $env:AZL_AZ_POWERSHELL_VERSION; 'Az.KeyVault' = $env:AZL_AZ_KEYVAULT_VERSION }
+          foreach ($m in $modules.GetEnumerator()) { if (-not (Get-Module -ListAvailable $m.Key | Where-Object Version -EQ $m.Value)) { Install-Module $m.Key -RequiredVersion $m.Value -Scope CurrentUser -Force -Repository PSGallery } }
+
+      - name: Azure login (OIDC)
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.ARM_CLIENT_ID }}
+          tenant-id: ${{ vars.ARM_TENANT_ID }}
+          subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
+          enable-AzPSSession: true
+
+      - name: Plan the installation (Invoke-ZtpEnvironment.ps1 without -Execute)
+        id: plan
+        shell: pwsh
+        run: |
+          $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE }
+          if ($env:ZTP_NODES -ne 'all') { $p.Node = @($env:ZTP_NODES -split ',' | ForEach-Object Trim | Where-Object { $_ }) }
+          ./ztp/scripts/simplified-provisioning/Invoke-ZtpEnvironment.ps1 @p
+          exit $LASTEXITCODE
+
+      - name: Job summary
+        if: ${{ always() }}
+        shell: pwsh
+        env:
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @('## 1 Zero touch provisioning: plan', '', "The plan ended with: **$env:PLAN_OUTCOME**. It changed nothing. The log of the step 'Plan the installation' lists what an installation would do, step by step.")
+
+  execute:
+    name: 1.2 Install the operating system (reinstalls the machines)
+    needs: plan
+    if: ${{ inputs.mode == 'Execute' && vars.AZL_ENVIRONMENT_ZTP != '' }}
+    runs-on: [self-hosted, "${{ vars.AZL_ZTP_RUNNER_OS }}", "${{ vars.AZL_ZTP_RUNNER_LABEL }}"]
+    environment: ${{ vars.AZL_ENVIRONMENT_ZTP }}
+    # Installing and registering every machine: the toolkit's limit, not a figure from Microsoft.
+    timeout-minutes: 480
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Check out the zero touch provisioning scripts (AZL_ZTP_REPOSITORY at AZL_ZTP_REF)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.AZL_ZTP_REPOSITORY }}
+          ref: ${{ vars.AZL_ZTP_REF }}
+          path: ztp
+
+      - name: Install the PowerShell modules (devops.pipelines.tool_versions)
+        shell: pwsh
+        run: |
+          $modules = [ordered]@{ 'powershell-yaml' = $env:AZL_POWERSHELL_YAML_VERSION; 'Az' = $env:AZL_AZ_POWERSHELL_VERSION; 'Az.KeyVault' = $env:AZL_AZ_KEYVAULT_VERSION }
+          foreach ($m in $modules.GetEnumerator()) { if (-not (Get-Module -ListAvailable $m.Key | Where-Object Version -EQ $m.Value)) { Install-Module $m.Key -RequiredVersion $m.Value -Scope CurrentUser -Force -Repository PSGallery } }
+
+      - name: Azure login (OIDC)
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.ARM_CLIENT_ID }}
+          tenant-id: ${{ vars.ARM_TENANT_ID }}
+          subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
+          enable-AzPSSession: true
+
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Install the operating system and register the machines in Azure Arc (Invoke-ZtpEnvironment.ps1 -Execute)
+        id: install
+        shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
+        run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
+          $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Execute = $true }
+          if ($env:ZTP_NODES -ne 'all') { $p.Node = @($env:ZTP_NODES -split ',' | ForEach-Object Trim | Where-Object { $_ }) }
+          if ($env:ZTP_FROM -ne 'none') { $p.From = $env:ZTP_FROM }
+          ./ztp/scripts/simplified-provisioning/Invoke-ZtpEnvironment.ps1 @p
+          exit $LASTEXITCODE
+
+      - name: Job summary
+        if: ${{ always() }}
+        shell: pwsh
+        env:
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @('## 1 Zero touch provisioning: installation', '', "The installation ended with: **$env:INSTALL_OUTCOME**. The log of the step lists each step of the installation and each machine.")
+
+      # The handoff of THIS run only. ZTP names the files of a run after its nodes joined with +
+      # (https://github.com/AzureLocal/azurelocal-ztp/blob/main/docs/runbook/pipelines.md#after-the-run). The media folder can also hold the handoff of an
+      # earlier run for other nodes; the OS configuration refuses a node that is in two handoff files, so those are not published.
+      - name: Collect the handoff file of this run for the later stages
+        shell: pwsh
+        run: |
+          Import-Module powershell-yaml
+          $doc = ConvertFrom-Yaml (Get-Content -LiteralPath $env:AZL_INFRASTRUCTURE_FILE -Raw)
+          $media = [string]$doc['provisioning']['simplified']['media_path']
+          if (-not $media) { Write-Error 'provisioning.simplified.media_path is not set in the infrastructure file, so the handoff of this run cannot be found on the runner.' -ErrorAction Continue; exit 1 }
+          $nodes = if ($env:ZTP_NODES -ne 'all') { @($env:ZTP_NODES -split ',' | ForEach-Object Trim | Where-Object { $_ } | Select-Object -Unique) } else { @($doc['nodes'] | ForEach-Object { [string]$_['name'] }) }
+          $name = "$($nodes -join '+').ztp-handoff.json"
+          $files = @(Get-ChildItem -LiteralPath $media -Recurse -File -Filter '*.ztp-handoff.json' | Where-Object Name -EQ $name)
+          if ($files.Count -ne 1) { Write-Error "Expected one file $name under $media, found $($files.Count)." -ErrorAction Continue; exit 1 }
+          $stage = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/ztp-handoff" -Force
+          Copy-Item -LiteralPath $files[0].FullName -Destination $stage
+
+      - name: Publish the handoff file (artifact ztp-handoff)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          # The handoff is read by the next stage of the same run.
+          retention-days: 7
+          if-no-files-found: error
+
+  approval-environment-not-set:
+    name: Refuse, no approval environment is set
+    needs: plan
+    if: ${{ inputs.mode == 'Execute' && vars.AZL_ENVIRONMENT_ZTP == '' }}
+    runs-on: [self-hosted, "${{ vars.AZL_ZTP_RUNNER_OS }}", "${{ vars.AZL_ZTP_RUNNER_LABEL }}"]
+    # Prints one message and stops: the toolkit's limit, not a figure from Microsoft.
+    timeout-minutes: 5
+    steps:
+      - name: No approval environment is set, so nothing is changed
+        shell: pwsh
+        run: |
+          Write-Error 'AZL_ENVIRONMENT_ZTP (devops.pipelines.environments.ztp) is empty, and the Execute job reinstalls machines, so it does not run without an approval environment. Set the variable with task 05 of the CI/CD setup, then run again. Nothing was changed.' -ErrorAction Continue
+          exit 1

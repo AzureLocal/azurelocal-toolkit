@@ -254,6 +254,9 @@ $ztpTop = @($scopeBranch['then']['required']) + @($schema['required'])
 
 $rows = [System.Collections.Generic.List[object]]::new()
 
+# The tools of used_by that have no letter of their own below: id in _tool_catalog, name in the Read by column
+$otherTools = [ordered]@{ terraform = 'Terraform'; ansible = 'Ansible'; ranger = 'Ranger'; loadtools = 'Loadtools'; surveyor = 'Surveyor'; draftsman = 'Draftsman'; beacon = 'Beacon'; s2d_cartographer = 'S2D Cartographer' }
+
 function Get-RequiredCell([bool]$Required, [bool]$Ancestors, [string]$Path, [string]$Scope) {
     if ($Required) { return $(if ($Ancestors) { 'yes' } else { 'if section is set' }) }
     $manual = if ($meta.Conditions.ContainsKey($Path)) { [string]$meta.Conditions[$Path] } else { $null }
@@ -280,7 +283,8 @@ function Add-Row($Path, $Resolved, [bool]$ReqFull, [bool]$ReqZtp, [bool]$AncFull
     $son = 'monitoring' -in $ub
     $disc = 'discovery' -in $ub
     $adp = 'ad_preparation' -in $ub
-    $tw = -not [bool](@($meta.TrailwrightNot | Where-Object { $Path -match $_ }).Count)
+    $tw = 'trailwright' -in $ub
+    $more = @($otherTools.Keys | Where-Object { $_ -in $ub } | ForEach-Object { $otherTools[$_] })
     $source = ($meta.Sources | Where-Object { $Path -match $_.Pattern } | Select-Object -First 1)
     $meaning = Get-FirstSentence $desc
     if ($desc -like 'A Key Vault secret reference*') {
@@ -297,7 +301,7 @@ function Add-Row($Path, $Resolved, [bool]$ReqFull, [bool]$ReqZtp, [bool]$AncFull
             Default  = Get-DefaultText $Resolved
             Example  = Get-ExampleText $Path $IsMap
             Source   = $(if ($source) { $source.Text } else { '' })
-            Zt       = $ztp; Os = $os; Arm = $arm; Tw = $tw; Ci = $cicd; So = $son; Di = $disc; Ad = $adp
+            Zt       = $ztp; Os = $os; Arm = $arm; Tw = $tw; Ci = $cicd; So = $son; Di = $disc; Ad = $adp; More = $more; Unread = ($desc -match '[Nn]ot read by the tools yet')
             IsSecret = ($Resolved.Ref -eq 'kv_ref')
             Deprecated = ($n -is [System.Collections.IDictionary] -and $n.Contains('deprecated') -and $n['deprecated'] -eq $true)
         })
@@ -378,9 +382,11 @@ Out-Line '| Required: full / ztp | Whether the key must be set in a file with `_
 Out-Line '| Default | What a tool does when the key is left out (from the schema). |'
 Out-Line '| Example | The value in the templates and examples. Placeholders only. |'
 Out-Line '| Where to get the value | Where the real value comes from. |'
-Out-Line '| Read by | From `used_by` in the master registry. **ZTP**: azurelocal-ztp. **OS configuration**: the toolkit''s OS configuration phase. **CI/CD infrastructure**: tasks 01 to 06 of automation / 01-cicd-infra (the `devops` section, plus the Azure identifiers they sign in with). **ARM deployment**: the ARM Validate and Deploy run and the pre-cluster verification: the key becomes a parameter of Microsoft''s ARM deployment template (the schema description names the parameter), is part of the SAN (`storage.san`, `nodes[].san`), or is a check of the gate. **Sonar**: azurelocal-sonar. **Discovery**: the Redfish hardware discovery. **Active Directory preparation**: Part 3, Phase 01 (Set-ADConfiguration.ps1, New-ADAccounts.ps1). **Trailwright**: it can write the key from its design (host-local paths and files are set by the operator). A key no tool reads has an empty cell besides Trailwright, and says "Not read by the tools yet". |'
+Out-Line '| Read by | From `used_by` in the master registry. **ZTP**: azurelocal-ztp. **OS configuration**: the toolkit''s OS configuration phase. **CI/CD infrastructure**: tasks 01 to 06 of automation / 01-cicd-infra (the `devops` section, plus the Azure identifiers they sign in with). **ARM deployment**: the ARM Validate and Deploy run and the pre-cluster verification: the key becomes a parameter of Microsoft''s ARM deployment template (the schema description names the parameter), is part of the SAN (`storage.san`, `nodes[].san`), or is a check of the gate. **Sonar**: azurelocal-sonar. **Discovery**: the Redfish hardware discovery. **Active Directory preparation**: Part 3, Phase 01 (Set-ADConfiguration.ps1, New-ADAccounts.ps1). **Trailwright**: it writes the key from its design. **Terraform**, **Ansible**: the toolkit''s variable files for them. **Ranger**, **Loadtools**, **Surveyor**, **Draftsman**, **Beacon**, **S2D Cartographer**: the tool of that name ([the list of tools](infrastructure-file.md#one-master-file-one-template-per-tool)). A key no tool reads says "Not read by the tools yet"; an empty cell is a section whose keys say it one by one. |'
 Out-Line
 Out-Line 'Two templates start a file: [`infrastructure.example.yml`](../examples/infrastructure.example.yml) (full scope: ZTP, OS configuration and the ARM deployment) and [`infrastructure.ztp.example.yml`](../examples/infrastructure.ztp.example.yml) (ztp scope: only what azurelocal-ztp reads). The generated [master file and tool templates](../templates) list every variable, or only the ones a tool reads. See [Which template](infrastructure-file.md#which-template).'
+Out-Line
+Out-Line 'What the sections of a whole tenant are (landing zone, sites, hub attachment, console servers, updates, backup and the rest), in plain words and with an example of each: [estate-sections.md](estate-sections.md).'
 Out-Line
 
 # Secrets
@@ -444,6 +450,8 @@ foreach ($section in $topProps) {
         if ($r.Di) { $readers += 'Discovery' }
         if ($r.Ad) { $readers += 'Active Directory preparation' }
         if ($r.Tw) { $readers += 'Trailwright' }
+        $readers += $r.More
+        if (-not $readers.Count -and $r.Unread) { $readers += 'Not read by the tools yet' }
         $meaning = $r.Meaning
         if ($r.Deprecated) { $meaning = "Deprecated. $meaning" }
         $path = '`' + $r.Path + '`'

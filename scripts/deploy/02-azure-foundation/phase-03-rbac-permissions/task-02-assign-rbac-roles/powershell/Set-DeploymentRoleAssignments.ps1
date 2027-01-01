@@ -26,6 +26,23 @@
         HciResourceProvider    resource group    Azure Connected Machine Resource Manager (f5819b54-e033-4d82-ac66-4fec3cbf3f4c). Source: the same README. The principal is the
                                                  Azure Local resource provider service principal, looked up by application 1412d89f-b8a8-4111-b4fd-e82905cbd85d.
 
+        ZtpKeyVault            Key Vault         Role Based Access Control Administrator on the vault of provisioning.simplified.admin.password.
+                                                 SIMPLIFIED PROVISIONING (ZTP) ONLY: with any other scenario.os_install the script assigns nothing.
+                                                 ZTP gives every machine that role on the vault, limited to Key Vault Secrets User, so the identity
+                                                 that runs it must be able to assign it. The assignment carries a condition: only that role, only to a
+                                                 service principal, never to the identity itself. The vault's subscription and resource group come
+                                                 from key_vaults[]. Source: Learn, Simplified machine provisioning.
+                                                 https://learn.microsoft.com/azure/azure-local/deploy/simplified-machine-provisioning
+
+        ZtpKeyVaultGroup       resource group    Contributor on the resource group of that vault. SIMPLIFIED PROVISIONING (ZTP) ONLY. The ZTP template runs a nested
+                                                 deployment in the vault's resource group, which needs Microsoft.Resources/deployments/write there. Needed when the vault is
+                                                 not in the cluster resource group. Source: azurelocal-ztp prerequisites, Roles.
+
+        TerraformState         storage account   Storage Blob Data Contributor on the account of devops.state, for the identity that runs Terraform.
+                                                 Source: Learn, Store Terraform state in Azure Storage. The account, resource group and subscription come
+                                                 from devops.state (subscription_id, else azure.subscription_id). No azure.role_sets override.
+                                                 https://learn.microsoft.com/azure/developer/terraform/store-state-in-azure-storage
+
     Least privilege. Use separate identities for the Arc registration and for the Phase 06 post-deployment work, and never share an identity across environments. The
     scope is the narrowest that works: the resource group of the instance (azure.subscription_id, azure.resource_group), or the subscription only for the sets that name it.
     -Scope overrides it; give the narrowest.
@@ -53,7 +70,7 @@
     The master infrastructure.yml (schema 5). Only the keys above are read.
 
 .PARAMETER RoleSet
-    Deployment, DeploymentSubscription, ArcRegistration, ArbDeployment or HciResourceProvider.
+    Deployment, DeploymentSubscription, ArcRegistration, ArbDeployment, HciResourceProvider, ZtpKeyVault, ZtpKeyVaultGroup or TerraformState.
 
 .PARAMETER PrincipalObjectId
     The object id (GUID) of the principal. Not a secret. Overrides the object id of the file. Not used by HciResourceProvider.
@@ -85,7 +102,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$InfrastructureFile,
-    [Parameter(Mandatory)][ValidateSet('Deployment', 'DeploymentSubscription', 'ArcRegistration', 'ArbDeployment', 'HciResourceProvider')][string]$RoleSet,
+    [Parameter(Mandatory)][ValidateSet('Deployment', 'DeploymentSubscription', 'ArcRegistration', 'ArbDeployment', 'HciResourceProvider', 'ZtpKeyVault', 'ZtpKeyVaultGroup', 'TerraformState')][string]$RoleSet,
     [string]$PrincipalObjectId,
     [ValidateSet('User', 'Group', 'ServicePrincipal')][string]$PrincipalType,
     [string]$PrincipalName,
@@ -99,7 +116,7 @@ $logFile = $LogPath
 Import-Module ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..', '..', 'common', 'infrastructure', 'AzlInfrastructure.psm1'))) -Force
 
 $Guid = '^[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$'
-$ScopePattern = '^/subscriptions/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(/resourceGroups/[^/]+)?$'
+$ScopePattern = '^/subscriptions/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(/resourceGroups/[^/]+(/providers/(Microsoft\.KeyVault/vaults|Microsoft\.Storage/storageAccounts)/[^/]+)?)?$'
 $NotFound = 'NotFound|could not be found|does not exist|\b404\b'
 $AlreadyExists = '(?i)RoleAssignmentExists|already exists'
 # Application (client) ID of the Azure Local resource provider's service principal: a Microsoft-published constant, the same in every tenant.
@@ -113,7 +130,12 @@ $RoleSets = @{
     ArcRegistration        = @{ Level = 'ResourceGroup'; Key = 'arc_registration'; Roles = @('Azure Connected Machine Onboarding', 'Azure Connected Machine Resource Administrator') }
     ArbDeployment          = @{ Level = 'Subscription'; Key = 'arb_deployment'; Roles = @('Contributor', 'Reader', 'Azure Connected Machine Onboarding', 'Azure Connected Machine Resource Administrator', 'Key Vault Secrets Officer', 'User Access Administrator') }
     HciResourceProvider    = @{ Level = 'ResourceGroup'; Key = 'hci_resource_provider'; Roles = @('Azure Connected Machine Resource Manager') }
+    ZtpKeyVault            = @{ Level = 'KeyVault'; Key = 'ztp_key_vault'; Roles = @('Role Based Access Control Administrator') }
+    ZtpKeyVaultGroup       = @{ Level = 'ResourceGroup'; Key = 'ztp_key_vault_group'; Roles = @('Contributor') }
+    TerraformState         = @{ Level = 'StorageAccount'; Key = 'terraform_state'; Roles = @('Storage Blob Data Contributor') }
 }
+# Built-in role definition id of Role Based Access Control Administrator, the same in every tenant.
+$RbacAdministratorRoleId = 'f58310d9-a9f6-439a-9e8d-f62e7b41a168'
 
 function Write-Line([string]$Text) {
     Write-Information -MessageData $Text -InformationAction Continue
@@ -139,10 +161,39 @@ $fromFile = Get-AzlInfrastructureValue -Infrastructure $infra -Path "azure.role_
 $roles = @(@($fromFile) | Where-Object { $null -ne $_ -and -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim() } | Select-Object -Unique)
 if ($roles.Count -eq 0) { $roles = @($set.Roles) }
 
+if ($RoleSet -in 'ZtpKeyVault', 'ZtpKeyVaultGroup') {
+    $osInstall = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'scenario.os_install')).Trim()
+    if ($osInstall -ne 'simplified') {
+        Write-Line "Role set $RoleSet is for simplified provisioning (ZTP) only; scenario.os_install is '$osInstall'. Nothing to assign."
+        exit 0
+    }
+    if (-not $Scope) {
+        $reference = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'provisioning.simplified.admin.password')).Trim()
+        if ($reference -notmatch '^keyvault://([^/]+)/') { Exit-InputProblem 'provisioning.simplified.admin.password is not a keyvault:// reference, so the vault is not known. Give -Scope with the resource id of the vault.' }
+        $vaultName = $Matches[1]
+        $vaults = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'key_vaults'
+        $vault = @($vaults | ForEach-Object { $_ } | Where-Object { (Get-Field $_ 'name') -eq $vaultName })
+        if ($vault.Count -ne 1 -or -not (Get-Field $vault[0] 'resource_group')) { Exit-InputProblem "key_vaults[] needs one entry '$vaultName' with its resource_group (and subscription_id when it is in another subscription), or give -Scope." }
+        $vaultSubscription = Get-Field $vault[0] 'subscription_id'
+        if (-not $vaultSubscription) { $vaultSubscription = $subscriptionId }
+        $Scope = "/subscriptions/$vaultSubscription/resourceGroups/$(Get-Field $vault[0] 'resource_group')/providers/Microsoft.KeyVault/vaults/$vaultName"
+        if ($RoleSet -eq 'ZtpKeyVaultGroup') { $Scope = $Scope -replace '/providers/Microsoft\.KeyVault/vaults/[^/]+$', '' }
+    }
+}
+
+if ($RoleSet -eq 'TerraformState' -and -not $Scope) {
+    $account = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'devops.state.storage_account')).Trim()
+    $accountGroup = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'devops.state.resource_group')).Trim()
+    $accountSubscription = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'devops.state.subscription_id')).Trim()
+    if (-not $accountSubscription) { $accountSubscription = $subscriptionId }
+    if (-not $account -or -not $accountGroup) { Exit-InputProblem 'devops.state.storage_account and devops.state.resource_group name the state account. Set them, or give -Scope with the resource id of the account.' }
+    $Scope = "/subscriptions/$accountSubscription/resourceGroups/$accountGroup/providers/Microsoft.Storage/storageAccounts/$account"
+}
+
 $targetScope = if ($Scope) { $Scope.Trim().TrimEnd('/') } elseif ($set.Level -eq 'Subscription') { if ($subscriptionId -match $Guid) { "/subscriptions/$subscriptionId" } else { '' } }
 elseif ($subscriptionId -match $Guid -and $resourceGroup) { "/subscriptions/$subscriptionId/resourceGroups/$resourceGroup" } else { '' }
 if (-not $targetScope) { Exit-InputProblem 'No scope: azure.subscription_id (and azure.resource_group for a resource group set) are missing or not usable, and -Scope is not given.' }
-if ($targetScope -notmatch $ScopePattern) { Exit-InputProblem "The scope '$targetScope' is not a subscription or resource group scope (/subscriptions/<id>[/resourceGroups/<name>])." }
+if ($targetScope -notmatch $ScopePattern) { Exit-InputProblem "The scope '$targetScope' is not a subscription, resource group, Key Vault or storage account scope." }
 
 # ---- preconditions (read only)
 foreach ($cmd in 'Get-AzContext', 'Get-AzADServicePrincipal', 'Get-AzADUser', 'Get-AzADGroup', 'Get-AzRoleDefinition', 'Get-AzRoleAssignment', 'New-AzRoleAssignment') {
@@ -162,18 +213,18 @@ if ($RoleSet -eq 'HciResourceProvider') {
 }
 elseif ($PrincipalName) {
     if (-not $type) { Exit-InputProblem 'Give -PrincipalType with -PrincipalName.' }
-    $found = switch ($type) {
+    $found = @(switch ($type) {
         'ServicePrincipal' { @(Get-AzADServicePrincipal -DisplayName $PrincipalName -ErrorAction Stop | Where-Object { $_ -and [string]$_.DisplayName -ceq $PrincipalName }) }
         'Group' { @(Get-AzADGroup -DisplayName $PrincipalName -ErrorAction Stop | Where-Object { $_ -and [string]$_.DisplayName -ceq $PrincipalName }) }
         'User' { @(Get-AzADUser -UserPrincipalName $PrincipalName -ErrorAction Stop | Where-Object { $_ }) }
-    }
+    })
     if ($found.Count -eq 0) { Exit-Failed "No $type named '$PrincipalName' was found in the tenant." }
     if ($found.Count -gt 1) { Exit-Failed "$($found.Count) principals of type $type match '$PrincipalName', so the principal is not known. Use -PrincipalObjectId." }
     $objectId = [string]$found[0].Id
 }
 elseif (-not $objectId) {
     switch ($RoleSet) {
-        { $_ -in 'Deployment', 'DeploymentSubscription' } { $objectId = Get-Field (Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.automation_identity') 'object_id'; if (-not $type) { $type = 'ServicePrincipal' } }
+        { $_ -in 'Deployment', 'DeploymentSubscription', 'ZtpKeyVault', 'ZtpKeyVaultGroup', 'TerraformState' } { $objectId = Get-Field (Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.automation_identity') 'object_id'; if (-not $type) { $type = 'ServicePrincipal' } }
         'ArcRegistration' { $arc = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.arc_registration_identity'; $objectId = Get-Field $arc 'object_id'; if (-not $type) { $type = Get-Field $arc 'principal_type' } }
     }
 }
@@ -211,7 +262,13 @@ $results = foreach ($role in $roles) {
             elseif ($broader.Count -gt 0) { $row.Action = 'HeldAtBroaderScope'; $row.Detail = "held at $($broader[0].Scope)"; Write-Line "[held]     $role is held at a broader scope ($($broader[0].Scope)), nothing added." }
             elseif ($PSCmdlet.ShouldProcess("$type $objectId", "Assign the role '$role' at $targetScope")) {
                 try {
-                    $null = New-AzRoleAssignment -ObjectId $objectId -ObjectType $type -RoleDefinitionName $role -Scope $targetScope -ErrorAction Stop
+                    $assignment = @{ ObjectId = $objectId; ObjectType = $type; RoleDefinitionName = $role; Scope = $targetScope; ErrorAction = 'Stop' }
+                    if ($RoleSet -eq 'ZtpKeyVault') {
+                        # Only Role Based Access Control Administrator, only to a service principal, never to the identity itself.
+                        $assignment.Condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$RbacAdministratorRoleId} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalId] ForAnyOfAllValues:GuidNotEquals {$objectId})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$RbacAdministratorRoleId}))"
+                        $assignment.ConditionVersion = '2.0'
+                    }
+                    $null = New-AzRoleAssignment @assignment
                     $row.Action = 'Assigned'; Write-Line "[assigned] $role at $targetScope."
                 }
                 catch {

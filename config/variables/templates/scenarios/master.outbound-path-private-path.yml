@@ -1,15 +1,15 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for infrastructure.yml for scenario.outbound_path = private_path with every variable. Schema 5.6.47. Scenario: outbound_path=private_path.
+# Template for infrastructure.yml for scenario.outbound_path = private_path with every variable. Schema 5.6.50. Scenario: outbound_path=private_path.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.47"
+  schema_version: "5.6.50"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
-  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation; default: "full"; used by: ztp, trailwright
+  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation | estate; default: "full"; used by: ztp, trailwright
   scope: "full"
   # Your own version of this file.
   # used by: trailwright
@@ -46,7 +46,7 @@ scenario:
   # one of: direct | proxy | arc_gateway | proxy_arc_gateway | private_path; used by: os_configuration, trailwright, ansible, ztp, beacon
   outbound_path: "direct"
   # iso: the OS is installed from an ISO (by hand or out-of-band). simplified: simplified machine provisioning from Azure, which azurelocal-ztp...
-  # one of: iso | simplified; used by: ztp, os_configuration, monitoring, trailwright, ansible, terraform
+  # one of: iso | simplified; used by: ztp, os_configuration, monitoring, trailwright, ansible, terraform, deployment
   os_install: "simplified"
   # How the cluster is deployed: the Azure portal or an ARM template.
   # one of: portal | arm; used by: trailwright
@@ -122,7 +122,7 @@ azure:
   # used by: deployment, cicd_infra, terraform
   automation_identity:
     # The kind of identity that runs the automation: a service principal or, for other automation, a managed identity.
-    # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
+    # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright, terraform
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
     # required; used by: cicd_infra, trailwright, terraform
@@ -140,7 +140,7 @@ azure:
     # used by: cicd_infra
     subscription_id: "00000000-0000-0000-0000-000000000000"
     # Resource group that holds the identity.
-    # used by: cicd_infra
+    # used by: cicd_infra, terraform
     resource_group: "rg-iic-devops-01"
     # (since 5.6.28) Roles of the automation identity at resource group scope, assigned by the Terraform identity module (the subscription roles are devops.auth...
     # used by: terraform
@@ -208,6 +208,9 @@ azure:
     # Resource group scope, for the Azure Local resource provider service principal (application 1412d89f-b8a8-4111-b4fd-e82905cbd85d, looked up...
     # used by: deployment
     hci_resource_provider: []
+    # (since 5.6.48) Key Vault scope: the vault of provisioning.simplified.admin.password, for simplified provisioning (scenario.os_install simplified) only.
+    # used by: deployment
+    ztp_key_vault: []
 
 # Every Key Vault that a keyvault:// reference in this file names, with where it is.
 # used by: ztp, cicd_infra, os_configuration, deployment, monitoring, discovery, ranger, s2d_cartographer, loadtools
@@ -222,7 +225,7 @@ key_vaults:
     # required; used by: ztp, os_configuration, deployment, monitoring, discovery, cicd_infra, trailwright, terraform, ranger, s2d_cartographer
     resource_group: "rg-iic-mgmt-01"
     # What the vault holds, for example management, deployment or backup.
-    # used by: cicd_infra, trailwright, loadtools
+    # used by: cicd_infra, trailwright, loadtools, terraform
     purpose: "management"
     # (since 5.6.28) Days a deleted secret or the vault stays recoverable, 7 to 90 (Microsoft Learn: Azure Key Vault soft-delete overview).
     # default: 90; used by: deployment, terraform
@@ -230,6 +233,15 @@ key_vaults:
     # (since 5.6.28) Public IP addresses or CIDR ranges that may reach the vault.
     # used by: terraform
     allowed_ip_ranges: ["198.51.100.0/24"]
+    # Public network access of the vault: Enabled or Disabled.
+    # one of: Enabled | Disabled
+    public_network_access: "Enabled"
+    # false: the design names the resource, but automation skips it.
+    # default: true
+    build: false
+    # The vault exists and is kept: automation adopts it by name and never creates or replaces it.
+    # default: false
+    retained: true
 
 # (since 5.6.13) Where the toolkit reads secrets from.
 # used by: ztp, os_configuration, deployment, discovery, cicd_infra
@@ -301,17 +313,17 @@ cluster:
     # default: 30; used by: deployment, trailwright
     logs_retention_days: 30
     # SKU of the diagnostic storage account, for example Standard_LRS.
-    # default: "Standard_LRS"; used by: deployment, trailwright
+    # default: "Standard_LRS"; used by: deployment, trailwright, terraform
     storage_account_type: "Standard_LRS"
 
 # How the toolkit's ARM Validate and Deploy run (Invoke-AzureLocalArmDeployment.ps1) waits, asks for approval and recovers, and where the run...
 # used by: deployment, os_configuration, monitoring
 deployment:
   # How long the run waits for a Validate before it stops waiting (state ValidationTimedOut; Azure keeps working and the next run attaches to i...
-  # default: 90; used by: deployment
+  # default: 90; used by: deployment, terraform
   validate_timeout_minutes: 90
   # How long the run waits for a Deploy before it stops waiting (state DeploymentTimedOut).
-  # default: 360; used by: deployment
+  # default: 360; used by: deployment, terraform
   deploy_timeout_minutes: 360
   # Seconds between the first reads of the validation or deployment status.
   # default: 15; used by: deployment
@@ -338,7 +350,7 @@ deployment:
   # used by: deployment
   deployment_settings_api_version: ""
   # The solution version the nodes run (four numeric parts, for example 12.2611.1004.9).
-  # used by: deployment, os_configuration, trailwright, ranger
+  # used by: deployment, os_configuration, trailwright, ranger, ztp
   solution_version: "12.2611.1004.9"
   # The OEM's SBE discovery catalog (SBE_Discovery_Dell.xml) the precondition SbeValidatedWithSolution reads: the file, or a folder that holds...
   # used by: deployment
@@ -372,31 +384,31 @@ deployment:
   register_resource_providers: false
 
 # The machines, one entry each.
-# used by: deployment, monitoring, terraform
+# used by: deployment, monitoring, terraform, surveyor
 nodes:
   # Host name: up to 15 characters.
-  # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor
+  # required; used by: ztp, os_configuration, deployment, monitoring, discovery, trailwright, ansible, ranger, beacon, loadtools, draftsman, surveyor, terraform
   - name: "iic-azl-n01"
     # The machine's management port and address (schema 5.0 and 5.1).
-    # used by: ztp, os_configuration
+    # used by: ztp, os_configuration, terraform
     management:
       # Management address.
-      # required; used by: ztp, os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon
+      # required; used by: ztp, os_configuration, deployment, monitoring, trailwright, ansible, ranger, beacon, terraform
       ip_address: "192.0.2.11"
       # MAC of the management port.
-      # when scenario.os_install is simplified; used by: ztp, os_configuration, discovery, trailwright
+      # when scenario.os_install is simplified; used by: ztp, os_configuration, discovery, trailwright, beacon
       mac_address: "00:00:5E:00:53:11"
       # Name of the management port in the installed OS, for example 'SLOT 3 Port 1'.
       # used by: ztp, os_configuration, ansible
       adapter_name: "Port1"
     # Every physical network port of the machine (schema 5.2): name, MAC, roles and how each gets its host address.
-    # used by: ztp, os_configuration
+    # used by: ztp, os_configuration, terraform
     network_adapters:
       # The port's name in this file: the key that networking.intents[].adapters, networking.storage.networks[].adapter and networking.cluster_netw...
-      # required; used by: ztp, os_configuration, discovery
+      # required; used by: ztp, os_configuration, discovery, terraform, ranger, beacon
       - name: "Embedded NIC 1"
         # The port's identity.
-        # used by: ztp, os_configuration, discovery
+        # used by: ztp, os_configuration, discovery, beacon
         mac_address: "00:00:5E:00:53:11"
         # Where the port is, for example Embedded (a LOM), Slot 3 or OCP 1.
         # used by: ztp, os_configuration, discovery
@@ -420,7 +432,7 @@ nodes:
         # used by: os_configuration, discovery
         vendor: "Example NIC Vendor"
         # Optional, off by default.
-        # used by: os_configuration, deployment, beacon
+        # used by: os_configuration, deployment, beacon, ranger
         os_name_override: "Storage1"
         # Card model, for example 'NVIDIA ConnectX-6 Dx'.
         # used by: ztp, os_configuration, discovery
@@ -428,17 +440,17 @@ nodes:
         # Link speed of the port in Gbit/s, as the BMC reports it.
         # used by: os_configuration
         speed_gbps: 0
-        # RDMA technology the port supports: none, iwarp, roce (RoCE) or roce_v2 (RoCEv2).
-        # one of: none | iwarp | roce | roce_v2; used by: os_configuration
+        # RDMA technology the port supports: none, iwarp, roce (RoCE) or roce_v2 (RoCEv2), as the hardware and the switch are set up.
+        # one of: none | iwarp | roce | roce_v2; used by: os_configuration, terraform, deployment
         rdma: "none"
         # What the port is for: management, compute, storage (the Network ATC traffic types), provisioning (the maintenance environment of simplified...
-        # required; used by: ztp, os_configuration, monitoring, discovery
+        # required; used by: ztp, os_configuration, monitoring, discovery, terraform, ranger, beacon
         roles: ["management"]
         # How the installed OS gets this port's host address before deployment.
         # required; one of: static | dhcp_reservation | dhcp | preconfigured | none; used by: ztp, os_configuration, monitoring, discovery
         ip_assignment: "static"
         # The host address.
-        # used by: ztp, os_configuration, deployment, monitoring
+        # used by: ztp, os_configuration, deployment, monitoring, terraform, ranger, beacon
         ip_address: "192.0.2.11"
         # Prefix length of ip_address.
         # used by: os_configuration
@@ -474,7 +486,7 @@ nodes:
         # used by: os_configuration
         notes: ""
     # Serial number (Dell service tag).
-    # when scenario.os_install is simplified; used by: ztp, discovery, trailwright, ranger
+    # when scenario.os_install is simplified; used by: ztp, discovery, trailwright, ranger, beacon
     serial_number: "SERIAL01"
     # The baseboard management controller (BMC) of the machine: address, type and login.
     # when scenario.os_install is simplified
@@ -504,10 +516,10 @@ nodes:
     # when scenario.topology is rack_aware; used by: deployment, trailwright
     zone: ""
     # Storage address on each storage network, in networking.storage.networks order, when networking.storage.auto_ip is false.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ranger
     storage_ips: []
     # Name of the machine's Arc resource (Microsoft.HybridCompute/machines).
-    # used by: ztp, os_configuration, deployment, monitoring, trailwright, beacon
+    # used by: ztp, os_configuration, deployment, monitoring, trailwright, beacon, terraform
     arc_machine_name: "iic-azl-n01"
     # Deprecated: use arc_machine_name.
     # used by: ztp, os_configuration
@@ -527,7 +539,7 @@ nodes:
     # used by: ztp, os_configuration, deployment
     san:
       # The host bus adapters in this machine that reach the SAN: Fibre Channel HBAs, and from 5.4 iSCSI offload adapters. azurelocal-ztp reads the...
-      # used by: ztp, os_configuration, deployment
+      # used by: ztp, os_configuration, deployment, trailwright
       hbas:
         # Where the HBA is, as a PCIe slot label: Slot 2, Slot2 or slot-2 (the number is what counts). azurelocal-ztp turns the BIOS attribute of tha...
         # required; used by: ztp, deployment
@@ -557,7 +569,7 @@ nodes:
               # required; used by: deployment
               fabric: "example"
       # The machine's iSCSI initiator name.
-      # used by: os_configuration, deployment
+      # used by: os_configuration, deployment, trailwright
       initiator_iqn: ""
 
 # What every machine is.
@@ -583,10 +595,10 @@ hardware:
     # used by: discovery, trailwright
     model: ""
     # Number of GPUs in each machine.
-    # used by: discovery
+    # used by: discovery, trailwright
     count_per_node: 0
     # (since 5.6.43) How the GPUs are given to virtual machines: DDA (Discrete Device Assignment, a whole GPU to one virtual machine) or GPU-P (GPU partitioning...
-    # one of: DDA | GPU-P; default: ""
+    # one of: DDA | GPU-P; default: ""; used by: trailwright
     mode: ""
   # BMC (iDRAC, iLO, XCC) login used for every machine unless a node sets its own.
   # used by: ztp
@@ -636,13 +648,13 @@ hardware:
   # used by: deployment
   sbe:
     # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement; with a package it is read from it).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     publisher: "Dell"
     # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     family: ""
     # Required when hardware.sbe is present and bundle_path is not (nor source_path or requirement).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ranger, ztp
     version: ""
     # Where the SBE manifest comes from (a URL or a file path).
     # used by: deployment, trailwright
@@ -651,34 +663,34 @@ hardware:
     # used by: deployment, trailwright
     manifest_creation_date: ""
     # Folder on the management host with the OEM's SBE files as downloaded: one SBE_*.zip, its SBE_*.xml and SBE_Discovery_<oem>.xml.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     bundle_path: "D:\\sbe\\dell"
     # Whether the OEM SBE package is required for this deployment. required: it must be downloaded and available at source_path (the pre-cluster...
-    # one of: required | not_applicable | vendor; default: "vendor"; used by: os_configuration, deployment, trailwright
+    # one of: required | not_applicable | vendor; default: "vendor"; used by: os_configuration, deployment, trailwright, ztp
     requirement: "vendor"
     # Required when requirement is not_applicable: why no package is needed, in one sentence, for example that no SBE exists for the hardware mod...
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     not_applicable_reason: "The cluster downloads the package with the vendor credential"
     # Where the downloaded SBE package is available to the automation: a UNC share or a folder, for example \\server\share\sbe\dell or D:\sbe\del...
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     source_path: "\\\\files.example.invalid\\sbe\\dell"
     # The account that reads source_path when the account running the automation cannot (for example DOMAIN\svc-sbe-read).
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     source_username: "EXAMPLE\\svc-sbe-read"
     # The Key Vault secret that holds the password of source_username, as a keyvault://<vault>/<secret> reference.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     source_password: "keyvault://kv-iic-mgmt-01/sbe-share-reader"
     # Optional.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     package_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
     # Optional.
-    # used by: os_configuration, deployment, trailwright
+    # used by: os_configuration, deployment, trailwright, ztp
     package_size_bytes: 1048576
     # How the SBE package reaches the nodes (schema 5.4.2; default changed to winrm_copy in 5.7.0).
-    # one of: winrm_copy | node_pull | skip; default: "winrm_copy"; used by: os_configuration, trailwright
+    # one of: winrm_copy | node_pull | skip; default: "winrm_copy"; used by: os_configuration, trailwright, ztp
     delivery: "winrm_copy"
     # The folder the nodes pull the SBE files from (delivery node_pull).
-    # used by: os_configuration, trailwright
+    # used by: os_configuration, trailwright, ztp
     node_pull_url: "https://sbe.iic.example/sbe/dell"
     # Test only.
     # used by: trailwright
@@ -786,7 +798,7 @@ networking:
     # required; used by: ztp, os_configuration, deployment, trailwright, ansible, beacon, terraform
     gateway: "192.0.2.1"
     # 0 means untagged.
-    # used by: ztp, os_configuration, trailwright, ansible, beacon, draftsman
+    # used by: ztp, os_configuration, trailwright, ansible, beacon, draftsman, ranger
     vlan_id: 0
     # ARM dnsServers.
     # required; used by: ztp, os_configuration, deployment, trailwright, ansible, ranger, beacon, terraform
@@ -848,49 +860,49 @@ networking:
   # used by: os_configuration, deployment, terraform
   intents:
     # Name of the Network ATC intent, for example management_compute or storage.
-    # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
+    # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman, terraform
     - name: "management"
       # Traffic types the intent carries: management, compute and storage (ARM trafficType).
-      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman
+      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, draftsman, terraform
       traffic: ["management"]
       # Adapters of the intent, by the key nodes[].network_adapters[].name (the port's name in this file, the same on every machine; the file finds...
-      # required; used by: os_configuration, deployment, trailwright, ranger, beacon
+      # required; used by: os_configuration, deployment, trailwright, ranger, beacon, terraform
       adapters: ["Port1", "Port2"]
       # Network ATC overrides.
-      # used by: os_configuration
+      # used by: os_configuration, terraform
       overrides:
         # Data Center Bridging (DCB) quality of service overrides for the storage traffic (ARM qosPolicyOverrides).
-        # used by: os_configuration, deployment
+        # used by: os_configuration, deployment, terraform
         qos:
           # 802.1p priority value of the cluster heartbeat traffic, 0 to 7 (ARM priorityValue8021Action_Cluster).
-          # default: 7; used by: os_configuration, deployment, trailwright
+          # default: 7; used by: os_configuration, deployment, trailwright, terraform
           cluster_priority: 7
           # 802.1p priority value of the SMB Direct (RDMA storage) traffic, 0 to 7 (ARM priorityValue8021Action_SMB).
-          # default: 3; used by: os_configuration, deployment, trailwright
+          # default: 3; used by: os_configuration, deployment, trailwright, terraform
           smb_priority: 3
           # Share of the link reserved for SMB Direct storage traffic, 1 to 100 percent (ARM bandwidthPercentage_SMB).
-          # default: 50; used by: os_configuration, deployment, trailwright
+          # default: 50; used by: os_configuration, deployment, trailwright, terraform
           smb_bandwidth_percent: 50
         # Physical adapter property overrides (ARM adapterPropertyOverrides: jumboPacket, networkDirect, networkDirectTechnology).
-        # used by: os_configuration, deployment
+        # used by: os_configuration, deployment, terraform
         adapter:
           # Value of the adapter's JumboPacket property in bytes: 1514 (standard frame), 4088 or 9014 (jumbo).
-          # one of: 1514 | 4088 | 9014; used by: os_configuration, deployment, trailwright, draftsman
+          # one of: 1514 | 4088 | 9014; used by: os_configuration, deployment, trailwright, draftsman, terraform
           jumbo_packet: 1514
           # RDMA (Network Direct) on the adapters of this intent. true is sent to ARM as networkDirect 'Enabled', false as 'Disabled'.
-          # used by: os_configuration, deployment, trailwright
+          # used by: os_configuration, deployment, trailwright, terraform
           network_direct: false
           # RDMA technology of the adapters: iwarp, roce_v2 (RoCEv2) or roce (RoCE, version 1).
-          # one of: iwarp | roce | roce_v2; default: "roce_v2"; used by: os_configuration, deployment, trailwright
+          # one of: iwarp | roce | roce_v2; default: "roce_v2"; used by: os_configuration, deployment, trailwright, terraform
           network_direct_technology: "roce_v2"
         # Virtual switch overrides of the intent's switch-embedded team (ARM virtualSwitchConfigurationOverrides).
-        # used by: os_configuration, deployment
+        # used by: os_configuration, deployment, terraform
         virtual_switch:
           # SR-IOV on the intent's virtual switch (ARM enableIov).
-          # used by: os_configuration, deployment, trailwright
+          # used by: os_configuration, deployment, trailwright, terraform
           enable_iov: false
           # Load balancing of the switch-embedded team: dynamic or hyper_v_port (ARM loadBalancingAlgorithm 'Dynamic' or 'HyperVPort').
-          # one of: dynamic | hyper_v_port; used by: os_configuration, deployment, trailwright
+          # one of: dynamic | hyper_v_port; used by: os_configuration, deployment, trailwright, terraform
           load_balancing_algorithm: "dynamic"
   # Storage networks (Storage Spaces Direct).
   # when scenario.storage_connectivity is switchless; used by: os_configuration, deployment
@@ -911,13 +923,13 @@ networking:
     # used by: os_configuration, terraform
     networks:
       # For example StorageNetwork1.
-      # required; used by: os_configuration, deployment, trailwright
+      # required; used by: os_configuration, deployment, trailwright, terraform
       - name: "StorageNetwork1"
         # The adapter of this storage network, by the key nodes[].network_adapters[].name (the same on every machine).
-        # required; used by: os_configuration, deployment, trailwright
+        # required; used by: os_configuration, deployment, trailwright, terraform
         adapter: "Port3"
         # Network ATC defaults are 711 and 712.
-        # required; used by: os_configuration, deployment, trailwright, draftsman
+        # required; used by: os_configuration, deployment, trailwright, draftsman, terraform
         vlan_id: 711
         # Needed when auto_ip is false.
         # used by: os_configuration, deployment, trailwright
@@ -974,43 +986,43 @@ networking:
   # used by: os_configuration, deployment, terraform
   logical_networks:
     # Name of the Azure Local logical network resource.
-    # required; used by: deployment, trailwright
+    # required; used by: deployment, trailwright, terraform, ranger
     - name: "lnet-workloads"
       # false skips this logical network when the logical networks are created, without removing it from the file.
-      # default: true; used by: deployment
+      # default: true; used by: deployment, terraform
       enabled: true
       # How machines on this logical network get addresses: Static (the ip_pool is used; address_prefix is needed) or Dynamic (DHCP).
-      # one of: Static | Dynamic; default: "Static"; used by: deployment
+      # one of: Static | Dynamic; default: "Static"; used by: deployment, terraform
       ip_allocation_method: "Static"
       # Name of the network security group to associate with the logical network.
-      # used by: deployment
+      # used by: deployment, terraform
       nsg_name: "nsg-workloads"
       # Name of the external virtual switch on the cluster that this logical network is created on (az stack-hci-vm: --vm-switch-name; it cannot be...
-      # used by: deployment
+      # used by: deployment, terraform
       vm_switch_name: "ConvergedSwitch(management_compute_storage)"
       # What the network is for (since 5.6). management and oob mark a network the machines' remote management may be reached from: the remote mana...
-      # one of: management | oob | automation | compute | storage | other; used by: os_configuration, deployment, draftsman
+      # one of: management | oob | automation | compute | storage | other; used by: os_configuration, deployment, draftsman, terraform
       purpose: "compute"
       # VLAN ID of the logical network; 0 for untagged.
-      # used by: deployment, trailwright, draftsman
+      # used by: deployment, trailwright, draftsman, terraform, ranger
       vlan_id: 2204
       # Address prefix of the logical network in CIDR form.
-      # used by: os_configuration, deployment, trailwright
+      # used by: os_configuration, deployment, trailwright, terraform, ranger
       address_prefix: "203.0.113.0/24"
       # Default gateway of the logical network, inside address_prefix.
-      # used by: deployment, trailwright
+      # used by: deployment, trailwright, terraform
       gateway: "203.0.113.1"
       # DNS servers handed to machines on this logical network (az stack-hci-vm: --dns-servers).
-      # used by: deployment, trailwright
+      # used by: deployment, trailwright, terraform
       dns_servers: ["192.0.2.4", "192.0.2.5"]
       # The one address range Azure Local hands to virtual machines on this logical network (first and last address, both inside address_prefix), s...
-      # used by: deployment
+      # used by: deployment, terraform
       ip_pool:
         # First address of the pool that virtual machines on this logical network draw from.
-        # required; used by: deployment, trailwright
+        # required; used by: deployment, trailwright, terraform
         start: "203.0.113.100"
         # Last address of that pool.
-        # required; used by: deployment, trailwright
+        # required; used by: deployment, trailwright, terraform
         end: "203.0.113.200"
   # (since 5.6.11) Network security groups (NSG) for Azure Local virtual machines and logical networks, with their rules.
   # used by: deployment
@@ -1148,6 +1160,8 @@ identity:
     # Distinguished name of the dedicated OU.
     # required; used by: os_configuration, deployment, trailwright, ansible, terraform
     ou_path: "OU=iic-azl-01,OU=AzureLocal,DC=improbability,DC=cloud"
+    # Distinguished name of the OU for the computer objects of the nodes, when it differs from ou_path (optional; no script uses it yet).
+    node_ou_path: "OU=Nodes,OU=AzureLocal,DC=improbability,DC=cloud"
     # The LCM deployment user, created in the OU by the AD preparation module.
     # required; used by: deployment
     lcm_user:
@@ -1209,13 +1223,13 @@ identity:
     # default: false; used by: ad_preparation
     create_parent_ous: false
     # (since 5.6.28) Forest functional level of a new forest that the toolkit's Ansible domain controller role creates (a landing_zone.virtual_machines[] entry...
-    # one of: WinThreshold | Win2025; default: "WinThreshold"; used by: ansible
+    # one of: WinThreshold | Win2025; default: "WinThreshold"; used by: ansible, trailwright
     forest_functional_level: "WinThreshold"
     # (since 5.6.28) Domain functional level of that new forest's domain.
-    # one of: WinThreshold | Win2025; default: "WinThreshold"; used by: ansible
+    # one of: WinThreshold | Win2025; default: "WinThreshold"; used by: ansible, trailwright
     domain_functional_level: "WinThreshold"
     # (since 5.6.28) The DNS forwarders of the domain controllers that the toolkit's Ansible domain controller role promotes: the servers they ask for names out...
-    # used by: ansible
+    # used by: ansible, trailwright
     dns_forwarders: ["192.0.2.53"]
     # Groups created in the OU for administration of the instance.
     # used by: ansible
@@ -1307,25 +1321,25 @@ storage:
   # used by: deployment, terraform
   vm_images:
     # Name of the VM image resource, 1 to 80 characters: letters, digits, hyphen, period and underscore; it starts and ends with a letter or digi...
-    # required; used by: deployment
+    # required; used by: deployment, terraform
     - name: "img-ws2025-azure-edition"
       # Operating system of the image, Windows or Linux (az stack-hci-vm image create --os-type).
-      # required; one of: Windows | Linux; used by: deployment
+      # required; one of: Windows | Linux; used by: deployment, terraform
       os_type: "Windows"
       # Publisher of the Marketplace image, as Learn's table gives it (lowercase).
-      # required; used by: deployment
+      # required; used by: deployment, terraform
       publisher: "microsoftwindowsserver"
       # Offer of the Marketplace image, lowercase.
-      # required; used by: deployment
+      # required; used by: deployment, terraform
       offer: "windowsserver"
       # SKU of the Marketplace image.
-      # required; used by: deployment
+      # required; used by: deployment, terraform
       sku: "2025-datacenter-azure-edition"
       # Version of the Marketplace image, for example 26100.4652.250808, or latest (the default: Azure picks the newest version when the image is c...
-      # default: "latest"; used by: deployment
+      # default: "latest"; used by: deployment, terraform
       version: "latest"
       # Name of the storage path the image is kept on, one of storage.paths[].name; create it first (New-StoragePath.ps1).
-      # used by: deployment
+      # used by: deployment, terraform
       storage_path: "sp-workloads-01"
   # The external SAN of a disaggregated (san) or hybrid deployment.
   # when scenario.storage_architecture is san or hybrid; used by: os_configuration, deployment
@@ -1337,13 +1351,13 @@ storage:
     # used by: os_configuration, deployment
     array:
       # The array's name, for example its hostname in the array manager.
-      # required
+      # required; used by: trailwright
       name: "example"
       # Vendor of the storage array, for example Dell or Pure Storage.
-      # required; used by: os_configuration, deployment
+      # required; used by: os_configuration, deployment, trailwright
       vendor: "example"
       # Model of the storage array, for example PowerStore 1200T.
-      # required; used by: os_configuration, deployment
+      # required; used by: os_configuration, deployment, trailwright
       model: "example"
       # The array's management address.
       management_address: "192.0.2.10"
@@ -1351,7 +1365,7 @@ storage:
     # used by: deployment
     fibre_channel:
       # The Fibre Channel fabrics, for example A and B.
-      # used by: deployment
+      # used by: deployment, trailwright
       fabrics:
         # For example A or B.
         # required; used by: deployment
@@ -1361,7 +1375,7 @@ storage:
           # The active zone set on this fabric.
           zone_set: ""
       # The array's target ports (WWPNs) and the fabric each is cabled to.
-      # used by: deployment
+      # used by: deployment, trailwright
       target_wwpns:
         # A Fibre Channel World Wide Port Name: 16 hexadecimal digits, as 8 colon-separated pairs (50:00:09:72:08:12:34:56) or without colons.
         # required; used by: deployment
@@ -1373,7 +1387,7 @@ storage:
     # used by: os_configuration, deployment
     iscsi:
       # The array's iSCSI targets.
-      # used by: os_configuration, deployment
+      # used by: os_configuration, deployment, trailwright
       targets:
         # An iSCSI qualified name (iqn.yyyy-mm.reversed.domain[:identifier]), or an eui. or naa. name.
         # required; used by: os_configuration, deployment
@@ -1454,25 +1468,25 @@ security:
   # one of: recommended | customized; default: "recommended"; used by: deployment, trailwright
   level: "recommended"
   # true turns drift control on: Azure Local resets the security settings to the baseline after drift.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   drift_control: true
   # true turns Credential Guard on in the security settings of the deployment.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   credential_guard: true
   # true turns SMB signing on in the security settings of the deployment.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   smb_signing: true
   # true encrypts SMB traffic between the cluster nodes (not the storage traffic).
-  # default: false; used by: deployment, trailwright
+  # default: false; used by: deployment, trailwright, terraform
   smb_cluster_encryption: false
   # true turns BitLocker on for the boot volume.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   bitlocker_boot_volume: true
   # true turns BitLocker on for the data volumes.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   bitlocker_data_volumes: true
   # true turns Windows Defender Application Control on.
-  # default: true; used by: deployment, trailwright
+  # default: true; used by: deployment, trailwright, terraform
   wdac: true
   # (since 5.6.21) Individual security baseline settings to change after the deployment, by Set-AzsSecurity (Azure Local 2610 or later).
   baseline_settings:
@@ -1509,13 +1523,13 @@ security:
   # used by: deployment
   telemetry:
     # true sends the streaming diagnostic data.
-    # default: true; used by: deployment, trailwright
+    # default: true; used by: deployment, trailwright, terraform
     streaming_data: true
     # true sends the episodic diagnostic data.
-    # default: true; used by: deployment, trailwright
+    # default: true; used by: deployment, trailwright, terraform
     episodic_data_upload: true
     # true keeps the diagnostic data in the EU data boundary.
-    # default: false; used by: deployment, trailwright
+    # default: false; used by: deployment, trailwright, terraform
     eu_location: false
     # (since 5.6.32) The desired level of diagnostic data the Azure Local instance sends to Microsoft: Off, Basic or Enhanced (the desiredProperties.diagnosticL...
     # one of: Off | Basic | Enhanced
@@ -1667,7 +1681,7 @@ operations:
 # when scenario.os_install is simplified
 provisioning:
   # The solution version the machines run: latest (the default choice: the newest non-preview build in the HCI osImages catalog when the run st...
-  # required; default: "latest"; used by: ztp, os_configuration, trailwright
+  # required; default: "latest"; used by: ztp, os_configuration, trailwright, ranger
   os_version: "latest"
   # OS installed from an ISO.
   iso:
@@ -1692,13 +1706,13 @@ provisioning:
     # required; used by: ztp, trailwright
     maintenance_iso: "latest"
     # The local administrator that the provisioned OS gets (Learn: simplified machine provisioning, step 3, provision machines from Azure).
-    # required; used by: ztp
+    # required; used by: ztp, deployment
     admin:
       # Name of the local administrator the OS install creates on each machine (Learn: step 3, provision machines from Azure).
       # required; used by: ztp, trailwright
       username: "administrator"
       # At least 12 characters with lowercase, uppercase, a digit and a special character.
-      # required; used by: ztp, trailwright
+      # required; used by: ztp, trailwright, deployment
       password: "keyvault://kv-iic-mgmt-01/provisioning-admin-password"
     # (since 5.3) The password of the maintenance environment's local user (edgeuser), which azurelocal-ztp's Device stage signs in with to reach the Configu...
     # used by: ztp
@@ -1722,7 +1736,7 @@ provisioning:
       # default: false; used by: ztp
       keep: false
     # (since 5.2) Folder on the management host for the run's downloads and data: the maintenance ISO cache, the SBE copy and its unpacked drivers, the per-n...
-    # used by: ztp
+    # used by: ztp, monitoring
     media_path: "D:\\Data\\azl-ztp\\iic-azl-01\\media"
     # (since 5.2) Folder on the management host for the run's evidence: the event log monitors follow (ztp-events.jsonl), the BIOS and other Redfish change l...
     # used by: ztp, monitoring, beacon
@@ -2075,6 +2089,16 @@ landing_zone:
       # used by: cicd_infra
       tags:
         example_name: "value"
+      # Name of the deployment component that owns the entry, when it is not the default of the section.
+      component: "avd-landing-zone"
+      # Why build is false, or a remark.
+      reason: "Required inputs are not yet available."
+      # false: the design names the resource, but automation skips it.
+      # default: true
+      build: false
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
   # Cost Management budgets of the landing zone (schema 5.6.30; Microsoft Learn: Tutorial: Create and manage budgets).
   # used by: cicd_infra, terraform
   budgets:
@@ -2178,7 +2202,7 @@ landing_zone:
       # used by: cicd_infra
       location: "eastus"
       # hub or spoke.
-      # one of: hub | spoke; used by: cicd_infra, trailwright
+      # one of: hub | spoke; used by: cicd_infra, trailwright, terraform
       role: "hub"
       # Address ranges of the virtual network, in CIDR form.
       # required; used by: cicd_infra, terraform, trailwright
@@ -2201,6 +2225,16 @@ landing_zone:
           # Name of the route table on the subnet.
           # used by: cicd_infra
           route_table: ""
+          # A remark about the subnet.
+          note: ""
+          # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+          # default: false
+          retained: true
+          # Service the subnet is delegated to.
+          delegation: "Microsoft.Network/dnsResolvers"
+          # Which network policies (route tables, network security groups) apply to the private endpoints of the subnet.
+          # one of: Disabled | Enabled | NetworkSecurityGroupEnabled | RouteTableEnabled
+          private_endpoint_network_policies: "Enabled"
       # Names of networks this one peers with.
       peer_with: ["vnet-iic-hub-01"]
       # (since 5.6.23) Whether the peerings that start in this network accept traffic that was sent by a machine outside the peered network (Microsoft Learn: Virt...
@@ -2212,6 +2246,23 @@ landing_zone:
       # (since 5.6.23) Whether the peerings that start in this network use the gateway of the peer (Microsoft Learn: Virtual network peering, Use remote gateways).
       # default: false; used by: cicd_infra
       use_remote_gateways: false
+      # When dns_servers is set on the network: at_creation, or after_promotion when the servers are domain controllers that are still to be built...
+      # one of: at_creation | after_promotion; default: "at_creation"
+      dns_servers_apply: "at_creation"
+      # Name of the landing zone the network belongs to (an entry of landing_zone.landing_zones).
+      landing_zone: "management"
+      # What the network is for, in words.
+      purpose: "Management"
+      # Name of the deployment component that owns the entry, when it is not the default of the section.
+      component: "avd-landing-zone"
+      # Why build is false, or a remark.
+      reason: "Required inputs are not yet available."
+      # false: the design names the resource, but automation skips it.
+      # default: true
+      build: false
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
   # (since 5.6.21) Network security groups (NSG) of the Azure landing zone networks, with their rules.
   # used by: terraform
   network_security_groups:
@@ -2251,6 +2302,20 @@ landing_zone:
           # (since 5.6.21) Optional text for the rule, at most 140 characters.
           # used by: terraform
           description: "Allow RDP from the hub network"
+      # true: automation keeps the just-in-time access rules that Microsoft Defender for Cloud wrote into the group.
+      # default: false
+      preserve_jit_rules: true
+      # Name of the deployment component that owns the entry, when it is not the default of the section.
+      component: "avd-landing-zone"
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
+      # Subnets the group is attached to, each written <network>/<subnet>.
+      subnets: ["vnet-shared/snet-app"]
+      # Resource group of the resource.
+      resource_group: "rg-network"
+      # Name of the subscription that holds the resource (an entry of landing_zone.subscriptions).
+      subscription: "shared-services"
   # Gateways, bastion and firewall of the connectivity hub.
   connectivity:
     # The VPN gateway of the hub.
@@ -2303,6 +2368,41 @@ landing_zone:
           # A Key Vault secret reference: keyvault://<vault>/<secret>.
           # required; used by: terraform
           shared_key: "keyvault://kv-iic-mgmt-01/vpn-shared-key"
+          # Custom IPsec and IKE policy of the connection.
+          ipsec_policy:
+            # IKE encryption algorithm.
+            ike_encryption: "GCMAES256"
+            # IKE integrity algorithm.
+            ike_integrity: "SHA384"
+            # Diffie-Hellman group.
+            dh_group: "DHGroup14"
+            # IPsec encryption algorithm.
+            ipsec_encryption: "GCMAES256"
+            # IPsec integrity algorithm.
+            ipsec_integrity: "GCMAES256"
+            # Perfect forward secrecy group.
+            pfs_group: "PFS2048"
+            # Security association lifetime in seconds.
+            sa_lifetime_seconds: 27000
+            # Security association data size in kilobytes.
+            sa_data_size_kilobytes: 102400000
+          # Dead Peer Detection timeout of the connection, in seconds.
+          dpd_timeout_seconds: 45
+          # Whether the connection runs BGP with the peer.
+          bgp: true
+          # The device at the other end, in words.
+          peer_device: "site firewall"
+          # Why build is false, or a remark.
+          reason: "Required inputs are not yet available."
+          # false: the design names the resource, but automation skips it.
+          # default: true
+          build: false
+          # Name of the landing_zone.inputs entry that supplies the BGP address of the peer, when peer_bgp_address is not written in the file.
+          bgp_peer_address_input: "IIC_SITE_BGP_PEER_ADDRESS"
+          # Name of the landing_zone.inputs entry that supplies the public address of the peer, when peer_public_ip is not written in the file.
+          public_address_input: "IIC_SITE_PUBLIC_ADDRESS"
+          # Name of the entry in `onprem.sites` that the connection reaches.
+          site: "iic-site"
       # Point-to-site VPN for individual users.
       point_to_site:
         # Address pool handed to point-to-site clients, in CIDR form.
@@ -2317,6 +2417,42 @@ landing_zone:
         root_certificate_name: "P2SRootCert"
         # (since 5.6.19) A secret reference to the public certificate data of the root certificate (the base64 text of the .cer file, without the BEGIN and END line...
         root_certificate: "keyvault://kv-iic-mgmt-01/vpn-root-certificate"
+        # Address ranges the gateway advertises to point-to-site clients besides the networks it is attached to, in CIDR form.
+        custom_routes: ["192.0.2.0/24"]
+        # Point-to-site policy groups: each Entra group gets its own address pool, so the address of a client says which group it is in.
+        policy_groups:
+          # Priority of the policy group, with the lowest number taking precedence when a user belongs to several groups.
+          - priority: 100
+            # Whether this group applies to users who belong to no other group.
+            # default: false
+            is_default: true
+            # Name of the policy group on the gateway.
+            # required
+            name: "pg-iic-operators"
+            # Name of the policy member on the gateway.
+            member_name: "entra-group"
+            # Name of the client connection configuration that gives this group its pool.
+            client_configuration_name: "p2sc-iic-operators"
+            # Display name of the Microsoft Entra group whose members get this pool.
+            entra_group: "sg-iic-p2s-all"
+            # Address pool of the group, in CIDR form.
+            address_pool: "198.51.100.0/24"
+        # Display name of the Microsoft Entra application that the VPN sign-in uses (authentication entra_id).
+        audience_application: "app-iic-user-vpn"
+      # Type of the gateway: RouteBased or PolicyBased.
+      # one of: RouteBased | PolicyBased; default: "RouteBased"
+      vpn_type: "RouteBased"
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
+      # Azure custom APIPA BGP addresses of the gateway, each in 169.254.21.0 to 169.254.22.255.
+      custom_bgp_addresses: ["169.254.21.1"]
+      # Whether the gateway runs BGP.
+      enable_bgp: true
+      # Availability zones of the gateway public IP, with all three required for a zone-redundant gateway.
+      zones: ["1", "2", "3"]
+      # Name of the subscription that holds the resource (an entry of landing_zone.subscriptions).
+      subscription: "shared-services"
     # Azure Bastion of the hub.
     # used by: terraform
     bastion:
@@ -2335,6 +2471,11 @@ landing_zone:
       # (since 5.6.28) Name of the public IP address of the Bastion host (Standard SKU, static: Microsoft Learn, About Azure Bastion configuration settings).
       # used by: terraform
       public_ip_name: "pip-iic-bas-hub-01"
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
+      # Name of the subscription that holds the resource (an entry of landing_zone.subscriptions).
+      subscription: "shared-services"
     # (since 5.6.19) An Azure NAT gateway for the outbound traffic of subnets of a landing zone network.
     # used by: terraform
     nat_gateway:
@@ -2370,6 +2511,107 @@ landing_zone:
       sku: ""
       # Private address of the firewall.
       private_ip: "192.0.2.10"
+      # The SNAT private ranges of the firewall policy. 255.255.255.255/32 makes the firewall rewrite the source of all traffic to its own address.
+      snat_private_ranges: ["255.255.255.255/32"]
+      # The only source ranges the firewall admits, in CIDR form.
+      accepts_from: ["192.0.2.0/26"]
+      # Names of the firewall's public IP addresses: the data address first, then the management address (Basic needs both).
+      public_ip_names: ["pip-iic-afw-hub-01", "pip-iic-afw-hub-01-mgmt"]
+      # Name of the firewall policy.
+      policy: "afwp-iic-hub-01"
+      # Name of the virtual network the firewall is in (an entry of landing_zone.networks with AzureFirewallSubnet and AzureFirewallManagementSubne...
+      network: "vnet-iic-hub-01"
+      # Fully expanded rule collection groups for the firewall policy.
+      rule_collection_groups:
+        # Name of the rule collection group.
+        # required
+        - name: "rcg-iic-workloads"
+          # Evaluation priority of the rule collection group.
+          priority: 100
+          # Rule collections in the rule collection group.
+          rule_collections:
+            # Name of the rule collection.
+            # required
+            - name: "rc-iic-workloads"
+              # Evaluation priority of the rule collection.
+              priority: 200
+              # Action applied to traffic that matches a rule in the collection.
+              # one of: Allow | Deny
+              action: "Allow"
+              # Network rules in the rule collection.
+              rules:
+                # Name of the network rule.
+                # required
+                - name: "rule-iic-https"
+                  # Network protocols matched by the rule.
+                  protocols: ["TCP"]
+                  # Source IPv4 addresses or CIDR ranges, with an asterisk matching any source.
+                  source_addresses: ["192.0.2.10"]
+                  # Destination IPv4 addresses or CIDR ranges, with an asterisk matching any destination.
+                  destination_addresses: ["192.0.2.20"]
+                  # Destination ports or port ranges, with an asterisk matching any port and required for ICMP rules.
+                  destination_ports: ["443"]
+                  # Explanation of the network rule's purpose.
+                  description: "Allows HTTPS traffic between iic workloads."
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
+      # Whether the firewall policy enables DNS proxy.
+      dns_proxy: true
+      # Threat intelligence mode of the firewall policy.
+      # one of: Alert | Deny | Off
+      threat_intel_mode: "Alert"
+      # Name of the management IP configuration of the firewall.
+      management_ip_configuration_name: "management"
+      # Name of the data IP configuration of the firewall.
+      ip_configuration_name: "data"
+      # Name of the subscription that holds the resource (an entry of landing_zone.subscriptions).
+      subscription: "shared-services"
+    # ExpressRoute gateway and circuits of the hub.
+    expressroute:
+      # false: the design names the resource, but automation skips it.
+      # default: true
+      build: false
+      # Why build is false, or a remark.
+      reason: "Required inputs are not yet available."
+      # Name of the ExpressRoute gateway, in the same GatewaySubnet as the VPN gateway.
+      gateway_name: "ergw-iic-hub-01"
+      # ExpressRoute circuits, one per site.
+      circuits:
+        # Name of the circuit.
+        # required
+        - name: "erc-iic-site01-01"
+          # The site the circuit serves: the name of an entry of onprem.sites.
+          site: "SITE01"
+    # Azure DNS Private Resolver of the hub.
+    dns_resolver:
+      # Name of the subscription that holds the resource (an entry of landing_zone.subscriptions).
+      subscription: "shared-services"
+      # Resource group of the resource.
+      resource_group: "rg-network"
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
+      # Name of the resolver.
+      name: "dnspr-iic-hub-01"
+      # Name of the entry in landing_zone.networks that holds the resolver and its endpoint subnets.
+      network: "vnet-iic-hub-01"
+      # The inbound endpoint: the address clients send queries to.
+      inbound_endpoint:
+        # Name of the inbound endpoint.
+        name: "in-iic-hub-01"
+        # Private address of the inbound endpoint.
+        address: "192.0.2.4"
+        # Name of the delegated subnet that holds the endpoint.
+        subnet: "snet-iic-dns-in"
+      # The outbound endpoint, used by the forwarding ruleset.
+      outbound_endpoint:
+        # Name of the outbound endpoint.
+        name: "out-iic-hub-01"
+        # Name of the delegated subnet that holds the endpoint.
+        subnet: "snet-iic-dns-out"
+      # Name of the DNS forwarding ruleset.
+      forwarding_ruleset: "dnsfrs-iic-hub-01"
   # Management VMs: domain controllers, jump box, Windows Admin Center, syslog.
   # used by: terraform, ansible
   virtual_machines:
@@ -2428,11 +2670,77 @@ landing_zone:
       # (since 5.6.28) Version of the Marketplace image of os (VMs in Azure): latest, or a version such as 26100.1234.250101.
       # default: "latest"; used by: terraform
       image_version: "latest"
+      # Why build is false, or a remark.
+      reason: "Required inputs are not yet available."
+      # false: the design names the resource, but automation skips it.
+      build: false
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      retained: true
+      # Name of the deployment component that owns the entry, when it is not the default of the section.
+      component: "management"
+      # A remark about the machine.
+      note: "Reached through the Bastion host"
+      # Whether Windows Admin Center is installed on the machine, for a machine whose role is not windows_admin_center.
+      windows_admin_center: true
+      # Time source of the domain controller that holds the PDC emulator role.
+      time_source: "time.windows.com"
+      # Whether the machine is protected by landing_zone.backup.
+      backup: true
+      # Patch group of the machine in Azure Update Manager (landing_zone.update_management): A or B.
+      # one of: A | B
+      patch_group: "A"
+      # Data disks of the machine (VMs in Azure).
+      data_disks:
+        # Name of the data disk.
+        # required
+        - name: "disk-iic-dc-01-data-01"
+          # Drive letter the guest gives the disk.
+          drive_letter: "F"
+          # Logical unit number of the disk.
+          lun: 0
+          # Size of the disk in GB.
+          size_gb: 64
+          # Storage type of the disk.
+          # one of: Standard_LRS | StandardSSD_LRS | StandardSSD_ZRS | Premium_LRS | Premium_ZRS
+          storage_account_type: "Premium_LRS"
+          # Caching of the disk.
+          # one of: None | ReadOnly | ReadWrite
+          caching: "None"
+      # Marketplace image of the machine, when it is not the image os stands for.
+      image:
+        # Image publisher.
+        publisher: "MicrosoftWindowsServer"
+        # Image offer.
+        offer: "WindowsServer"
+        # Image SKU.
+        sku: "2025-datacenter-azure-edition"
+      # Security type of the VM: TrustedLaunch or Standard.
+      # one of: TrustedLaunch | Standard
+      security_type: "TrustedLaunch"
+      # Name of the OS disk (VMs in Azure).
+      os_disk_name: "osdisk-iic-dc-01"
+      # Name of the network interface of the machine (VMs in Azure).
+      nic_name: "nic-iic-dc-01"
+      # Whether private_ip is fixed (static) or given by the subnet (dynamic).
+      # one of: static | dynamic
+      private_ip_allocation: "static"
+      # Kind of compute resource, when the entry is not a single VM.
+      # one of: vm | vmss | avd_host_pool | container_app_environment | container_group
+      kind: "vm"
+      # Availability zone of the machine (VMs in Azure).
+      # one of: 1 | 2 | 3
+      zone: "1"
   # The Log Analytics workspace of the landing zone.
   log_analytics:
     # Name of the workspace.
     # required; used by: trailwright
     name: "log-iic-azl-01"
+    # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+    retained: true
+    # Resource group of the workspace.
+    resource_group: "rg-iic-monitoring-01"
+    # Name of the subscription that holds the workspace (an entry of landing_zone.subscriptions).
+    subscription: "sub-iic-management"
   # Storage accounts of the landing zone.
   storage_accounts:
     # Name of the storage account (3 to 24 lowercase letters and digits).
@@ -2444,6 +2752,598 @@ landing_zone:
       sku: "Standard_LRS"
       # What the account is for, for example cloud witness.
       purpose: "cloud witness"
+  # Container registries of the landing zone.
+  container_registries:
+    # Name of the registry (5 to 50 letters and digits).
+    # required
+    - name: "criicmgmt01"
+      # Name of the subscription of the registry (an entry of landing_zone.subscriptions).
+      subscription: "sub-iic-management"
+      # Resource group of the registry.
+      resource_group: "rg-iic-devops"
+      # SKU of the registry.
+      # one of: Basic | Standard | Premium
+      sku: "Premium"
+      # Public network access of the registry: Enabled or Disabled.
+      # one of: Enabled | Disabled
+      public_network_access: "Disabled"
+      # false: the design names the resource, but automation skips it.
+      build: false
+      # Why build is false, or a remark.
+      reason: "Required inputs are not yet available."
+  # Where the Azure Arc gateway of the tenant is.
+  arc_gateway:
+    # Name of the subscription that holds the Arc gateway (an entry of landing_zone.subscriptions).
+    subscription: "sub-iic-azurelocal"
+  # Name resolution of the tenant.
+  dns:
+    # Private DNS zones for the tenant.
+    private_zones:
+      # Name of the private DNS zone.
+      # required
+      - name: "iic.example"
+        # Name of the subscription of the zone (an entry of landing_zone.subscriptions).
+        subscription: "iic-subscription"
+        # Resource group of the zone.
+        resource_group: "iic-dns-rg"
+        # Virtual networks the zone is linked to.
+        links:
+          # Name of the link.
+          # required
+          - name: "iic-zone-link"
+            # Name of the linked virtual network (an entry of landing_zone.networks).
+            network: "iic-spoke"
+            # Whether the machines of the linked network register their names in the zone.
+            # default: false
+            registration_enabled: false
+            # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+            # default: false
+            retained: false
+        # A records the tenant keeps for endpoints in this tenant or another tenant.
+        records:
+          # Name of the A record, relative to the zone.
+          # required
+          - name: "iic-endpoint"
+            # IPv4 address of the A record.
+            address: "192.0.2.20"
+            # Short name of the tenant that owns the endpoint.
+            source_tenant: "iic-tenant"
+            # Time to live of the A record in seconds.
+            ttl: 3600
+            # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+            # default: false
+            retained: false
+        # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+        # default: false
+        retained: false
+    # DNS forwarding ruleset of the resolver of the hub: which domains go to which DNS servers.
+    forwarding_ruleset:
+      # Name of the DNS forwarding ruleset.
+      name: "iic-ruleset"
+      # Name of the subscription of the ruleset (an entry of landing_zone.subscriptions).
+      subscription: "iic-subscription"
+      # Resource group of the ruleset.
+      resource_group: "iic-dns-rg"
+      # Name of the outbound endpoint the ruleset uses (landing_zone.connectivity.dns_resolver.outbound_endpoint.name).
+      outbound_endpoint: "iic-outbound"
+      # Virtual networks the ruleset is linked to.
+      links:
+        # Name of the link.
+        # required
+        - name: "iic-ruleset-link"
+          # Name of the linked virtual network (an entry of landing_zone.networks).
+          network: "iic-spoke"
+          # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+          # default: false
+          retained: false
+      # Forwarding rules of the ruleset.
+      rules:
+        # Name of the rule.
+        # required
+        - name: "iic-forwarding-rule"
+          # DNS domain the rule forwards, written with a dot at the end.
+          domain: "iic.example."
+          # DNS servers the rule forwards the queries to.
+          targets:
+            # IPv4 address of the DNS server.
+            - address: "192.0.2.53"
+              # Port of the DNS server.
+              # default: 53
+              port: 53
+          # State of the rule: Enabled or Disabled.
+          # one of: Enabled | Disabled; default: "Enabled"
+          state: "Enabled"
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: false
+    # Address of the inbound endpoint of the DNS resolver in the hub tenant, which answers the names of the private endpoints of this tenant.
+    hub_resolver: "198.51.100.4"
+    # Addresses of the DNS servers on the on-premises sites that this tenant uses.
+    onprem_resolvers: ["192.0.2.53"]
+  # Route tables of the tenant and the routes they hold.
+  route_tables:
+    # Name of the subscription that holds the resource (an entry of landing_zone.subscriptions).
+    - subscription: "shared-services"
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: true
+      # Name of the deployment component that owns the entry, when it is not the default of the section.
+      component: "avd-landing-zone"
+      # Names of landing_zone.inputs entries whose prefixes get a route with next hop Internet, resolved when the automation runs.
+      internet_prefix_inputs: ["CONSOLE_PREFIXES"]
+      # Names of public IP resources whose address gets a /32 route with next hop Internet, read from Azure when the automation runs.
+      internet_resource_ips: ["pip-iic-console-01"]
+      # Name of the route table.
+      # required
+      name: "rt-iic-gateway"
+      # Resource group of the route table.
+      resource_group: "rg-iic-conn-01"
+      # The subnets the table is attached to, each written <network>/<subnet>.
+      subnets: ["vnet-iic-hub-01/GatewaySubnet"]
+      # Whether routes learnt by the VPN gateway are propagated to the attached subnets.
+      # default: true
+      propagate_gateway_routes: true
+      # The routes of the table.
+      routes:
+        # Name of the route.
+        # required
+        - name: "iic-route"
+          # Type of next hop for the route.
+          # one of: VirtualAppliance | VirtualNetworkGateway | VnetLocal | Internet | None; default: "VirtualAppliance"
+          next_hop_type: "VirtualAppliance"
+          # Destination range, in CIDR form.
+          prefix: "192.0.2.0/24"
+          # Next hop address (a virtual appliance or firewall).
+          next_hop: "198.51.100.4"
+  # Virtual network peerings, one entry per direction (each direction is its own Azure resource).
+  peerings:
+    # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+    # default: false
+    - retained: true
+      # Name of the deployment component that owns the entry, when it is not the default of the section.
+      component: "avd-landing-zone"
+      # Name of the peering resource.
+      # required
+      name: "peer-iic-hub-to-mgmt"
+      # The local virtual network the peering is created on (an entry of landing_zone.networks).
+      network: "vnet-iic-hub-01"
+      # The virtual network at the other end.
+      remote_network: "vnet-iic-mgmt-01"
+      # Short name (tenant.name) of the tenant that holds the remote network, for a cross-tenant peering.
+      remote_tenant: "iichub"
+      # Whether the peering accepts traffic that a machine outside the peered network sent.
+      allow_forwarded_traffic: true
+      # Whether the peer may use the VPN or ExpressRoute gateway of this network.
+      # default: false
+      allow_gateway_transit: false
+      # Whether this network uses the gateway of the peer.
+      # default: false
+      use_remote_gateways: false
+  # The landing zones of the tenant: the management group and the subscription of each, and what it holds.
+  landing_zones:
+    # The landing zone.
+    # required; one of: connectivity | identity | management | devops | security | core | avd | workloads | azure_local | ai
+    - name: "connectivity"
+      # Name of the management group the subscription of the landing zone is under (an entry of landing_zone.management_groups).
+      management_group: "mg-iic-platform-connectivity"
+      # Name of the landing zone's subscription (an entry of landing_zone.subscriptions).
+      subscription: "sub-iic-connectivity"
+      # What the landing zone holds, in words.
+      holds: "Hub VNet, VPN gateway, Bastion, Azure Firewall"
+  # Microsoft Defender for Cloud on every subscription of the landing zone.
+  defender:
+    # Name of the management group the policies are assigned at.
+    management_group: "mg-iic-root"
+    # Management groups under management_group that the policies skip (notScopes).
+    excluded_management_groups: ["mg-iic-decommissioned"]
+    # Azure region of the policy assignment identities and of the export resource groups.
+    location: "eastus"
+    # The Log Analytics workspace that receives the exported Defender for Cloud data, when it is not the workspace of landing_zone.log_analytics.
+    workspace:
+      # Name of the workspace.
+      name: "log-iic-security-01"
+      # Resource group of the workspace.
+      resource_group: "rg-iic-monitoring-01"
+      # Name of the subscription that holds the workspace (an entry of landing_zone.subscriptions).
+      subscription: "sub-iic-management"
+    # Name of the resource group that the export policy creates in each subscription to hold the export configuration.
+    export_resource_group: "rg-iic-prod-eus-defender-001"
+    # E-mail addresses of the security contact set on every subscription of the landing zone.
+    contact_emails: ["operations@example.com"]
+    # Whether the Defender for Cloud policies are assigned at management_group. false: the plan is set on each subscription.
+    # default: true
+    assignments_enabled: false
+    # Whether the policy for the continuous export of Defender for Cloud data to the workspace (landing_zone.log_analytics) is assigned.
+    # default: false
+    export_enabled: false
+    # Whether the built-in policy that sets Defender for Servers to Free on the machines with the exclusion tag is assigned.
+    # default: false
+    servers_exclusion_policy: false
+    # Plan of Defender for Servers: P1 or P2.
+    # one of: P1 | P2; default: "P2"
+    servers_sub_plan: "P2"
+    # true: Defender for Servers is Free on the console server manager (landing_zone.lighthouse), an appliance that cannot run the sensor.
+    # default: true
+    exclude_lighthouse: true
+  # Azure Update Manager for the machines of the landing zone: the maintenance configurations, the scopes that attach them to the machines by t...
+  update_management:
+    # Name of the management group whose subscriptions the policies cover.
+    management_group: "mg-iic-root"
+    # Management groups under management_group that the policies skip (notScopes).
+    excluded_management_groups: []
+    # Name in landing_zone.subscriptions of the subscription that holds the maintenance configurations, the workbook and the alert rules.
+    subscription: "sub-iic-management-001"
+    # Resource group the stack creates in that subscription for the Update Manager resources.
+    resource_group: "rg-iic-prod-eus-management-updates-001"
+    # Azure region of the resource group and the resources.
+    location: "eastus"
+    # Windows time zone name of the maintenance windows.
+    time_zone: "UTC"
+    # Start time of every window, HH:mm, in time_zone.
+    start_time: "02:00"
+    # Length of every window, HH:mm (1:30 to 4:00).
+    duration: "03:55"
+    # When a patch run restarts the machine: IfRequired, Never or Always.
+    # one of: IfRequired | Never | Always; default: "IfRequired"
+    reboot_setting: "IfRequired"
+    # Names in landing_zone.subscriptions that get no maintenance scope.
+    exclude_subscriptions: []
+    # The maintenance configurations, one for each operating system and patch group.
+    maintenance_configurations:
+      # Azure name of the maintenance configuration.
+      # required
+      - name: "mc-iic-prod-eus-win-a-001"
+        # Operating system the configuration patches.
+        # one of: Windows | Linux
+        os: "Windows"
+        # Value of the patch group tag the configuration targets: A or B.
+        # one of: A | B
+        patch_group: "A"
+        # Azure recurrence of the window, for example Month Second Sunday.
+        recur_every: "Month Second Sunday"
+        # Date of the first window, YYYY-MM-DD; it must fall on the recurrence day.
+        first_run_date: "2030-01-13"
+    # Name of the Update Manager reporting workbook.
+    workbook_name: "wb-iic-prod-eus-updates-001"
+    # Name of the alert rule that fires when a patch run fails.
+    alert_failed_name: "alert-iic-prod-eus-updates-failed-001"
+    # Name of the alert rule that fires when a critical or security update has been missing for more than missing_critical_days.
+    alert_missing_name: "alert-iic-prod-eus-updates-missing-001"
+    # Name of the alert rule that fires when a machine has no valid patch group tag.
+    alert_untagged_name: "alert-iic-prod-eus-updates-untagged-001"
+    # Name of the action group that the alert rules notify.
+    action_group_name: "ag-iic-prod-eus-updates-001"
+    # Whether the action group notifies the Owners of the subscription.
+    # default: true
+    notify_owners: true
+    # Additional email addresses the action group notifies.
+    notify_emails: ["operations@example.com"]
+    # Days a critical or security update may stay missing before the alert fires.
+    # default: 14
+    missing_critical_days: 14
+    # Whether the console server manager (landing_zone.lighthouse) gets the tag that keeps it out of the patch groups: an appliance is updated by...
+    # default: false
+    tag_lighthouse: true
+    # Names of the jump machines that go in patch group B.
+    group_b_jumps: ["vm-iic-prod-eus-jump-001"]
+    # Machines that get a patch group tag and that no other section of the file names.
+    tag_machines:
+      # Name of the machine.
+      - vm_name: "vm-iic-app-01"
+        # Name of the subscription of the machine (an entry of landing_zone.subscriptions).
+        subscription: "sub-iic-management"
+        # Resource group of the machine.
+        resource_group: "rg-iic-app-01"
+        # Patch group of the machine: A, B or Excluded.
+        # one of: A | B | Excluded
+        group: "A"
+    # Azure Edition (hotpatch) machines that no other section of the file names; each gets a waiver of the patch mode prerequisite.
+    hotpatch_machines:
+      # Name of the machine.
+      - vm_name: "vm-iic-app-01"
+        # Name of the subscription of the machine (an entry of landing_zone.subscriptions).
+        subscription: "sub-iic-management"
+        # Resource group of the machine.
+        resource_group: "rg-iic-app-01"
+  # Guest monitoring of the machines of the landing zone.
+  monitoring:
+    # The data collection rules the machines of the landing zone are associated with.
+    data_collection_rules:
+      # Name of the data collection rule.
+      # required
+      - name: "dcr-iic-prod-eus-vm-001"
+        # vm (Windows events and Linux syslog of each machine) or syslog (what the syslog collectors receive from devices).
+        # one of: vm | syslog
+        kind: "vm"
+  # How the member servers of the landing zone join the domain.
+  domain_join:
+    # Secret reference to the user name of the join account.
+    username: "keyvault://kv-iic-platform/svc-domain-join-username"
+    # Secret reference to the password of the join account.
+    password: "keyvault://kv-iic-platform/svc-domain-join-password"
+    # Distinguished name of the OU the joined member servers go to.
+    ou_path: "OU=Servers,DC=iic,DC=example,DC=com"
+  # Azure Backup of the machines of the landing zone: one entry per Recovery Services vault.
+  backup:
+    # What the vault protects: domain_controllers (each landing_zone.virtual_machines[] entry with backup true) and lighthouse (the machine of la...
+    - protects: ["domain_controllers", "lighthouse"]
+      # Name of the subscription of the vault (an entry of landing_zone.subscriptions).
+      subscription: "sub-iic-management"
+      # Resource group of the vault.
+      resource_group: "rg-iic-backup-01"
+      # Name of the Recovery Services vault.
+      vault: "rsv-iic-mgmt-01"
+      # Name of the backup policy.
+      policy: "bkpol-iic-vm-01"
+      # Type of the backup policy: Enhanced, which Trusted Launch machines need.
+      # one of: Enhanced
+      policy_type: "Enhanced"
+      # Backup frequency.
+      # one of: Daily
+      schedule: "Daily"
+      # Daily retention in days.
+      retention_days: 30
+      # false: the design names the resource, but automation skips it.
+      build: false
+      # Why build is false, or a remark.
+      reason: ""
+  # Central manager of the out-of-band console servers: an appliance that runs as an Azure VM, keeps a VPN tunnel to the console server of each...
+  lighthouse:
+    # Role of the manager: primary (it holds the console servers and enrols the dependents) or dependent (a second instance, for example in anoth...
+    # one of: primary | dependent
+    role: "primary"
+    # For a dependent: the primary manager it enrols to.
+    primary:
+      # Address (DNS name or IPv4) of the primary manager.
+      address: "lighthouse.example.com"
+    # Address range of the VPN overlay between the manager and its console servers, in CIDR form.
+    lhvpn_subnet: "192.0.2.0/24"
+    # Primary only: the dependent managers it enrols.
+    dependents:
+      # Short name of the tenant the dependent runs in (tenant.name).
+      - tenant: "iic-spoke"
+        # Azure name of the VM of the dependent.
+        vm_name: "vm-iic-spoke-lh-01"
+        # Address (DNS name or IPv4) of the dependent.
+        address: "lighthouse-spoke.example.com"
+        # Address range of the VPN overlay of the dependent, in CIDR form.
+        lhvpn_subnet: "198.51.100.0/24"
+        # Secret reference to the administrator user name of the dependent.
+        admin_username: "keyvault://kv-iic-platform/lighthouse-spoke-admin-username"
+        # Secret reference to the administrator password of the dependent.
+        admin_password: "keyvault://kv-iic-platform/lighthouse-spoke-admin-password"
+    # Azure name of the VM of the manager.
+    vm_name: "vm-iic-prod-eus-lh-001"
+    # Host name of the guest, which the manager also shows as its own name.
+    host_name: "iic-lh-001"
+    # Name of the subscription of the VM (an entry of landing_zone.subscriptions).
+    subscription: "sub-iic-prod"
+    # Resource group of the VM.
+    resource_group: "rg-iic-prod-eus-lh-001"
+    # Name of the virtual network of the VM (an entry of landing_zone.networks).
+    network: "iic-management"
+    # Name of the subnet of the VM.
+    subnet: "snet-iic-management"
+    # Private IPv4 address of the VM.
+    address: "192.0.2.10"
+    # Azure VM size.
+    size: "Standard_D2s_v5"
+    # Name of the network interface of the VM.
+    nic_name: "nic-iic-prod-eus-lh-001"
+    # Operating system disk of the VM.
+    os_disk:
+      # Name of the operating system disk.
+      name: "disk-iic-prod-eus-lh-os-001"
+      # Storage type of the operating system disk.
+      # one of: Premium_LRS | StandardSSD_LRS | Standard_LRS
+      storage_account_type: "Premium_LRS"
+      # Size of the operating system disk in GB.
+      size_gb: 128
+    # Public IP address of the VM, which the console servers and the dependents dial in to.
+    public_ip:
+      # Name of the public IP address resource.
+      name: "pip-iic-prod-eus-lh-001"
+      # SKU of the public IP address.
+      # one of: Standard | Basic
+      sku: "Standard"
+      # Allocation of the public IP address: Static or Dynamic.
+      # one of: Static | Dynamic
+      allocation: "Static"
+      # DNS label of the public IP address.
+      dns_label: "iic-prod-eus-lh-001"
+    # Managed image the VM is built from.
+    image:
+      # Resource group of the managed image.
+      resource_group: "rg-iic-prod-eus-lh-001"
+      # Name of the managed image.
+      name: "img-iic-prod-eus-lh-001"
+      # Version of the appliance software in the image.
+      version: "24.12.0"
+    # Network security group of the VM.
+    network_security_group:
+      # Name of the network security group.
+      name: "nsg-iic-prod-eus-lh-001"
+      # Rules of the network security group.
+      rules:
+        # Name of a fact that the automation reads from Azure when it runs and uses as the source of the rule, for example the public addresses of th...
+        - source_from: "dependent_lighthouse_public_ips"
+          # Name of the rule.
+          # required
+          name: "iic-allow-management"
+          # Priority of the rule; the lowest number is evaluated first.
+          priority: 200
+          # Direction of the traffic: Inbound or Outbound.
+          # one of: Inbound | Outbound
+          direction: "Inbound"
+          # What the rule does with matching traffic: Allow or Deny.
+          # one of: Allow | Deny
+          access: "Allow"
+          # Protocol the rule matches.
+          # one of: * | Tcp | Udp | Icmp
+          protocol: "Tcp"
+          # Source ranges the rule matches, in CIDR form.
+          source_address_prefixes: ["192.0.2.20/32"]
+          # Name of the landing_zone.inputs entry that supplies the source ranges when the automation runs, for ranges that must not be in the file.
+          source_input: "IIC_LH_SOURCE_CIDRS"
+          # Destination ports or port ranges the rule matches.
+          destination_port_ranges: ["443"]
+    # Secret reference to the administrator user name of the appliance.
+    admin_username: "keyvault://kv-iic-prod-001/lh-admin-username"
+    # Secret reference to the administrator password of the appliance.
+    admin_password: "keyvault://kv-iic-prod-001/lh-admin-password"
+  # Values the design leaves open: each entry names a value that the operator supplies when the automation runs.
+  inputs:
+    # Name of the value, which other keys of the file use to point to it (for example public_address_input).
+    # required
+    - name: "IIC_ENDPOINT_IP"
+      # What the value is.
+      description: "Static address for the iic private endpoint."
+      # Format of the value.
+      # one of: string | ipv4 | cidr_list | string_list | secret; default: "string"
+      format: "string"
+      # Paths in this file that use the value.
+      referenced_by: ["landing_zone.connectivity.vpn_gateway.site_to_site[0].public_address_input"]
+  # Private endpoints of the landing zone: the private address of an Azure resource in a subnet of yours.
+  private_endpoints:
+    # Name of the private endpoint.
+    # required
+    - name: "pep-kv-iic-platform"
+      # Name of the subscription of the endpoint (an entry of landing_zone.subscriptions).
+      subscription: "sub-iic-platform"
+      # Resource group of the endpoint.
+      resource_group: "rg-iic-platform"
+      # Name of the virtual network of the endpoint (an entry of landing_zone.networks).
+      network: "vnet-iic-platform"
+      # Name of the subnet of the endpoint.
+      subnet: "snet-iic-endpoints"
+      # Name of the Azure resource the endpoint leads to.
+      target: "kv-iic-platform"
+      # Azure resource type of the target.
+      target_type: "Microsoft.KeyVault/vaults"
+      # Name of the private link service connection of the endpoint.
+      connection_name: "plsc-kv-iic-platform"
+      # Private Link sub-resource of the target, for example vault for a Key Vault or blob for a storage account.
+      group_id: "vault"
+      # Static IP configurations for the private endpoint.
+      ip_configurations:
+        # Name of the Private Link group member that receives the static address.
+        - member_name: "default"
+          # Static IPv4 address assigned to the Private Link group member.
+          address: "192.0.2.10"
+      # Names of the private DNS zones in the endpoint's zone group.
+      private_dns_zones: ["privatelink.iic.example"]
+      # Whether the hub tenant also keeps a DNS record for the endpoint in its own private DNS zone.
+      # default: false
+      hub_zone_record: false
+      # The resource exists and is kept: automation adopts it by name and never creates or replaces it.
+      # default: false
+      retained: false
+
+# The tenant an environment file (_metadata.scope estate) describes.
+tenant:
+  # The primary (initial) domain of the Microsoft Entra tenant.
+  primary_domain: "contoso.onmicrosoft.com"
+  # Short name of the tenant.
+  name: "iic"
+  # Display name of the tenant.
+  display_name: "IIC Labs"
+  # Place of the tenant in a hub and spoke estate: hub (the tenant the other tenants are attached to) or spoke.
+  # one of: hub | spoke
+  role: "spoke"
+  # Name of the repository that holds this file.
+  repository: "iic-labs"
+  # Path of the design page that the values of this file come from.
+  design_page: "docs/design/network.md"
+  # The codes that appear in the tenant's resource names.
+  codes:
+    # The code of the tenant in the names of its management groups and subscriptions.
+    subscription: "iic"
+    # The code of the tenant in the names of its resources.
+    resource: "iic"
+    # The prefix of the network resource names, when it differs from codes.resource.
+    prefix: "iiclabs"
+
+# How a spoke tenant is attached to a hub tenant: a peering between the two hub networks, and a firewall in the spoke that accepts traffic fr...
+hub_attachment:
+  # Short name of the hub tenant.
+  hub_tenant: "iichub"
+  # Name of the hub virtual network at the other end of the peering.
+  hub_network: "vnet-iichub-hub-01"
+  # The spoke hub virtual network the attachment is in (an entry of landing_zone.networks).
+  spoke_network: "vnet-iic-hub-01"
+  # Name of the spoke-side peering (an entry of landing_zone.peerings).
+  peering: "peer-iic-spoke-to-hub"
+  # Name of the peering on the hub side, which is in the hub tenant.
+  hub_peering: "peer-iic-hub-to-spoke"
+  # The two firewall subnets of the spoke hub network, in CIDR form: AzureFirewallSubnet, then AzureFirewallManagementSubnet.
+  firewall_subnets: ["192.0.2.0/26", "192.0.2.64/26"]
+  # The firewall subnet of the hub, in CIDR form: the only source the spoke firewall accepts.
+  hub_source: "198.51.100.0/26"
+  # The ranges the hub routes to this spoke, in CIDR form.
+  routed_from_hub: ["192.0.2.0/24", "203.0.113.0/24"]
+  # Ranges of the spoke that the hub does not route, with the reason.
+  not_routed_from_hub:
+    # The range, in CIDR form.
+    - prefix: "203.0.113.0/24"
+      # Why the hub does not route the range.
+      reason: "Transit network, not routed from the hub"
+
+# The on-premises sites of a tenant.
+onprem:
+  # One entry per site.
+  sites:
+    # Name of the site.
+    # required
+    - name: "SITE01"
+      # What the tenant administers on the site: everything (firewall, switches and VLANs) or firewall_only.
+      # one of: everything | firewall_only
+      administered: "everything"
+      # The site firewall at the other end of the site-to-site connection.
+      firewall:
+        # Name of the firewall.
+        # required
+        name: "fw-iic-01"
+        # Name of the site-to-site connection on the tenant's VPN gateway (an entry of landing_zone.connectivity.vpn_gateway.site_to_site).
+        connection: "cn-iic-site01-01"
+        # Ranges the site firewall accepts from Azure, in CIDR form.
+        accepted_from_azure: []
+      # The routed VLANs of the site.
+      vlans:
+        # VLAN ID.
+        - id: 100
+          # What the VLAN carries.
+          # one of: management | out_of_band | compute | workload | transit | nat | firewall_recovery
+          role: "management"
+          # Name of the VLAN.
+          # required
+          name: "Cluster management"
+          # Range of the VLAN, in CIDR form.
+          prefix: "192.0.2.0/24"
+          # Gateway address of the VLAN on the site firewall.
+          gateway: "192.0.2.1"
+          # Whether the hub tenant reaches the VLAN.
+          routed_from_hub: true
+          # true for a VLAN that stays on the site and is not routed off it (for example the firewall recovery port).
+          # default: false
+          local_only: false
+      # The storage VLANs of the site: local to the site and never routed.
+      storage_vlans:
+        # VLAN ID.
+        - id: 711
+          # Name of the VLAN.
+          # required
+          name: "Storage A"
+          # Range of the VLAN, in CIDR form.
+          prefix: "192.0.2.0/24"
+          # Always false: a storage VLAN is never routed.
+          # default: false
+          routed: false
+      # Other ranges the site holds that are reserved and not routed.
+      reserved_ranges:
+        # The range, in CIDR form.
+        - prefix: "203.0.113.0/24"
+          # What the range is.
+          note: "Held by the site firewall"
 
 # Part 1 of the implementation steps: the pipeline platform, the project and its settings, the environments, the sign-in to Azure and the sel...
 # used by: cicd_infra
@@ -2535,6 +3435,9 @@ devops:
     # (since 5.6.25) The approval environment of each pipeline.
     # used by: cicd_infra
     environments:
+      # The environment that gates the Execute job of the zero touch provisioning workflow (pipelines/github-actions/ztp.yml), which reinstalls the...
+      # used by: cicd_infra
+      ztp: "ztp-reinstall"
       # (since 5.6.25) The environment that gates the Apply job of the OS configuration pipelines (pipelines/github-actions/os-configuration.yml, pipelines/gitlab...
       # used by: cicd_infra
       os_configuration: "azr-prod-us"
@@ -2571,6 +3474,18 @@ devops:
     # (since 5.6.28) The repository path of the ZTP handoff files (a handoff file or a directory of *.ztp-handoff.json) the OS configuration pipelines pass to t...
     # default: "ztp-state"; used by: cicd_infra
     handoff_path: "ztp-state"
+    # GitHub only.
+    # used by: cicd_infra
+    ansible_runner_label: "azure-local"
+    # The one label by which ztp.yml chooses the zero touch provisioning runner.
+    # used by: cicd_infra
+    ztp_runner_label: "azurelocal-ztp"
+    # The GitHub repository (owner/name) ztp.yml checks out for the azurelocal-ztp scripts (AZL_ZTP_REPOSITORY).
+    # default: "AzureLocal/azurelocal-ztp"; used by: cicd_infra
+    ztp_repository: "AzureLocal/azurelocal-ztp"
+    # The branch, tag or commit of that repository ztp.yml checks out (AZL_ZTP_REF).
+    # default: "main"; used by: cicd_infra
+    ztp_ref: "main"
     # (since 5.6.28) The tool versions every toolkit pipeline installs, the same on GitHub, GitLab and Azure DevOps.
     # used by: cicd_infra
     tool_versions:
@@ -2706,6 +3621,17 @@ devops:
         # Image version.
         # default: "latest"; used by: cicd_infra, terraform
         version: "latest"
+      # Why build is false, or a remark.
+      reason: "Required inputs are not yet available."
+      # false: the design names the resource, but automation skips it.
+      build: false
+      # Secret reference to the password of the local administrator of a Linux runner.
+      admin_password: "keyvault://kv-iic-mgmt-01/runner-admin-password"
+      # Prefix of the computer names of a scale set; Azure adds the suffix of the instance.
+      computer_name_prefix: "iic-runner"
+      # The CI/CD platform of this runner, when it is not devops.platform.
+      # one of: github | gitlab | azure_devops
+      platform: "gitlab"
   # (since 5.5) The VNet of the runners, the peering with the hub and the lab ranges they reach.
   # used by: cicd_infra
   runner_network:
@@ -2868,6 +3794,8 @@ devops:
     # (since 5.6.28) Traffic that passes the network rules of the state storage account: AzureServices (trusted Microsoft services), Logging, Metrics, or None.
     # default: ["AzureServices", "Logging", "Metrics"]; used by: terraform
     network_bypass: ["AzureServices", "Logging", "Metrics"]
+    # The state storage account exists and is kept: automation adopts it by name and never creates or replaces it.
+    retained: true
 
 # Windows management virtual machine used for automation routes.
 # used by: 

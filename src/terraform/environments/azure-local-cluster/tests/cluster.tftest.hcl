@@ -12,7 +12,8 @@ mock_provider "azurerm" {
 
   mock_data "azurerm_key_vault" {
     defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso-test/providers/Microsoft.KeyVault/vaults/kv-contoso-test"
+      id        = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso-test/providers/Microsoft.KeyVault/vaults/kv-contoso-test"
+      vault_uri = "https://kv-contoso-test.vault.contoso.test/"
     }
   }
 
@@ -34,16 +35,22 @@ mock_provider "azurerm" {
     }
   }
 
+  mock_data "azurerm_role_assignments" {
+    defaults = { role_assignments = [] }
+  }
+
   mock_resource "azurerm_key_vault" {
     defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso-test/providers/Microsoft.KeyVault/vaults/kv-contoso-test"
+      id        = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso-test/providers/Microsoft.KeyVault/vaults/kv-contoso-test"
+      vault_uri = "https://kv-contoso-test.vault.contoso.test/"
     }
   }
 
   mock_resource "azurerm_storage_account" {
     defaults = {
-      id                 = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso-test/providers/Microsoft.Storage/storageAccounts/stcontosowitness01"
-      primary_access_key = "mock-value"
+      id                    = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-contoso-test/providers/Microsoft.Storage/storageAccounts/stcontosowitness01"
+      primary_access_key    = "mock-value"
+      primary_blob_endpoint = "https://stcontosowitness01.blob.storage.contoso.test/"
     }
   }
 
@@ -117,14 +124,26 @@ variables {
 
   network_intents = [
     {
-      name        = "intent-a"
-      trafficType = ["Management", "Compute"]
-      adapter     = ["Port1", "Port2"]
+      name                                = "intent-a"
+      trafficType                         = ["Management", "Compute"]
+      adapter                             = ["Port1", "Port2"]
+      overrideVirtualSwitchConfiguration  = false
+      virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+      overrideQosPolicy                   = false
+      qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+      overrideAdapterProperty             = true
+      adapterPropertyOverrides            = { jumboPacket = "1514", networkDirect = "Disabled", networkDirectTechnology = "" }
     },
     {
-      name        = "intent-b"
-      trafficType = ["Storage"]
-      adapter     = ["Port3", "Port4"]
+      name                                = "intent-b"
+      trafficType                         = ["Storage"]
+      adapter                             = ["Port3", "Port4"]
+      overrideVirtualSwitchConfiguration  = false
+      virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+      overrideQosPolicy                   = false
+      qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+      overrideAdapterProperty             = true
+      adapterPropertyOverrides            = { jumboPacket = "9014", networkDirect = "Enabled", networkDirectTechnology = "RoCEv2" }
     },
   ]
 
@@ -178,6 +197,21 @@ variables {
   ]
 
   image_hyperv_generation = "V2"
+
+  drift_control_enforced              = true
+  credential_guard_enforced           = true
+  smb_signing_enforced                = true
+  smb_cluster_encryption              = false
+  bitlocker_boot_volume               = true
+  bitlocker_data_volumes              = true
+  wdac_enforced                       = true
+  streaming_data_client               = true
+  eu_location                         = false
+  episodic_data_upload                = true
+  keyvault_soft_delete_retention_days = 30
+  storage_account_type                = "Standard_LRS"
+  validate_timeout_minutes            = 90
+  deploy_timeout_minutes              = 360
 }
 
 run "converged_defaults_apply" {
@@ -229,14 +263,26 @@ run "two_management_intents_are_rejected" {
   variables {
     network_intents = [
       {
-        name        = "intent-a"
-        trafficType = ["Management", "Compute"]
-        adapter     = ["Port1", "Port2"]
+        name                                = "intent-a"
+        trafficType                         = ["Management", "Compute"]
+        adapter                             = ["Port1", "Port2"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "1514", networkDirect = "Disabled", networkDirectTechnology = "" }
       },
       {
-        name        = "intent-b"
-        trafficType = ["Management", "Storage"]
-        adapter     = ["Port3", "Port4"]
+        name                                = "intent-b"
+        trafficType                         = ["Management", "Storage"]
+        adapter                             = ["Port3", "Port4"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "9014", networkDirect = "Enabled", networkDirectTechnology = "RoCEv2" }
       },
     ]
   }
@@ -244,20 +290,115 @@ run "two_management_intents_are_rejected" {
   expect_failures = [var.network_intents]
 }
 
-run "management_and_compute_storage_split_is_rejected" {
+run "management_and_compute_storage_split" {
+  command = apply
+
+  variables {
+    network_intents = [
+      {
+        name                                = "management"
+        trafficType                         = ["Management"]
+        adapter                             = ["Port1", "Port2"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "1514", networkDirect = "Disabled", networkDirectTechnology = "" }
+      },
+      {
+        name                                = "compute_storage"
+        trafficType                         = ["Compute", "Storage"]
+        adapter                             = ["Port3", "Port4"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "9014", networkDirect = "Enabled", networkDirectTechnology = "RoCEv2" }
+      },
+    ]
+  }
+}
+
+run "three_separate_intents" {
+  command = apply
+
+  variables {
+    network_intents = [
+      {
+        name                                = "management"
+        trafficType                         = ["Management"]
+        adapter                             = ["Port1", "Port2"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "1514", networkDirect = "Disabled", networkDirectTechnology = "" }
+      },
+      {
+        name                                = "compute"
+        trafficType                         = ["Compute"]
+        adapter                             = ["Port3", "Port4"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "1514", networkDirect = "Disabled", networkDirectTechnology = "" }
+      },
+      {
+        name                                = "storage"
+        trafficType                         = ["Storage"]
+        adapter                             = ["Port5", "Port6"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "9014", networkDirect = "Enabled", networkDirectTechnology = "RoCEv2" }
+      }
+    ]
+  }
+
+  assert {
+    condition     = join(",", [for intent in module.cluster.network_intents : "${intent.name}=${join("+", intent.adapter)}"]) == "management=Port1+Port2,compute=Port3+Port4,storage=Port5+Port6"
+    error_message = "All three intents, each with its own adapters, must reach the deployment."
+  }
+
+  assert {
+    condition     = join(",", [for intent in module.cluster.network_intents : intent.adapterPropertyOverrides.networkDirect]) == "Disabled,Disabled,Enabled"
+    error_message = "RDMA belongs to the storage intent only."
+  }
+}
+
+run "shared_adapter_is_rejected" {
   command = plan
 
   variables {
     network_intents = [
       {
-        name        = "management"
-        trafficType = ["Management"]
-        adapter     = ["Port1", "Port2"]
+        name                                = "management"
+        trafficType                         = ["Management", "Compute"]
+        adapter                             = ["Port1", "Port2"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "1514", networkDirect = "Disabled", networkDirectTechnology = "" }
       },
       {
-        name        = "compute_storage"
-        trafficType = ["Compute", "Storage"]
-        adapter     = ["Port3", "Port4"]
+        name                                = "storage"
+        trafficType                         = ["Storage"]
+        adapter                             = ["Port2", "Port3"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "9014", networkDirect = "Enabled", networkDirectTechnology = "RoCEv2" }
       },
     ]
   }
@@ -281,9 +422,15 @@ run "single_converged_intent" {
   variables {
     network_intents = [
       {
-        name        = "intent-a"
-        trafficType = ["Management", "Compute", "Storage"]
-        adapter     = ["Port1", "Port2"]
+        name                                = "intent-a"
+        trafficType                         = ["Management", "Compute", "Storage"]
+        adapter                             = ["Port1", "Port2"]
+        overrideVirtualSwitchConfiguration  = false
+        virtualSwitchConfigurationOverrides = { enableIov = "", loadBalancingAlgorithm = "" }
+        overrideQosPolicy                   = false
+        qosPolicyOverrides                  = { priorityValue8021Action_Cluster = "7", priorityValue8021Action_SMB = "3", bandwidthPercentage_SMB = "50" }
+        overrideAdapterProperty             = true
+        adapterPropertyOverrides            = { jumboPacket = "9014", networkDirect = "Enabled", networkDirectTechnology = "RoCEv2" }
       },
     ]
   }
@@ -313,5 +460,25 @@ run "existing_key_vault" {
 
   variables {
     create_key_vault = false
+  }
+}
+
+# The vault with the passwords is often in another subscription (the platform subscription) than the cluster.
+run "password_vault_in_another_subscription" {
+  command = apply
+
+  variables {
+    deployment_user_password_key_vault_id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-platform/providers/Microsoft.KeyVault/vaults/kv-platform"
+    local_admin_password_key_vault_id     = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-platform/providers/Microsoft.KeyVault/vaults/kv-platform"
+  }
+
+  assert {
+    condition     = length(data.azurerm_key_vault.deployment_user_password) == 0 && length(data.azurerm_key_vault.local_admin_password) == 0
+    error_message = "A vault given by its resource ID must not be looked up by name in the provider's subscription."
+  }
+
+  assert {
+    condition     = startswith(data.azurerm_key_vault_secret.deployment_user_password.key_vault_id, "/subscriptions/11111111-") && startswith(data.azurerm_key_vault_secret.local_admin_password.key_vault_id, "/subscriptions/11111111-")
+    error_message = "The passwords must be read from the vault given by its resource ID."
   }
 }

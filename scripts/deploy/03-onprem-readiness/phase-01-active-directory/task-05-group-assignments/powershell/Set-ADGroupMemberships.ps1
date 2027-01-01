@@ -36,6 +36,14 @@
 .PARAMETER LogPath
     Optional. Also append the progress lines to this file. Keep it out of the repository.
 
+.PARAMETER PlannedGroup
+    Optional, read only under -WhatIf. Groups that an earlier step of the same preview would create (Invoke-ActiveDirectoryPreparation.ps1 in
+    mode Plan gives them). A group of the list that is not in the domain yet is reported as planned, not as failed.
+
+.PARAMETER PlannedMember
+    Optional, read only under -WhatIf. Account names that an earlier step of the same preview would create. A member of the list that is not
+    in the domain yet is reported as planned, not as failed.
+
 .EXAMPLE
     ./Set-ADGroupMemberships.ps1 -InfrastructureFile ./infrastructure.yml -WhatIf
 
@@ -51,7 +59,9 @@
 param(
     [Parameter(Mandatory)][string]$InfrastructureFile,
     [pscredential]$Credential,
-    [string]$LogPath
+    [string]$LogPath,
+    [string[]]$PlannedGroup = @(),
+    [string[]]$PlannedMember = @()
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -129,23 +139,41 @@ function Add-Row([string]$Group, [string]$Member, [string]$Action, [string]$Deta
 
 foreach ($plan in $plans) {
     $adGroup = $null
+    $groupPlanned = $false
     try { $adGroup = Get-ADGroup -Identity $plan.Group @adCommon }
     catch {
-        $detail = if ($_.Exception.Message -match 'Cannot find an object|not find|does not exist|ADIdentityNotFound') { "The group '$($plan.Group)' does not exist in $domain. Create it first." } else { $_.Exception.Message }
-        foreach ($member in $plan.Members) { Add-Row $plan.Group $member 'Failed' $detail }
-        continue
+        $absent = $_.Exception.Message -match 'Cannot find an object|not find|does not exist|ADIdentityNotFound'
+        # A preview of the whole preparation: the group is created by an earlier step that has not been applied yet. Its members are still looked up.
+        if ($absent -and $WhatIfPreference -and $PlannedGroup -contains $plan.Group) { $groupPlanned = $true }
+        else {
+            $detail = if ($absent) { "The group '$($plan.Group)' does not exist in $domain. Create it first." } else { $_.Exception.Message }
+            foreach ($member in $plan.Members) { Add-Row $plan.Group $member 'Failed' $detail }
+            continue
+        }
     }
-    try { $current = @(Get-ADGroupMember -Identity $adGroup @adCommon | ForEach-Object { [string]$_.DistinguishedName }) }
-    catch { foreach ($member in $plan.Members) { Add-Row $plan.Group $member 'Failed' "The members of '$($plan.Group)' could not be read: $($_.Exception.Message)" }; continue }
+    $current = @()
+    if (-not $groupPlanned) {
+        try { $current = @(Get-ADGroupMember -Identity $adGroup @adCommon | ForEach-Object { [string]$_.DistinguishedName }) }
+        catch { foreach ($member in $plan.Members) { Add-Row $plan.Group $member 'Failed' "The members of '$($plan.Group)' could not be read: $($_.Exception.Message)" }; continue }
+    }
+    $groupNote = if ($groupPlanned) { 'the group does not exist yet: an earlier step of this preview creates it' } else { '' }
 
     foreach ($member in $plan.Members) {
         try {
             $filter = if ($member -match '^[^@]+@[^@]+$') { "(userPrincipalName=$(ConvertTo-LdapValue $member))" } else { "(sAMAccountName=$(ConvertTo-LdapValue $member))" }
             $found = @(Get-ADObject -LDAPFilter $filter @adCommon)
-            if ($found.Count -eq 0) { Add-Row $plan.Group $member 'Failed' "No account '$member' was found in $domain."; continue }
+            if ($found.Count -eq 0) {
+                if ($WhatIfPreference -and ($PlannedMember -contains $member -or $PlannedMember -contains ($member -split '@')[0])) {
+                    Add-Row $plan.Group $member 'WouldAdd' (@($groupNote, 'the account does not exist yet: an earlier step of this preview creates it').Where({ $_ }) -join '; ')
+                    continue
+                }
+                Add-Row $plan.Group $member 'Failed' "No account '$member' was found in $domain."
+                continue
+            }
             if ($found.Count -gt 1) { Add-Row $plan.Group $member 'Failed' "More than one object matches '$member' in $domain. Use the user principal name."; continue }
             $distinguishedName = [string]$found[0].DistinguishedName
             if ($current -contains $distinguishedName) { Add-Row $plan.Group $member 'AlreadyMember'; continue }
+            if ($groupPlanned) { Add-Row $plan.Group $member 'WouldAdd' $groupNote; continue }
             if ($PSCmdlet.ShouldProcess("$member -> $($plan.Group)", 'Add group membership')) {
                 Add-ADGroupMember -Identity $adGroup -Members $distinguishedName @adCommon
                 Add-Row $plan.Group $member 'Added'
@@ -155,7 +183,6 @@ foreach ($plan in $plans) {
         catch { Add-Row $plan.Group $member 'Failed' $_.Exception.Message }
     }
 }
-
 $rows
 if (@($rows | Where-Object Action -EQ 'Failed')) { exit 1 }
 exit 0

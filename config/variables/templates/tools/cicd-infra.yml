@@ -1,15 +1,15 @@
 # GENERATED from config/variables/schema/master-registry.yaml by config/variables/scripts/New-InfrastructureArtifacts.ps1. Do not edit.
 # Change the registry, then run the generator. A test regenerates this file and fails when it differs.
-# Template for the part of infrastructure.yml that CI/CD infrastructure ('cicd_infra') reads (a strict subset of the master file). Schema 5.6.47.
+# Template for the part of infrastructure.yml that CI/CD infrastructure ('cicd_infra') reads (a strict subset of the master file). Schema 5.6.50.
 # Values are placeholders (RFC 5737 addresses, keyvault:// references). Secrets are never values.
 
 # About this file.
 _metadata:
   # The schema version this file follows.
   # required; used by: ztp, os_configuration, deployment, monitoring, trailwright
-  schema_version: "5.6.47"
+  schema_version: "5.6.50"
   # (since 5.3) full (default): the whole instance, so every design section is required (scenario, environment, cluster, networking.intents, identity and t...
-  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation; default: "full"; used by: ztp, trailwright
+  # one of: full | ztp | trailwright | surveyor | os_configuration | deployment | cicd_infra | terraform | ansible | monitoring | discovery | ranger | beacon | s2d_cartographer | loadtools | draftsman | ad_preparation | estate; default: "full"; used by: ztp, trailwright
   scope: "cicd_infra"
   # Your own version of this file.
   # used by: trailwright
@@ -45,7 +45,7 @@ azure:
   # used by: deployment, cicd_infra, terraform
   automation_identity:
     # The kind of identity that runs the automation: a service principal or, for other automation, a managed identity.
-    # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright
+    # required; one of: managed_identity | service_principal; used by: cicd_infra, trailwright, terraform
     type: "managed_identity"
     # Managed identity resource name, or the service principal's display name.
     # required; used by: cicd_infra, trailwright, terraform
@@ -57,7 +57,7 @@ azure:
     # used by: cicd_infra
     subscription_id: "00000000-0000-0000-0000-000000000000"
     # Resource group that holds the identity.
-    # used by: cicd_infra
+    # used by: cicd_infra, terraform
     resource_group: "rg-iic-devops-01"
     # (since 5.6.41) Service principal only, and the preferred credential: a federated identity credential (OpenID Connect, no secret to keep) on the app regist...
     # used by: deployment, cicd_infra, terraform
@@ -76,7 +76,7 @@ key_vaults:
     # required; used by: ztp, os_configuration, deployment, monitoring, discovery, cicd_infra, trailwright, terraform, ranger, s2d_cartographer
     resource_group: "rg-iic-mgmt-01"
     # What the vault holds, for example management, deployment or backup.
-    # used by: cicd_infra, trailwright, loadtools
+    # used by: cicd_infra, trailwright, loadtools, terraform
     purpose: "management"
 
 # (since 5.6.13) Where the toolkit reads secrets from.
@@ -192,7 +192,7 @@ landing_zone:
       # used by: cicd_infra
       location: "eastus"
       # hub or spoke.
-      # one of: hub | spoke; used by: cicd_infra, trailwright
+      # one of: hub | spoke; used by: cicd_infra, trailwright, terraform
       role: "hub"
       # Address ranges of the virtual network, in CIDR form.
       # required; used by: cicd_infra, terraform, trailwright
@@ -315,6 +315,9 @@ devops:
     # (since 5.6.25) The approval environment of each pipeline.
     # used by: cicd_infra
     environments:
+      # The environment that gates the Execute job of the zero touch provisioning workflow (pipelines/github-actions/ztp.yml), which reinstalls the...
+      # used by: cicd_infra
+      ztp: "ztp-reinstall"
       # (since 5.6.25) The environment that gates the Apply job of the OS configuration pipelines (pipelines/github-actions/os-configuration.yml, pipelines/gitlab...
       # used by: cicd_infra
       os_configuration: "azr-prod-us"
@@ -351,6 +354,18 @@ devops:
     # (since 5.6.28) The repository path of the ZTP handoff files (a handoff file or a directory of *.ztp-handoff.json) the OS configuration pipelines pass to t...
     # default: "ztp-state"; used by: cicd_infra
     handoff_path: "ztp-state"
+    # GitHub only.
+    # used by: cicd_infra
+    ansible_runner_label: "azure-local"
+    # The one label by which ztp.yml chooses the zero touch provisioning runner.
+    # used by: cicd_infra
+    ztp_runner_label: "azurelocal-ztp"
+    # The GitHub repository (owner/name) ztp.yml checks out for the azurelocal-ztp scripts (AZL_ZTP_REPOSITORY).
+    # default: "AzureLocal/azurelocal-ztp"; used by: cicd_infra
+    ztp_repository: "AzureLocal/azurelocal-ztp"
+    # The branch, tag or commit of that repository ztp.yml checks out (AZL_ZTP_REF).
+    # default: "main"; used by: cicd_infra
+    ztp_ref: "main"
     # (since 5.6.28) The tool versions every toolkit pipeline installs, the same on GitHub, GitLab and Azure DevOps.
     # used by: cicd_infra
     tool_versions:

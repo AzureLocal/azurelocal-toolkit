@@ -25,6 +25,11 @@
     When identity.active_directory.precreate_computer_objects is true, the script also creates a computer object for each machine (nodes[].name)
     and the cluster (cluster.name) in the OU, as Microsoft Learn allows instead of letting the deployment create them (Custom Active Directory
     configuration for your Azure Local instance; Prestage cluster computer objects). The cluster object is created disabled, as that page says.
+    The LCM user creates these objects (Learn: they can be precreated "using the deployment user"), so it owns them. It has to: Microsoft's
+    preparation gives the LCM user read, create and delete on the OU, not the right to reset the password of an object another account created,
+    and a join that reuses such an object is refused (Learn: Active Directory domain join permissions, Reusing computer accounts during domain
+    join, https://learn.microsoft.com/windows-server/identity/ad-ds/manage/active-directory-domain-join-permissions). An object that exists
+    with another owner is left alone and a warning names its owner.
     Without the key, or with false, the objects are created by the OS configuration (the domain join) and the deployment.
 
     Idempotent. When the OU and the LCM user both exist, nothing is sent to the preparation module. When only one of the two exists, the
@@ -196,6 +201,16 @@ function Add-Row([string]$Item, [string]$Action, [string]$Detail = '') {
     Write-Line ("{0}{1}{2}" -f $tag, $Item, $(if ($Detail) { " ($Detail)" } else { '' }))
 }
 
+# The password of the LCM user, read when it is needed (never under -WhatIf), in memory only.
+function Get-LcmPassword {
+    try { Get-AzlSecretValue -Reference $lcmReference -Infrastructure $infra }
+    catch {
+        $code = if ($_.Exception.Data.Contains('AzlExit')) { [int]$_.Exception.Data['AzlExit'] } else { 1 }
+        if ($code -eq 2) { Exit-InputProblem "identity.active_directory.lcm_user.password: $($_.Exception.Message)" }
+        Exit-Failed "The password of the LCM user could not be read: $($_.Exception.Message)"
+    }
+}
+
 # ---- the OU and the LCM user
 $ouFilter = "DistinguishedName -eq '$($ouPath.Replace("'", "''"))'"
 $userFilter = "SamAccountName -eq '$lcmName'"
@@ -242,13 +257,7 @@ else {
 
         if (@($rows | Where-Object Action -EQ 'Failed').Count -eq 0) {
             if ($PSCmdlet.ShouldProcess("domain $domain", "Create the OU '$ouPath' and the LCM user '$lcmName' (New-HciAdObjectsPreCreation)")) {
-                $secure = $null
-                try { $secure = Get-AzlSecretValue -Reference $lcmReference -Infrastructure $infra }
-                catch {
-                    $code = if ($_.Exception.Data.Contains('AzlExit')) { [int]$_.Exception.Data['AzlExit'] } else { 1 }
-                    if ($code -eq 2) { Exit-InputProblem "identity.active_directory.lcm_user.password: $($_.Exception.Message)" }
-                    Exit-Failed "The password of the LCM user could not be read: $($_.Exception.Message)"
-                }
+                $secure = Get-LcmPassword
                 $session = $null
                 try {
                     if ($Credential) {
@@ -282,16 +291,28 @@ else {
     }
 }
 
-# ---- the computer objects, when the file asks for them
+# ---- the computer objects, when the file asks for them. The LCM user creates them, so it owns them and the join can reuse them (see the description).
+$asLcm = @{ Server = $domain; ErrorAction = 'Stop' }
 $ready = @($rows | Where-Object Action -EQ 'Failed').Count -eq 0
 foreach ($object in $objectNames) {
     $item = "computer $($object.Name) ($($object.Kind))"
     if (-not $ready) { Add-Row $item 'Skipped' 'the OU or the user is not in place'; continue }
     try {
-        if (Get-ADComputer -Filter "Name -eq '$(ConvertTo-LdapValue $object.Name)'" @adCommon) { Add-Row $item 'AlreadyExists'; continue }
+        $existing = Get-ADComputer -Filter "Name -eq '$(ConvertTo-LdapValue $object.Name)'" -Properties nTSecurityDescriptor @adCommon | Select-Object -First 1
+        if ($existing) {
+            $descriptor = if ($existing.PSObject.Properties['nTSecurityDescriptor']) { $existing.nTSecurityDescriptor } else { $null }
+            $owner = if ($descriptor) { [string]$descriptor.Owner } else { '' }
+            if ($owner -and ($owner -split '\\')[-1] -ine $lcmName) {
+                Add-Row $item 'AlreadyExists' "owner $owner"
+                Write-Warning "The computer object $($object.Name) belongs to $owner, not to the LCM user $lcmName. The domain join or the deployment can be refused when it reuses the object (access is denied, or error 2732). If no machine uses it, delete it and run this script again; or give $lcmName the rights Microsoft Learn lists in 'Active Directory domain join permissions'."
+            }
+            else { Add-Row $item 'AlreadyExists' }
+            continue
+        }
         if ($PSCmdlet.ShouldProcess("OU $ouPath", "Create the computer object '$($object.Name)' (enabled: $($object.Enabled))")) {
-            New-ADComputer -Name $object.Name -Path $ouPath -Enabled $object.Enabled @adCommon
-            Add-Row $item 'Created'
+            if (-not $asLcm.ContainsKey('Credential')) { $asLcm.Credential = [pscredential]::new("$lcmName@$domain", (Get-LcmPassword)) }
+            New-ADComputer -Name $object.Name -Path $ouPath -Enabled $object.Enabled @asLcm
+            Add-Row $item 'Created' "by $lcmName"
         }
         else { Add-Row $item 'WouldCreate' }
     }

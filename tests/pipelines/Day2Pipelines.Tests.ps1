@@ -289,11 +289,11 @@ Describe 'The approval binding of the jobs that change the cluster' {
         $variable[0].AzureDevOps | Should -Be 'Template'
         (Get-Text 'scripts/common/cicd-infra/AzlCicdInfra.psm1') | Should -Match "(?m)^\s+operations\s+= \[string\]\(Get-AzlValue \`$pipelineEnvironments 'operations'\)"
     }
-    It 'task 05 sets the environment from the key, and refuses one that has no approval' {
+    It 'task 05 sets the environment from the key, refuses one that does not state approval_required, and accepts approval_required false (unattended)' {
         $infra = { param($approval) [ordered]@{
                 devops = [ordered]@{
                     platform     = 'github'
-                    environments = @([ordered]@{ name = 'iic-day2'; approval_required = $approval })
+                    environments = @($(if ($null -eq $approval) { [ordered]@{ name = 'iic-day2' } } else { [ordered]@{ name = 'iic-day2'; approval_required = $approval } }))
                     pipelines    = [ordered]@{ environments = [ordered]@{ operations = 'iic-day2' } }
                 }
             } }
@@ -302,8 +302,11 @@ Describe 'The approval binding of the jobs that change the cluster' {
         $set.Count | Should -Be 1
         $set[0].Value | Should -Be 'iic-day2'
         $set[0].Key | Should -Be 'devops.pipelines.environments.operations'
-        $without = ConvertTo-AzlCicdSetting -Infrastructure (& $infra $false)
-        { Get-AzlCicdPipelineInput -Settings $without } | Should -Throw '*approval_required*'
+        $without = ConvertTo-AzlCicdSetting -Infrastructure (& $infra $null)
+        { Get-AzlCicdPipelineInput -Settings $without } | Should -Throw '*without approval_required*'
+        $unattended = ConvertTo-AzlCicdSetting -Infrastructure (& $infra $false)
+        $set = @(Get-AzlCicdPipelineInput -Settings $unattended -WarningAction SilentlyContinue | Where-Object Name -EQ 'AZL_ENVIRONMENT_OPERATIONS')
+        $set[0].Value | Should -Be 'iic-day2'
     }
 }
 

@@ -679,14 +679,33 @@ function Add-AzlRunTrustedAddress {
     if ($more.Changed) { $more.Previous = $current.Previous; $Context.TrustedHosts = $more }
 }
 
+# The credential a node accepted in this run: the run's own, or the provisioning account for a node that does not have identity.local_admin yet (NodeCredential, filled
+# by the identity read below). Nodes are applied in parallel runspaces, so the table is synchronized and each node writes only its own key.
+function Get-AzlRunNodeCredential {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Context, [Parameter(Mandatory)][string]$Name)
+    $known = Get-AzlProp $Context 'NodeCredential' $null
+    if ($known -and $known.ContainsKey($Name)) { return $known[$Name] }
+    return (Get-AzlProp $Context 'CredentialInfo.Credential' $null)
+}
+
 function Get-AzlRunNodeIdentity {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Context, [Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Address, [bool]$UseSsl = $false)
     Add-AzlRunTrustedAddress -Context $Context -Address $Address
-    $authentication = [string](Get-AzlProp $Context 'TransportSetting.Authentication' 'Negotiate')
-    $transport = New-AzlWinRmTransport -Address @{ $Name = $Address } -Credential $Context.CredentialInfo.Credential -UseSsl:$UseSsl -Authentication $authentication
-    try { Read-AzlNodeIdentity -Transport $transport -Node $Name }
-    finally { if (Test-AzlTransportMember -Transport $transport -Name CloseSession) { try { & $transport.CloseSession $transport $Name } catch { Write-Verbose "Closing the identity session: $($_.Exception.Message)" } } }
+    $state = @{ Name = $Name; Address = $Address; UseSsl = $UseSsl; Authentication = [string](Get-AzlProp $Context 'TransportSetting.Authentication' 'Negotiate') }
+    $reader = {
+        param([pscredential]$Credential, $State)
+        $transport = New-AzlWinRmTransport -Address @{ $State.Name = $State.Address } -Credential $Credential -UseSsl:$State.UseSsl -Authentication $State.Authentication
+        try { Read-AzlNodeIdentity -Transport $transport -Node $State.Name }
+        finally { if (Test-AzlTransportMember -Transport $transport -Name CloseSession) { try { & $transport.CloseSession $transport $State.Name } catch { Write-Verbose "Closing the identity session: $($_.Exception.Message)" } } }
+    }
+    $known = Get-AzlProp $Context 'NodeCredential' $null
+    # A node that already accepted the provisioning account in this run is read with it (the named account may exist by now, but the run does not change accounts half way).
+    if ($known -and $known.ContainsKey($Name)) { return (& $reader $known[$Name] $state) }
+    $read = Read-AzlFirstContactIdentity -Reader $reader -Credential $Context.CredentialInfo.Credential -Source ([string](Get-AzlProp $Context 'CredentialInfo.Source' 'parameter')) -Infrastructure (Get-AzlProp $Context 'Infra' $null) -State $state
+    if ($read.Note) { if ($known) { $known[$Name] = $read.Credential }; Write-Warning "${Name}: first contact: $($read.Note)" }
+    return $read.Identity
 }
 
 # The identity check of an address that answers: $null when this run cannot read a node (no credential) or the run settings switch it off
@@ -1037,7 +1056,7 @@ function Invoke-AzlNodeRun {
     # The same feed gets the method and the phase of this call, so the events the script writes (guarded change, DomainJoin) carry them.
     if ($Context.PSObject.Properties['EventLogPath'] -and $Context.EventLogPath) { $parameters.EventMethod = [string]$Record.method; $parameters.EventPhase = $Phase }
     if ($Record.transport -eq 'WinRM') {
-        $parameters.Credential = $Context.CredentialInfo.Credential
+        $parameters.Credential = Get-AzlRunNodeCredential -Context $Context -Name $Record.name
         if ($Record.address) { $parameters.NodeAddress = @{ $Record.name = $Record.address } }
         if ($Record.useSsl -or ($Context.PSObject.Properties['TransportSetting'] -and $Context.TransportSetting -and $Context.TransportSetting.UseSsl)) { $parameters.UseSsl = $true }
         if ($Context.PSObject.Properties['TransportSetting'] -and $Context.TransportSetting) { $parameters.Authentication = $Context.TransportSetting.Authentication }
@@ -1306,7 +1325,7 @@ function Test-AzlIsoPrecondition {
     $Record.useSsl = [bool]$endpoint.UseSsl
     try {
         try {
-            $transport = New-AzlWinRmTransport -Address @{ $name = $Record.address } -Credential $Context.CredentialInfo.Credential -UseSsl:$endpoint.UseSsl
+            $transport = New-AzlWinRmTransport -Address @{ $name = $Record.address } -Credential (Get-AzlRunNodeCredential -Context $Context -Name $name) -UseSsl:$endpoint.UseSsl
             $seen = Invoke-AzlNodeScript -Transport $transport -Node $name -Script (Get-AzlNodePayload -Name Preflight) -Tries 1 -TimeoutSeconds 300
         }
         catch {
@@ -1314,7 +1333,7 @@ function Test-AzlIsoPrecondition {
             # read from the file, not one the operator passed) is tried once with the built-in Administrator and the same password, the account the bootstrap and the
             # provisioning use. A node that refuses both reports the first refusal.
             $first = $_
-            $configured = $Context.CredentialInfo.Credential
+            $configured = Get-AzlRunNodeCredential -Context $Context -Name $name
             $fromFile = [string]$Context.CredentialInfo.Source -ne 'parameter'
             if ($first.Exception.Message -notmatch 'denied|logon failure|authentication|credentials|unauthorized' -or -not $fromFile -or ([string]$configured.UserName).Split([char[]]@([char]92, [char]47))[-1] -ieq 'Administrator') { throw $first }
             $builtin = [pscredential]::new('Administrator', $configured.Password)
@@ -1329,7 +1348,7 @@ function Test-AzlIsoPrecondition {
     }
     catch {
         $message = $_.Exception.Message
-        if ($message -match 'denied|logon failure|authentication|credentials|unauthorized') { $problems.Add("${name}: the local administrator '$($Context.CredentialInfo.Credential.UserName)' was refused on $($Record.address) ($message). Check identity.local_admin (username and the vault secret), or pass -Credential.") }
+        if ($message -match 'denied|logon failure|authentication|credentials|unauthorized') { $problems.Add("${name}: the local administrator '$((Get-AzlRunNodeCredential -Context $Context -Name $name).UserName)' was refused on $($Record.address) ($message). Check identity.local_admin (username and the vault secret), or pass -Credential.") }
         else { $problems.Add("${name}: can't run a command on $($Record.address) over WinRM: $message") }
         return [pscustomobject]@{ Problems = $problems.ToArray(); Seen = $null }
     }
@@ -1670,6 +1689,13 @@ function Invoke-AzlRunBootstrap {
         if ($endpoint.Answers) { $Record.address = $address; $Record.useSsl = [bool]$endpoint.UseSsl; $reached = $true; break }
     }
     if (-not $reached) { throw "$($Record.name) still doesn't answer on WinRM after the bootstrap opened it for $($cidrs -join ', '). This host's address may not be in those sources, or a network firewall between this host and the node blocks the port. Tried: $(@($Record.evidence.Addresses) -join ', ')." }
+    # First contact with a node that was closed until now: this read settles which administrator the node has (identity.local_admin, or the account zero touch provisioning
+    # created), before the node script runs. The node script proves the identity itself, so a read that fails is only noted here.
+    $reader = Get-AzlRunIdentityReader -Context $Context
+    if ($reader) {
+        try { $null = & $reader ([string]$Record.address) ([bool]$Record.useSsl) @{ Context = $Context; Name = [string]$Record.name } }
+        catch { Write-Warning "$($Record.name): the first read after the bootstrap failed: $($_.Exception.Message)" }
+    }
 }
 function Get-AzlWipeList {
     <#
@@ -2083,7 +2109,7 @@ function Invoke-AzlOsConfiguration {
             Infra = $infra; InfrastructureFile = $InfrastructureFile; Mode = $Mode; Handoff = $merged; HandoffFiles = $(if ($merged) { $merged.Files } else { @() })
             ClearStorage = $clear; ClearStorageSource = $clearSource; ConfirmWipeDeployedCluster = $ConfirmWipeDeployedCluster.IsPresent; ReportDirectory = $reportDir; NodeReportDirectory = $nodeReportDir
             ClusterName = [string](Get-AzlProp $infra 'cluster.name' 'cluster'); AzureSignedIn = (Test-AzlAzureSignedIn)
-            NodeAddress = $addressOverride; Method = $Method; CredentialInfo = $null
+            NodeAddress = $addressOverride; Method = $Method; CredentialInfo = $null; NodeCredential = [hashtable]::Synchronized(@{})
             RetryTries = $tries; RetryDelaySeconds = $delays; MaxPasses = $(if ($run.ContainsKey('maxPasses')) { [int]$run.maxPasses } else { 6 })
             NoRestart = ($run.ContainsKey('noRestart') -and $run.noRestart -eq $true); SkipValidation = $SkipValidation.IsPresent
             SchemaVersion = [string](Get-AzlProp $infra '_metadata.schema_version' '')

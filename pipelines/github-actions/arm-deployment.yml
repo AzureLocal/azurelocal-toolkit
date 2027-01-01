@@ -8,7 +8,9 @@
 # Jobs
 #   preconditions   Read-only. Generates the ARM parameters and runs every precondition (the OS configuration converged, Arc
 #                   machines Connected and named after the hosts, Key Vault secrets present, resource providers, permissions,
-#                   names, DNS, Active Directory, no leftover failed deployment). Always runs.
+#                   names, DNS, Active Directory, no leftover failed deployment). Always runs. In a plan of deploy-cluster.yml that also
+#                   contains zero touch provisioning (machines_not_installed), the checks that need the installed machines are left out
+#                   and listed on the run page: the Arc machines, the OS configuration report and the installed build do not exist yet.
 #   validate        Mode Validate. Runs for mode Validate and ValidateAndDeploy. A Validate that already passed with the same
 #                   parameters is not submitted again; one that is running is attached to.
 #   deploy          Mode Deploy (2.5 to 3 hours). Runs for mode ValidateAndDeploy and Deploy, and only after a reviewer of the
@@ -36,14 +38,58 @@
 #
 # Where the files come from: the master file is a path in this repository (AZL_INFRASTRUCTURE_FILE). The OS configuration report is
 # the artifact `os-configuration-report` of the OS configuration workflow (os_configuration_run_id) or a repository path
-# (os_configuration_report). The ZTP handoff is optional (handoff_file). Azure DevOps fetches the report the same way; GitLab takes a path.
+# (os_configuration_report). The ZTP handoff is the artifact `ztp-handoff` of the ZTP workflow (handoff_run_id) or a repository path (handoff_file).
+# It is optional, but after zero touch provisioning the Arc machine of a node is not named after the node: give the handoff, or set
+# nodes[].arc_machine_name in the master file. Azure DevOps fetches the report the same way; GitLab takes a path.
 #
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
 # ApprovalEnvironmentNotSet of Azure DevOps. A job with an empty environment name would otherwise run with no approval.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local ARM deployment
+run-name: "4 Cluster deployment (${{ inputs.mode }})"
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      os_configuration_run_id:
+        type: string
+        required: false
+        default: ''
+      os_configuration_report:
+        type: string
+        required: false
+        default: ''
+      pre_cluster_verification_run_id:
+        type: string
+        required: false
+        default: ''
+      handoff_run_id:
+        type: string
+        required: false
+        default: ''
+      handoff_file:
+        type: string
+        required: false
+        default: ''
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      resume:
+        type: boolean
+        required: false
+        default: false
+      acknowledge_known_issues:
+        type: string
+        required: false
+        default: ''
+      machines_not_installed:  # set by deploy-cluster.yml only: mode Plan of a run that also installs the machines
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       os_configuration_run_id:
@@ -56,6 +102,10 @@ on:
         default: ''
       pre_cluster_verification_run_id:
         description: 'Run ID of the pre-cluster verification workflow whose artifact pre-cluster-verification holds the gate result (leave empty to read the result from the report folder of the master file, on the same runner)'
+        required: false
+        default: ''
+      handoff_run_id:
+        description: 'Run ID of the ZTP workflow whose artifact ztp-handoff holds the handoff file (leave empty to use handoff_file)'
         required: false
         default: ''
       handoff_file:
@@ -96,6 +146,11 @@ defaults:
     shell: pwsh
 
 env:
+  # Git for Windows refuses a path longer than 260 characters unless core.longpaths is set, and the task folders of the toolkit are deep. Git reads these three
+  # variables as configuration (https://git-scm.com/docs/git-config#ENVIRONMENT), so the checkout works on a Windows runner that was not set up for long paths.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: 'core.longpaths'
+  GIT_CONFIG_VALUE_0: 'true'
   ARM_SCRIPT: scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalArmDeployment.ps1
   AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
   AZL_POWERSHELL_YAML_VERSION: ${{ vars.AZL_POWERSHELL_YAML_VERSION }}
@@ -108,12 +163,13 @@ env:
 
 jobs:
   preconditions:
-    name: Preconditions (read only)
+    name: 4.1 Check the preconditions (read only${{ inputs.machines_not_installed && inputs.mode == 'Plan' && '; without the machines, they are not installed yet' || '' }})
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Read-only checks that make no long wait: the toolkit's limit for them, not a figure from Microsoft.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -128,6 +184,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
       # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
@@ -164,7 +239,18 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Preconditions
+      # Only in a plan of a run that also installs the machines: the checks that need the installed machines are left out through the documented setting
+      # skipPreconditions (deployment.skip_preconditions), and the run page lists each one with the reason. Every other check runs and can fail this job.
+      - name: Leave out the checks that need the installed machines (they are not installed yet)
+        if: ${{ inputs.machines_not_installed && inputs.mode == 'Plan' }}
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineMachinePlan.psm1
+          $settings = "$env:RUNNER_TEMP/arm-settings.json"
+          $null = Write-AzlPipelineMachineCheckSetting -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -SettingsFile $settings -SummaryFile $env:GITHUB_STEP_SUMMARY
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ARM_SETTINGS_FILE=$settings"
+
+      - name: Check the preconditions (Invoke-AzureLocalArmDeployment.ps1 -Mode Plan)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$env:RUNNER_TEMP/arm-plan" }
@@ -190,7 +276,7 @@ jobs:
           if-no-files-found: warn
 
   validate:
-    name: Validate
+    name: 4.2 Validate the deployment in Azure
     needs: preconditions
     if: ${{ inputs.mode == 'Validate' || inputs.mode == 'ValidateAndDeploy' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
@@ -198,7 +284,8 @@ jobs:
     # The script waits at most deployment.validate_timeout_minutes; task 05 sets this limit to that wait plus 60 minutes for the checks and the report.
     timeout-minutes: ${{ fromJSON(vars.AZL_VALIDATE_JOB_TIMEOUT_MINUTES) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -213,6 +300,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
       # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
@@ -249,9 +355,27 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Validate
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Validate the deployment (Invoke-AzureLocalArmDeployment.ps1 -Mode Validate)
         shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Validate'; ReportDirectory = "$env:RUNNER_TEMP/arm-validate" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }
@@ -275,7 +399,7 @@ jobs:
           if-no-files-found: warn
 
   deploy:
-    name: Deploy (needs approval)
+    name: 4.3 Deploy the cluster (about three hours)
     needs: [preconditions, validate]
     # validate is skipped for mode Deploy; always() lets the job run then, but only when nothing before it failed.
     if: ${{ always() && !cancelled() && needs.preconditions.result == 'success' && (needs.validate.result == 'success' || needs.validate.result == 'skipped') && (inputs.mode == 'ValidateAndDeploy' || inputs.mode == 'Deploy') && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT != '' }}
@@ -286,7 +410,8 @@ jobs:
     # The script waits at most deployment.deploy_timeout_minutes; task 05 sets this limit to that wait plus 60 minutes for the checks and the report.
     timeout-minutes: ${{ fromJSON(vars.AZL_DEPLOY_JOB_TIMEOUT_MINUTES) }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -301,6 +426,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       # The gate result travels as an artifact, not through a shared folder: the verification workflow publishes pre-cluster-verification, this job downloads it
       # from that run (actions/download-artifact with run-id and github-token needs actions: read, set above) and the script reads it from there (setting
@@ -337,9 +481,27 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Deploy
+      # The access token of the sign-in above lasts about one hour, and the next step can run for hours. That step renews the sign-in itself with a new ID
+      # token of this job (scripts/common/pipeline/AzlPipelineSignIn.psm1). The runner gives the ID token endpoint to actions, not to run steps, so this
+      # step hands it on (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Deploy the cluster (Invoke-AzureLocalArmDeployment.ps1 -Mode Deploy)
         shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineSignIn.psm1
+          $null = Start-AzlPipelineSignInRefresh
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Deploy'; ReportDirectory = "$env:RUNNER_TEMP/arm-deploy" }
           if ($env:OS_REPORT) { $p.OsConfigurationReport = $env:OS_REPORT }
           if ($env:HANDOFF_FILE) { $p.HandoffFile = $env:HANDOFF_FILE }

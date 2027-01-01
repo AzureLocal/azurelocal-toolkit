@@ -16,7 +16,11 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 | os-configuration | `github-actions/os-configuration.yml` | `gitlab/os-configuration.gitlab-ci.yml` | `azure-devops/os-configuration.yml` |
 | pre-cluster-verification | `github-actions/pre-cluster-verification.yml` | `gitlab/stages/pre-cluster-verification.yml` | `azure-devops/pre-cluster-verification.yml` |
 | arm-deployment | `github-actions/arm-deployment.yml` | `gitlab/stages/arm-deployment.yml` | `azure-devops/arm-deployment.yml` |
+| terraform-cluster-deployment | `github-actions/terraform-cluster-deployment.yml` | not yet covered: future scope | not yet covered: future scope |
 | post-deployment | `github-actions/post-deployment.yml` | `gitlab/stages/post-deployment.yml` | `azure-devops/post-deployment.yml` |
+| ztp | `github-actions/ztp.yml` | not yet covered: future scope | not yet covered: future scope |
+| deploy-cluster | `github-actions/deploy-cluster.yml` | not yet covered: future scope | not yet covered: future scope |
+| sign-in-check | `github-actions/sign-in-check.yml` | not yet covered: future scope | not yet covered: future scope |
 | azure-local-deploy | `github-actions/azure-local-deploy.yml` | `gitlab/.gitlab-ci.yml`<br>`gitlab/stages/validate.yml`<br>`gitlab/stages/deploy-foundation.yml`<br>`gitlab/stages/configure-onprem.yml`<br>`gitlab/stages/configure-operations.yml` | `azure-devops/azure-local-deploy.yml` |
 | validation | `github-actions/validation.yml` | `gitlab/stages/validation.yml` | `azure-devops/validation.yml` |
 | day2-check-updates | `github-actions/day2-check-updates.yml` | `gitlab/stages/day2-check-updates.yml` | `azure-devops/day2-check-updates.yml` |
@@ -36,7 +40,11 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 | os-configuration | `scripts/deploy/04-cluster-deployment/phase-03-os-configuration/Invoke-AzureLocalOsConfiguration.ps1` | `AZL_ENVIRONMENT_OS_CONFIGURATION`<br>`AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE` | yes | by hand | none / none / none | Equal |
 | pre-cluster-verification | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalPreClusterVerification.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | yes | by hand | none / none / none | Equal |
 | arm-deployment | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalArmDeployment.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | yes | by hand | none / none / none | Equal |
+| terraform-cluster-deployment | `scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalTerraformDeployment.ps1` | `AZL_ENVIRONMENT_ARM_DEPLOYMENT` | n/a / yes | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
 | post-deployment | `scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/deploy/04-cluster-deployment/phase-06-post-deployment/Invoke-AzureLocalPostDeployment.ps1` | `AZL_ENVIRONMENT_OPERATIONS` | yes | by hand | none / none / none | Equal |
+| ztp | none | `AZL_ENVIRONMENT_ZTP` | n/a / yes | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
+| deploy-cluster | `scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/common/pipeline/Resolve-AzlPipelineStage.ps1` | none | n/a | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
+| sign-in-check | `scripts/common/pipeline/Test-AzlPipelineSignIn.ps1` | none | n/a | by hand / n/a | none / n/a / n/a | Equal on the covered platforms (GitLab CI, Azure DevOps: not yet covered: future scope) |
 | azure-local-deploy | `config/variables/scripts/New-IacVariableFiles.ps1`<br>`scripts/common/infrastructure/Test-InfrastructureFile.ps1`<br>`scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1` | `AZL_ENVIRONMENT_TERRAFORM_DEPLOYMENT` | yes | by hand | none / none / none | Equal on every platform except: Azure DevOps does not run `Invoke-ArcRegistration-Orchestrated.ps1` (not yet covered: future scope) |
 | validation | `scripts/deploy/07-validation-handover/task-01-cluster-health-validation/powershell/Test-AzureLocalClusterHealth.ps1`<br>`scripts/deploy/07-validation-handover/task-02-arc-connectivity-validation/powershell/Test-ArcConnectivity.ps1`<br>`scripts/deploy/07-validation-handover/task-03-network-configuration-validation/powershell/Test-NetworkConfiguration.ps1`<br>`scripts/deploy/07-validation-handover/task-04-storage-performance-validation/powershell/Test-StoragePerformance.ps1` | `AZL_ENVIRONMENT_OPERATIONS` | yes | by hand | none / none / none | Equal |
 | day2-check-updates | `scripts/deploy/08-day2-operations/task-01-check-for-updates/azurecli/Get-AvailableSolutionUpdate.azcli.ps1`<br>`scripts/deploy/08-day2-operations/task-01-check-for-updates/powershell/Get-AvailableSolutionUpdate.ps1` | none | n/a | by hand | cron 17 4 * * * / cron (project schedule, task 05) / cron 17 4 * * * | Equal |
@@ -51,10 +59,35 @@ sets, on Azure DevOps as the compile-time variables of `azure-devops/variables/p
 
 Azure DevOps is future scope (owner decision). Its files are left as they are and are not hidden from this table:
 
+- `terraform-cluster-deployment`: no Azure DevOps pipeline (not yet covered: future scope)
+- `ztp`: no Azure DevOps pipeline (not yet covered: future scope)
+- `deploy-cluster`: no Azure DevOps pipeline (not yet covered: future scope)
+- `sign-in-check`: no Azure DevOps pipeline (not yet covered: future scope)
 - `azure-local-deploy`: the Azure DevOps file does not run `scripts/deploy/04-cluster-deployment/phase-04-arc-registration/task-02-register-cluster-nodes-with-azure-arc/powershell/Invoke-ArcRegistration-Orchestrated.ps1` (not yet covered: future scope)
 - `operational-foundations`: no Azure DevOps pipeline (not yet covered: future scope)
 - `testing-validation`: no Azure DevOps pipeline (not yet covered: future scope)
 - `handover`: no Azure DevOps pipeline (not yet covered: future scope)
+
+## GitLab CI: not yet covered (future scope)
+
+These pipelines have no GitLab CI file:
+
+- `terraform-cluster-deployment`: no GitLab CI pipeline (not yet covered: future scope)
+- `ztp`: no GitLab CI pipeline (not yet covered: future scope)
+- `deploy-cluster`: no GitLab CI pipeline (not yet covered: future scope)
+- `sign-in-check`: no GitLab CI pipeline (not yet covered: future scope)
+
+## The one-run cluster deployment, and a run without an approval
+
+What is built and run, and what is only designed. Nothing in this section is checked by the table above.
+
+| Part | GitHub Actions | GitLab CI | Azure DevOps |
+| --- | --- | --- | --- |
+| One run for all stages, with start-at and stop-after | `github-actions/deploy-cluster.yml` | not built | not built |
+| The stage table and the resolver every platform is to read (`scripts/common/pipeline/PipelineStages.psd1`, `Resolve-AzlPipelineStage.ps1`) | used | not used yet | not used yet |
+| A stage reads the files of an earlier run without a typed run ID | the newest run that holds the artifact (the GitHub REST API) | not built: the stage pipelines fetch the latest successful job of a ref | not built: the stage pipelines take typed pipeline and run IDs |
+| The sign-in is renewed during a long job (`scripts/common/pipeline/AzlPipelineSignIn.psm1`) | the long steps call it | written from the documentation; no pipeline calls it and it was never run | written from the documentation; no pipeline calls it and it was never run |
+| An environment with `approval_required: false` (task 05 accepts it on every platform and warns) | the environment has no reviewers, so its jobs start at once | the jobs that change something are manual jobs (`when: manual`) and still wait for a person | a deployment job starts at once when the environment has no approval check |
 
 ## Pipeline files that are not in the table
 

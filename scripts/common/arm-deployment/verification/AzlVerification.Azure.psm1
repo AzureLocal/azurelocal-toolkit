@@ -37,6 +37,7 @@
         GetCallerRoles(Scope)                          the roles of the signed-in principal at and above Scope (Role, Scope), groups expanded
         GetPrincipalRoles(ObjectId, Scope)             the roles of one principal at and above Scope (Role, Scope)
         ListRoleAssignments(Scope)                     assignments made exactly at Scope (Role, PrincipalId, PrincipalType, DisplayName, Scope)
+        TestDirectoryRead()                            whether the signed-in identity can read Microsoft Entra ID
         GetHciResourceProviderObjectId()               object id of the Azure Local resource provider's service principal; $null when absent
         GetKeyVault(Vault, Subscription, ResourceGroup)  Name, ResourceGroup, VaultUri, EnableRbacAuthorization, PublicNetworkAccess; $null when absent
         GetKeyVaultSecret(Vault, Secret, Infrastructure)  the value, read by the secret resolver; $null when the secret does not exist; throws when it cannot be read
@@ -625,6 +626,10 @@ function Test-AzlVerifyZombieRoleAssignment {
     $zombies = @($all | Where-Object { [string]$_.PrincipalType -eq 'Unknown' -or (-not $_.DisplayName -and -not $_.PrincipalType) })
     if (-not $zombies) { return New-AzlVerifyResult Passed "$($all.Count) role assignment(s) at the resource group; none belongs to a deleted principal." -Evidence "$($all.Count) checked" }
     $list = @($zombies | ForEach-Object { "$($_.Role) -> $($_.PrincipalId)" })
+    # Learn (Get-AzRoleAssignment): ObjectType is also Unknown when the signed-in account has no right to read the directory. Then it says nothing about the principal.
+    if ((Test-AzlVerifyAdapterHas $Context 'TestDirectoryRead') -and -not (Invoke-AzlVerifyAdapter $Context TestDirectoryRead)) {
+        return New-AzlVerifyResult Warning "The signed-in identity cannot read Microsoft Entra ID, so it is not known whether the principals of $($zombies.Count) role assignment(s) at $($t.ResourceGroup) still exist." "Look at Access control (IAM), Role assignments of the resource group: none should say 'Identity not found'. Or run the verification as a user who can read the directory." -Evidence "$($all.Count) assignment(s), principals not read"
+    }
     New-AzlVerifyResult Failed "$($zombies.Count) role assignment(s) at $($t.ResourceGroup) belong to a principal that no longer exists (the portal shows 'Identity not found'): $($list -join '; '). A former deployment's role assignments stayed behind; Azure then fails with 'Tenant ID, application ID, principal ID, and scope aren't allowed to be updated'." "Get-AzRoleAssignment -Scope '$scope' | Where-Object { `$_.ObjectType -eq 'Unknown' } | Remove-AzRoleAssignment" -Evidence "$($zombies.Count) zombie(s)"
 }
 
@@ -692,7 +697,7 @@ function Get-AzlVerifyCallerObjectId {
     <#
     .SYNOPSIS
         The Microsoft Entra object id of the signed-in Az context: the user (by user principal name, else the signed-in user from Graph) or the service principal
-        (by application id). Never mixes parameter sets: one lookup, one id.
+        (the oid claim of its own Azure Resource Manager token, else the directory by application id). Never mixes parameter sets: one lookup, one id.
     #>
     [CmdletBinding()]
     param()
@@ -707,6 +712,16 @@ function Get-AzlVerifyCallerObjectId {
         if ($me.StatusCode -lt 400) { $o = [string](($me.Content | ConvertFrom-Json).id); if ($o) { return $o } }
         throw "The object id of the signed-in user $id could not be read (Get-AzADUser and Graph /me both failed)."
     }
+    # A pipeline identity needs no Microsoft Graph permission for the deployment, and without one it cannot look itself up in the directory. Its own token names it:
+    # https://learn.microsoft.com/entra/identity-platform/access-token-claims-reference (oid).
+    try {
+        $token = (Get-AzAccessToken -ErrorAction Stop).Token
+        if ($token -is [securestring]) { $token = ConvertFrom-SecureString -SecureString $token -AsPlainText }
+        $part = ([string]$token).Split('.')[1].Replace('-', '+').Replace('_', '/')
+        $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part.PadRight([int]([Math]::Ceiling($part.Length / 4) * 4), '='))) | ConvertFrom-Json
+        if ($claims.PSObject.Properties['oid'] -and $claims.oid) { return [string]$claims.oid }
+    }
+    catch { Write-Verbose 'The object id could not be read from the access token; the directory is asked.' }
     $sp = Get-AzADServicePrincipal -ApplicationId $id -ErrorAction Stop
     if (-not $sp -or -not $sp.Id) { throw "The service principal with application id $id was not found." }
     return [string]$sp.Id
@@ -887,6 +902,10 @@ function Get-AzlVerificationAdapterDefault {
                 [pscustomobject]@{ Role = [string]$_.RoleDefinitionName; PrincipalId = [string]$_.ObjectId; PrincipalType = [string]$_.ObjectType; DisplayName = [string]$_.DisplayName; Scope = [string]$_.Scope }
             })
     }
+    $azure['TestDirectoryRead'] = {
+        # Whether the signed-in identity can read service principals in Microsoft Entra ID. A pipeline identity without a Microsoft Graph permission cannot.
+        try { (Invoke-AzRestMethod -Method GET -Uri 'https://graph.microsoft.com/v1.0/servicePrincipals?$top=1&$select=id').StatusCode -lt 400 } catch { $false }
+    }
     $azure['GetHciResourceProviderObjectId'] = {
         $sp = Get-AzADServicePrincipal -ApplicationId '1412d89f-b8a8-4111-b4fd-e82905cbd85d'
         if ($sp) { [string]$sp.Id }
@@ -948,6 +967,8 @@ function Get-AzlVerificationAdapterDefault {
         $user = [string](Get-AzlProp $Infrastructure 'identity.local_admin.username' '')
         $reference = [string](Get-AzlProp $Infrastructure 'identity.local_admin.password' '')
         if (-not $user -or -not $reference) { throw 'identity.local_admin has no username or password reference in the file.' }
+        # A local account of the node: .\name, because a workgroup runner running as SYSTEM is refused the bare name.
+        if ($user -notmatch '[\\@]') { $user = ".\$user" }
         [pscredential]::new($user, (ConvertTo-SecureString -String (Get-AzlSecret -Reference $reference -Infrastructure $Infrastructure) -AsPlainText -Force))
     }
     $azure['TestEndpoint'] = {

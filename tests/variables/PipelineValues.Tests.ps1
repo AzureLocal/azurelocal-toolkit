@@ -57,7 +57,8 @@ BeforeAll {
     # The reviewed allow-list
     # ---------------------------------------------------------------------------------------------------------------------------------
     # Version-like text the platform fixes: the major version of an action (@v4) or a task (AzurePowerShell@5), and the build number format.
-    $script:PlatformVersionToken = '@v\d+\b', '\b[A-Za-z]+@\d+\b', '\$\(Date:yyyyMMdd\)\$\(Rev:\.r\)'
+    # The number in front of a job name (name: 4.1 Check the preconditions) is the place of the job in its stage, not a version.
+    $script:PlatformVersionToken = '@v\d+\b', '\b[A-Za-z]+@\d+\b', '\$\(Date:yyyyMMdd\)\$\(Rev:\.r\)', '^\s*name: \d+\.\d+ '
     # Jobs that only validate or plan may run on the vendor's hosted image (a platform choice). cicd-infra plans and applies on it only for
     # the first run, before the self-hosted runners exist (its runner input or agentPool parameter chooses).
     # approval-environment-not-set of cicd-infra.yml is a refusal job: it only prints one error and exits 1 (no checkout, no sign-in, nothing sent), so it may run on the same
@@ -74,6 +75,13 @@ BeforeAll {
     # The day 2 pipelines add the first choice of a read-only or guarded run: azure (the check of what Azure shows), AfterDeployment (the update starts only
     # when the master file says so) and HealthCheck (a read-only cluster operation).
     $script:SafeDefault = @('', 'none', 'all', 'Plan', 'hosted', 'github-hosted', 'false', 'False', 'azure', 'AfterDeployment', 'HealthCheck')
+    # The one-run deployment: mode defaults to Plan, so the range of stages (first to cluster-deployment) and the first step of the installation (Resolve) change nothing by
+    # default. The sign-in check is read only: its defaults are the shortest run (5 minutes, a renewal every 2).
+    # The deployment engine defaults to arm, Microsoft's documented route; both engines read the same file.
+    $script:SafeDefaultOfFile = @{
+        'pipelines/github-actions/deploy-cluster.yml' = @('first', 'cluster-deployment', 'Resolve', 'arm')
+        'pipelines/github-actions/sign-in-check.yml'  = @('5', '2')
+    }
     # GitLab and Azure DevOps variables a file may define: the toolkit's own paths, built-in variables, artifact names and per-job constants.
     $script:FileVariable = @{
         OSCONFIG_SCRIPT = '^scripts/'; ARM_SCRIPT = '^scripts/'; armScript = '^scripts/'; TASK06 = '^scripts/'; CICD_TASK06 = '^scripts/'
@@ -144,6 +152,7 @@ Describe 'Tool versions: every pipeline installs the versions of devops.pipeline
     It '<File>: setup-terraform and setup-python name their version' -ForEach $script:GitHubFiles {
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
+            if (-not $doc['jobs'][$job].Contains('steps')) { continue } # calls another workflow of the folder
             foreach ($step in @($doc['jobs'][$job]['steps'])) {
                 if ([string]$step['uses'] -like 'hashicorp/setup-terraform@*') { [string]$step['with']['terraform_version'] | Should -Be '${{ vars.AZL_TERRAFORM_VERSION }}' -Because "$File $job" }
                 if ([string]$step['uses'] -like 'actions/setup-python@*') { [string]$step['with']['python-version'] | Should -Be '${{ vars.AZL_PYTHON_VERSION }}' -Because "$File $job" }
@@ -185,7 +194,7 @@ Describe 'Runners: the OS label and the runner label come from the variables, an
             $on = $doc['jobs'][$job]['runs-on']
             foreach ($item in @($on)) { [string]$item | Should -Not -Match '(?i)(^|[^\w.])(linux|windows|macos)([^\w]|$)' -Because "$File $job" }
             if (([string](@($on) -join ' ')).Contains($script:HostedImage)) { @($script:HostedJob[$File]) | Should -Contain $job -Because "$File $job runs on the hosted image" }
-            if ($on -is [System.Collections.IList]) { (@($on) -join ' ') | Should -Match 'vars\.AZL_RUNNER_OS' -Because "$File $job" }
+            if ($on -is [System.Collections.IList]) { (@($on) -join ' ') | Should -Match 'vars\.AZL_(ZTP_)?RUNNER_OS' -Because "$File $job" }
         }
     }
     It '<File>: a hosted image only on a reviewed validate or plan job' -ForEach $script:AdoFiles {
@@ -219,6 +228,7 @@ Describe 'Sign-in: every pipeline follows devops.authentication.method (AZL_AUTH
     It 'GitHub: the one azure/login step runs for OIDC only' -ForEach $script:GitHubFiles {
         $doc = Get-Yaml $File
         foreach ($job in $doc['jobs'].Keys) {
+            if (-not $doc['jobs'][$job].Contains('steps')) { continue } # calls another workflow of the folder
             $logins = @(@($doc['jobs'][$job]['steps']) | Where-Object { [string]$_['uses'] -like 'azure/login@*' })
             if ($logins.Count -eq 0) { continue }
             $logins.Count | Should -Be 1 -Because "$File $job signs in by OIDC only"
@@ -261,7 +271,7 @@ Describe 'Defaults: no parameter, input or variable default is a choice of a dep
         if ($on -isnot [System.Collections.IDictionary] -or $on['workflow_dispatch'] -isnot [System.Collections.IDictionary]) { return }
         foreach ($name in $on['workflow_dispatch']['inputs'].Keys) {
             $i = $on['workflow_dispatch']['inputs'][$name]
-            if ($i.Contains('default')) { [string]$i['default'] | Should -BeIn $script:SafeDefault -Because "$File input $name" }
+            if ($i.Contains('default')) { [string]$i['default'] | Should -BeIn (@($script:SafeDefault) + @($script:SafeDefaultOfFile[$File])) -Because "$File input $name" }
         }
     }
     It '<File>: every env value is an expression or the toolkit''s own path' -ForEach $script:GitHubFiles {
@@ -270,6 +280,8 @@ Describe 'Defaults: no parameter, input or variable default is a choice of a dep
             foreach ($k in $n.Node['env'].Keys) {
                 # ANSIBLE_AZURE_AUTH_SOURCE cli: azure.azcollection uses the Azure CLI sign-in of the job (a toolkit constant)
                 if ($k -eq 'ANSIBLE_AZURE_AUTH_SOURCE') { [string]$n.Node['env'][$k] | Should -Be 'cli'; continue }
+                # GIT_CONFIG_*: core.longpaths for the checkout on a Windows runner, which Git reads as configuration (a toolkit constant)
+                if ($k -like 'GIT_CONFIG_*') { "$k=$($n.Node['env'][$k])" | Should -BeIn 'GIT_CONFIG_COUNT=1', 'GIT_CONFIG_KEY_0=core.longpaths', 'GIT_CONFIG_VALUE_0=true'; continue }
                 [string]$n.Node['env'][$k] | Should -Match '^(\$\{\{.+\}\}|scripts/|src/)' -Because "$File env $k"
             }
         }
@@ -296,7 +308,7 @@ Describe 'Task 05 sets every value a pipeline reads, from its key, with the regi
         $table = @(& $script:Module { $script:AzlPipelineVariable })
         $platform = if ($File -like 'pipelines/azure-devops/*') { 'azure_devops' } elseif ($File -like 'pipelines/gitlab/*') { 'gitlab' } else { 'github' }
         $names = @([regex]::Matches(((@(Get-CodeLine $File) | ForEach-Object Text) -join "`n"), '(?<![A-Za-z0-9_])(AZL_[A-Z_]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-        foreach ($n in $names) {
+        foreach ($n in @($names | Where-Object { $_ -ne 'AZL_TOOLKIT_ROOT' })) { # an environment variable azurelocal-ztp reads (the checkout path), not a value task 05 sets
             $v = @($table | Where-Object Name -EQ $n)
             $v.Count | Should -Be 1 -Because "$File reads $n"
             $v[0].Platforms | Should -Contain $platform -Because "$File reads $n"

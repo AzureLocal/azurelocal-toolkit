@@ -5,7 +5,8 @@
 #   - a setting in the tool that is not registered fails, and a registered one that the tool no longer has fails;
 #   - a source_key must name a key of the master infrastructure file.
 # The comparison with a tool needs its repository. When the repository is not on the machine the test is skipped with a message
-# (CI has only the toolkit). Folders: D:\git\azurelocal\azurelocal-<tool> (azurelocal-trailwright: D:\git\hybrid-solutions-cloud\azurelocal-trailwright), or the environment variable AZL_<TOOL>_REPO.
+# (CI has only the toolkit). A repository is looked for in the environment variable AZL_<TOOL>_REPO, next to this repository, in the
+# folder hybrid-solutions-cloud next to the parent folder (azurelocal-trailwright), and in the same two folders under D:\git.
 
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Pester blocks.')]
 param()
@@ -20,8 +21,7 @@ BeforeAll {
     function Get-ToolRepo([string]$Tool) {
         $envName = 'AZL_{0}_REPO' -f $Tool.ToUpperInvariant()
         $fromEnv = [Environment]::GetEnvironmentVariable($envName)
-        # azurelocal-trailwright lives in D:\git\hybrid-solutions-cloud, the other tools in D:\git\azurelocal.
-        $path = if ($fromEnv) { $fromEnv } else { @('D:\git\azurelocal', 'D:\git\hybrid-solutions-cloud' | ForEach-Object { Join-Path $_ ("azurelocal-" + ($Tool -replace '_', '-')) } | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1) }
+        $path = if ($fromEnv) { $fromEnv } else { @((Join-Path $script:Repo '..'), (Join-Path $script:Repo '..\..\hybrid-solutions-cloud'), 'D:\git\azurelocal', 'D:\git\hybrid-solutions-cloud' | ForEach-Object { Join-Path $_ ("azurelocal-" + ($Tool -replace '_', '-')) } | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1) }
         if ($path -and (Test-Path -LiteralPath $path -PathType Container)) { (Resolve-Path -LiteralPath $path).ProviderPath } else { $null }
     }
 
@@ -38,7 +38,7 @@ BeforeAll {
     }
 
     function Skip-NoRepo([string]$Tool, $Root) {
-        Set-ItResult -Skipped -Because "the repository azurelocal-$Tool is not on this machine (looked in D:\git\azurelocal\azurelocal-$Tool and `$env:AZL_$($Tool.ToUpperInvariant())_REPO); nothing was compared"
+        Set-ItResult -Skipped -Because "the repository azurelocal-$Tool is not on this machine (looked next to this repository, in D:\git and in `$env:AZL_$($Tool.ToUpperInvariant())_REPO); nothing was compared"
     }
 
     # script-level or function-level parameter names from the PowerShell syntax tree
@@ -86,7 +86,7 @@ Describe 'Registered settings of the external tools' {
         @(Get-ToolLeaf $_).Count | Should -BeGreaterThan 5
     }
 
-    It 'gives every setting of <_> a type, a place where it is read and a one-line description' -ForEach 'ranger', 'loadtools', 'draftsman', 'sonar', 'trailwright', 'beacon', 's2d_cartographer', 'surveyor' {
+    It 'gives every setting of <_> a type, a place where it is read and a one-line description' -ForEach 'ranger', 'loadtools', 'draftsman', 'sonar', 'ztp', 'trailwright', 'beacon', 's2d_cartographer', 'surveyor', 'copilot' {
         $bad = foreach ($l in (Get-ToolLeaf $_)) {
             foreach ($f in 'type', 'read_at', 'description') { if (-not $l.Node.Contains($f) -or [string]::IsNullOrWhiteSpace([string]$l.Node[$f])) { "$($l.Path): no $f" } }
             if ($l.Node.Contains('description') -and ([string]$l.Node['description']).Length -gt 900) { "$($l.Path): description is longer than 900 characters" }
@@ -94,13 +94,13 @@ Describe 'Registered settings of the external tools' {
         @($bad) | Should -BeNullOrEmpty
     }
 
-    It 'gives every group of <_> an area that names a file of the tool' -ForEach 'ranger', 'loadtools', 'draftsman', 'sonar', 'trailwright', 'beacon', 's2d_cartographer', 'surveyor' {
+    It 'gives every group of <_> an area that names a file of the tool' -ForEach 'ranger', 'loadtools', 'draftsman', 'sonar', 'ztp', 'trailwright', 'beacon', 's2d_cartographer', 'surveyor', 'copilot' {
         $tool = $_
         $bad = foreach ($r in $script:All) { if ($r.Path -match "^tools\.$tool\.[^.]+\.[^.]+$" -and (-not $r.Node.Contains('area') -or [string]::IsNullOrWhiteSpace([string]$r.Node['area']))) { $r.Path } }
         @($bad) | Should -BeNullOrEmpty
     }
 
-    It 'names, in source_key of <_>, only keys that exist in the master infrastructure file' -ForEach 'ranger', 'loadtools', 'draftsman', 'sonar', 'trailwright', 'beacon', 's2d_cartographer', 'surveyor' {
+    It 'names, in source_key of <_>, only keys that exist in the master infrastructure file' -ForEach 'ranger', 'loadtools', 'draftsman', 'sonar', 'ztp', 'trailwright', 'beacon', 's2d_cartographer', 'surveyor', 'copilot' {
         $bad = foreach ($l in (Get-ToolLeaf $_)) {
             if ($l.Node.Contains('source_key') -and -not $script:MasterPaths.Contains([string]$l.Node['source_key'])) { "$($l.Path): source_key $($l.Node['source_key']) is not a key of the master file" }
         }
@@ -331,6 +331,89 @@ Describe 'azurelocal-sonar: the registered settings match its source' {
     }
 }
 
+Describe 'azurelocal-sonar: the environment variables match its source' {
+    It 'every AZLSONAR_ environment variable of the code is registered, and every registered one is read' {
+        $root = Get-ToolRepo 'sonar'
+        if (-not $root) { return (Skip-NoRepo 'sonar' $null) }
+        $text = (Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Include '*.ps1', '*.psm1' -File | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n"
+        $read = @([regex]::Matches($text, 'env:(AZLSONAR_[A-Z_]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $c = Compare-Name $read @(Get-ToolLeaf 'sonar' | Where-Object { $_.Kind -eq 'env_vars' -and $_.Name -like 'AZLSONAR_*' } | ForEach-Object { $_.Name })
+        $c.NotRegistered | Should -BeNullOrEmpty
+        $c.NotInSource | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'azurelocal-ztp: the registered settings match its source' {
+    BeforeAll {
+        $script:ZtRoot = Get-ToolRepo 'ztp'
+        $script:ZtLeaf = @(Get-ToolLeaf 'ztp')
+    }
+
+    It 'every key of config/simplified-provisioning/ztp-provisioning.schema.json is registered' {
+        if (-not $script:ZtRoot) { return (Skip-NoRepo 'ztp' $null) }
+        $schema = Get-Content -LiteralPath (Join-Path $script:ZtRoot 'config\simplified-provisioning\ztp-provisioning.schema.json') -Raw | ConvertFrom-Json -AsHashtable
+        $c = Compare-Name @($schema.properties.Keys | Where-Object { $_ -notmatch '^[$_]' }) @($script:ZtLeaf | Where-Object { $_.Kind -eq 'config_keys' -and $_.Area -like '*ztp-provisioning.json*' } | ForEach-Object { $_.Name })
+        $c.NotRegistered | Should -BeNullOrEmpty
+    }
+
+    It 'every parameter of the Bicep template is registered, and every registered one exists' {
+        if (-not $script:ZtRoot) { return (Skip-NoRepo 'ztp' $null) }
+        $inFile = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $script:ZtRoot 'scripts\simplified-provisioning\bicep\main.bicep') -Raw), '(?m)^param\s+(\w+)') | ForEach-Object { $_.Groups[1].Value })
+        $c = Compare-Name $inFile @($script:ZtLeaf | Where-Object { $_.Kind -eq 'config_keys' -and $_.Area -like '*main.bicep*' } | ForEach-Object { $_.Name })
+        $c.NotRegistered | Should -BeNullOrEmpty
+        $c.NotInSource | Should -BeNullOrEmpty
+    }
+
+    It 'every script of scripts/simplified-provisioning that has parameters is registered, with every parameter' {
+        if (-not $script:ZtRoot) { return (Skip-NoRepo 'ztp' $null) }
+        $root = Join-Path $script:ZtRoot 'scripts\simplified-provisioning'
+        $found = @(& (Join-Path $script:Vars 'scripts\Test-ToolParameterRegistration.ps1') -Tool ztp -Root $root -Registry $script:All -ReportUnregisteredScripts)
+        @($found | ForEach-Object { "$(Split-Path -Leaf $_.Script) -$($_.Parameter)" }) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'azurelocal-copilot: the registered settings match its source' {
+    BeforeAll {
+        $script:CpRoot = Get-ToolRepo 'copilot'
+        $script:CpLeaf = @(Get-ToolLeaf 'copilot')
+    }
+
+    It 'every key of config/variables/variables.example.yml is registered, and every registered one is in the file' {
+        if (-not $script:CpRoot) { return (Skip-NoRepo 'copilot' $null) }
+        $y = ConvertFrom-Yaml (Get-Content -LiteralPath (Join-Path $script:CpRoot 'config\variables\variables.example.yml') -Raw)
+        $inFile = foreach ($section in $y.Keys) {
+            if ($y[$section] -is [System.Collections.IDictionary]) { foreach ($k in $y[$section].Keys) { "$section.$k" } }
+            else { foreach ($k in @($y[$section])[0].Keys) { "$section[].$k" } }
+        }
+        $c = Compare-Name @($inFile) @($script:CpLeaf | Where-Object { $_.Kind -eq 'config_keys' -and $_.Area -eq 'config/variables/variables.example.yml' } | ForEach-Object { $_.Name })
+        $c.NotRegistered | Should -BeNullOrEmpty
+        $c.NotInSource | Should -BeNullOrEmpty
+    }
+
+    It 'every key the deployment script reads from the variables file is registered' {
+        if (-not $script:CpRoot) { return (Skip-NoRepo 'copilot' $null) }
+        $code = Get-Content -LiteralPath (Join-Path $script:CpRoot 'scripts\deploy\Deploy-CopilotSingleNode.ps1') -Raw
+        $read = @([regex]::Matches($code, "Read-YamlValue \`$\w+ '([a-z_]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $read.Count | Should -BeGreaterThan 5
+        $c = Compare-Name $read @($script:CpLeaf | Where-Object { $_.Kind -eq 'config_keys' } | ForEach-Object { ($_.Name -split '\.')[-1] })
+        $c.NotRegistered | Should -BeNullOrEmpty
+    }
+
+    It 'every parameter of the deployment script and of the ARM template is registered, and every registered one exists' {
+        if (-not $script:CpRoot) { return (Skip-NoRepo 'copilot' $null) }
+        $arm = 'config/templates/arm/azureopenai-template.json'; $ps = 'scripts/deploy/Deploy-CopilotSingleNode.ps1'
+        $source = @{
+            $arm = @((Get-Content -LiteralPath (Join-Path $script:CpRoot $arm) -Raw | ConvertFrom-Json -AsHashtable).parameters.Keys)
+            $ps  = @(Get-ParamName (Join-Path $script:CpRoot $ps) $null)
+        }
+        foreach ($area in $source.Keys) {
+            $c = Compare-Name $source[$area] @($script:CpLeaf | Where-Object { $_.Kind -eq 'parameters' -and $_.Area -eq $area } | ForEach-Object { $_.Name })
+            $c.NotRegistered | Should -BeNullOrEmpty -Because $area
+            $c.NotInSource | Should -BeNullOrEmpty -Because $area
+        }
+    }
+}
+
 Describe 'azurelocal-trailwright: the registered settings match its source' {
     # Trailwright is a web app. Its only PowerShell is the example script docs/examples/ConvertTo-AsBuiltSnapshot.ps1 (Ranger manifest to as-built snapshot).
     # Its parameters are registered under tools.trailwright.parameters, like the parameters of the scripts of the other external tools.
@@ -342,7 +425,17 @@ Describe 'azurelocal-trailwright: the registered settings match its source' {
     It 'registers the parameters of the example script, with the file as its area' {
         $params = @($script:TwLeaf | Where-Object { $_.Kind -eq 'parameters' -and $_.Area -eq 'docs/examples/ConvertTo-AsBuiltSnapshot.ps1' })
         @($params | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('ManifestPath', 'OutPath', 'Release')
-        @($script:TwLeaf | Where-Object { $_.Kind -ne 'parameters' }).Count | Should -Be 0 -Because 'Trailwright has no other registered kind of setting; add a test for it when one is registered'
+        @($script:TwLeaf | Where-Object { $_.Kind -notin 'parameters', 'env_vars' }).Count | Should -Be 0 -Because 'Trailwright has no other registered kind of setting; add a test for it when one is registered'
+    }
+
+    It 'registers the environment variables of the build, and the files still read them' {
+        $env_ = @($script:TwLeaf | Where-Object { $_.Kind -eq 'env_vars' })
+        @($env_ | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('AZL_TOOLKIT_ROOT', 'SITE_BASE')
+        if (-not $script:TwRoot) { return (Skip-NoRepo 'trailwright' $null) }
+        foreach ($l in $env_) {
+            $file, $null = [string]$l.Node['read_at'] -split ':'
+            (Get-Content -LiteralPath (Join-Path $script:TwRoot $file) -Raw) | Should -Match ('process\.env\.' + $l.Name) -Because $l.Path
+        }
     }
 
     It 'marks the mandatory parameters and ties Release to deployment.solution_version' {
@@ -426,15 +519,38 @@ Describe 'azurelocal-beacon: the registered settings match its source' {
         if (-not $script:BcRoot) { return (Skip-NoRepo 'beacon' $null) }
         $example = Get-Content -LiteralPath (Join-Path $script:BcRoot 'src\config\validation-config.example.json') -Raw | ConvertFrom-Json -AsHashtable
         $inExample = @($example.Keys | Where-Object { $_ -notlike '_*Note' -and $_ -ne '_comment' })
-        $registered = @($script:BcLeaf | Where-Object { $_.Kind -eq 'config_keys' } | ForEach-Object { $_.Name })
+        $config = @($script:BcLeaf | Where-Object { $_.Kind -eq 'config_keys' -and $_.Area -like 'src/config/validation-config.json*' })
+        $registered = @($config | ForEach-Object { $_.Name })
         $c = Compare-Name $inExample $registered
         $c.NotRegistered | Should -BeNullOrEmpty -Because "register them under tools.beacon.config_keys: $($c.NotRegistered -join ', ')"
         $text = (Get-ChildItem -LiteralPath (Join-Path $script:BcRoot 'src') -Recurse -Filter '*.ps1' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n"
-        $gone = foreach ($l in ($script:BcLeaf | Where-Object { $_.Kind -eq 'config_keys' })) {
+        $gone = foreach ($l in $config) {
             if ($l.Name -in $inExample) { continue }
             if ($text -notmatch ('(?<![A-Za-z0-9_])' + [regex]::Escape($l.Name) + '(?![A-Za-z0-9_])')) { $l.Name }
         }
         @($gone) | Should -BeNullOrEmpty -Because 'these registered keys are neither in the example file nor in the code'
+    }
+
+    It 'every key of the unattended settings (New-BeaconUnattendedConfig) is registered, and every registered one is written' {
+        if (-not $script:BcRoot) { return (Skip-NoRepo 'beacon' $null) }
+        $code = Get-Content -LiteralPath (Join-Path $script:BcRoot 'src\lib\Beacon.Unattended.ps1') -Raw
+        $body = [regex]::Match($code, '(?s)function New-BeaconUnattendedConfig.*?\n}').Value
+        $blocks = @([regex]::Matches($body, '(?s)\[pscustomobject\]\[ordered\]@\{(.*?)\n\s*\}'))
+        $blocks.Count | Should -Be 2 -Because 'one object per machine and one for the file'
+        $keys = { param($Text) @([regex]::Matches($Text, '(?m)^\s+([A-Za-z]+)\s+=') | ForEach-Object { $_.Groups[1].Value }) }
+        $written = @(& $keys $blocks[0].Groups[1].Value | ForEach-Object { "nodes[].$_" }) + @(& $keys $blocks[1].Groups[1].Value | Where-Object { $_ -ne 'nodes' })
+        $c = Compare-Name $written @($script:BcLeaf | Where-Object { $_.Kind -eq 'config_keys' -and $_.Area -like 'config/unattended.json*' } | ForEach-Object { $_.Name })
+        $c.NotRegistered | Should -BeNullOrEmpty
+        $c.NotInSource | Should -BeNullOrEmpty
+    }
+
+    It 'every BEACON_ environment variable of the code is registered, and every registered one is read' {
+        if (-not $script:BcRoot) { return (Skip-NoRepo 'beacon' $null) }
+        $text = (Get-ChildItem -LiteralPath (Join-Path $script:BcRoot 'src') -Recurse -Filter '*.ps1' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n"
+        $read = @([regex]::Matches($text, 'env:(BEACON_[A-Z_]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $c = Compare-Name $read @($script:BcLeaf | Where-Object { $_.Kind -eq 'env_vars' } | ForEach-Object { $_.Name })
+        $c.NotRegistered | Should -BeNullOrEmpty
+        $c.NotInSource | Should -BeNullOrEmpty
     }
 
     It 'a registered key that the code reads says where (read_at) and one that nothing reads says so' {
@@ -447,7 +563,8 @@ Describe 'azurelocal-beacon: the registered settings match its source' {
 
     It 'every parameter of every script of the repository that has parameters is registered, and every registered parameter exists' {
         if (-not $script:BcRoot) { return (Skip-NoRepo 'beacon' $null) }
-        $files = @(Get-ChildItem -LiteralPath $script:BcRoot -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch '[\\/](node_modules|\.git|tools|archive|tests)[\\/]' })
+        # .agents, .claude and .codex hold helpers for the people and assistants who edit the repository, not settings of the tool
+        $files = @(Get-ChildItem -LiteralPath $script:BcRoot -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch '[\\/](node_modules|\.git|\.agents|\.claude|\.codex|tools|archive|tests)[\\/]' })
         $seen = @()
         $problems = foreach ($file in $files) {
             $rel = $file.FullName.Substring($script:BcRoot.Length + 1).Replace('\', '/')

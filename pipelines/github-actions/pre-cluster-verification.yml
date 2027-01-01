@@ -39,14 +39,53 @@
 #
 # Where the files come from: the master file is a path in this repository (AZL_INFRASTRUCTURE_FILE). The OS configuration report is the artifact
 # `os-configuration-report` of the OS configuration workflow (os_configuration_run_id) or a repository path (os_configuration_report). The ZTP
-# handoff is optional (handoff_file).
+# handoff is the artifact `ztp-handoff` of the ZTP workflow (handoff_run_id) or a repository path (handoff_file). It is optional, but after zero touch
+# provisioning the Arc machine of a node is not named after the node: give the handoff, or set nodes[].arc_machine_name in the master file.
 #
 # No approval environment, no change. While the repository variable AZL_ENVIRONMENT_ARM_DEPLOYMENT is empty, the job that changes something does not run (its if needs the
 # variable), and the job approval-environment-not-set fails with a message that names the variable and its key and changes nothing, the same as the stage
 # ApprovalEnvironmentNotSet of Azure DevOps. A job with an empty environment name would otherwise run with no approval.
+#
+# Unattended. An environment that has no required reviewers does not wait: its job starts at once, and starting the run is the only approval. Task 05
+# accepts such an environment only when devops.environments[] says approval_required: false in so many words, and warns. The variable must still be set.
 name: Azure Local pre-cluster verification
+run-name: "3 Pre-cluster verification (${{ inputs.mode }})"
 
 on:
+  workflow_call:  # called by deploy-cluster.yml, which runs the stages in order
+    inputs:
+      mode:
+        type: string
+        required: false
+        default: 'Plan'
+      os_configuration_run_id:
+        type: string
+        required: false
+        default: ''
+      os_configuration_report:
+        type: string
+        required: false
+        default: ''
+      handoff_run_id:
+        type: string
+        required: false
+        default: ''
+      handoff_file:
+        type: string
+        required: false
+        default: ''
+      accept_skipped:
+        type: string
+        required: false
+        default: ''
+      allow_revalidate:
+        type: boolean
+        required: false
+        default: false
+      fix:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       mode:
@@ -62,6 +101,10 @@ on:
         default: ''
       os_configuration_report:
         description: 'Repository path of an OS configuration report directory or report.json (used when no run ID is given; may stay empty)'
+        required: false
+        default: ''
+      handoff_run_id:
+        description: 'Run ID of the ZTP workflow whose artifact ztp-handoff holds the handoff file (leave empty to use handoff_file)'
         required: false
         default: ''
       handoff_file:
@@ -97,6 +140,11 @@ defaults:
     shell: pwsh
 
 env:
+  # Git for Windows refuses a path longer than 260 characters unless core.longpaths is set, and the task folders of the toolkit are deep. Git reads these three
+  # variables as configuration (https://git-scm.com/docs/git-config#ENVIRONMENT), so the checkout works on a Windows runner that was not set up for long paths.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: 'core.longpaths'
+  GIT_CONFIG_VALUE_0: 'true'
   GATE_SCRIPT: scripts/deploy/04-cluster-deployment/phase-05-cluster-deployment/Invoke-AzureLocalPreClusterVerification.ps1
   AZL_INFRASTRUCTURE_FILE: ${{ vars.AZL_INFRASTRUCTURE_FILE }}
   AZL_POWERSHELL_YAML_VERSION: ${{ vars.AZL_POWERSHELL_YAML_VERSION }}
@@ -111,13 +159,14 @@ env:
 
 jobs:
   verify:
-    name: Verify (read only)
+    name: 3.1 Check the machines before the cluster is deployed (read only)
     if: ${{ !inputs.fix }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Read-only checks that make no long wait: the toolkit's limit for them, not a figure from Microsoft.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -132,6 +181,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
@@ -148,7 +216,7 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Verify
+      - name: Check the machines (Invoke-AzureLocalPreClusterVerification.ps1)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = $env:GATE_MODE; PassThru = $true }
@@ -182,7 +250,7 @@ jobs:
           if-no-files-found: warn
 
   verify-with-changes:
-    name: Verify with changes (needs approval)
+    name: 3.1 Check the machines and register the resource providers (changes Azure)
     if: ${{ inputs.fix && vars.AZL_ENVIRONMENT_ARM_DEPLOYMENT != '' }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Required reviewers on this environment are the approval gate.
@@ -190,7 +258,8 @@ jobs:
     # The checks, and a wait for the resource provider registration: the toolkit's limit, not a figure from Microsoft.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v4
 
       - name: Fetch the OS configuration report
         if: ${{ inputs.os_configuration_run_id != '' }}
@@ -205,6 +274,25 @@ jobs:
         if: ${{ inputs.os_configuration_run_id != '' }}
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "OS_REPORT=$env:RUNNER_TEMP/os-configuration-report"
+
+      # The ZTP handoff names the Arc machine of each node as Azure created it (the name is not the node name). The script reads it with -HandoffFile; without it
+      # the Arc machine is taken from nodes[].arc_machine_name of the master file.
+      - name: Fetch the ZTP handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ztp-handoff
+          path: ${{ runner.temp }}/ztp-handoff
+          run-id: ${{ inputs.handoff_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Point HANDOFF_FILE at the downloaded handoff
+        if: ${{ inputs.handoff_run_id != '' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/ztp-handoff" -Filter '*.ztp-handoff.json' -File)
+          if ($files.Count -ne 1) { Write-Error "The artifact ztp-handoff holds $($files.Count) handoff files, and this stage reads exactly one (-HandoffFile). Nothing was changed." -ErrorAction Continue; exit 1 }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "HANDOFF_FILE=$($files[0].FullName)"
 
       - name: Install the PowerShell modules (devops.pipelines.tool_versions)
         shell: pwsh
@@ -221,7 +309,7 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
-      - name: Verify with changes
+      - name: Check the machines and register the resource providers (Invoke-AzureLocalPreClusterVerification.ps1 -Fix)
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = $env:GATE_MODE; PassThru = $true }

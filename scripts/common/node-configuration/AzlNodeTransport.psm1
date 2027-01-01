@@ -315,6 +315,18 @@ function New-AzlArcRunCommandTransport {
     }
 }
 
+function ConvertTo-AzlWinRmCredential {
+    <#
+    .SYNOPSIS
+        A user name with no domain part is a local account of the node, so it is given as .\name. A host that is not domain
+        joined and runs as the local SYSTEM account (a CI runner service) is refused the bare name over Negotiate with
+        0x8009030d, "A specified logon session does not exist". DOMAIN\name and name@domain are returned as given.
+    #>
+    param([AllowNull()][pscredential]$Credential)
+    if (-not $Credential -or $Credential.UserName -match '[\\@]') { return $Credential }
+    return [pscredential]::new(".\$($Credential.UserName)", $Credential.Password)
+}
+
 function Get-AzlWinRmSession {
     <#
     .SYNOPSIS
@@ -326,7 +338,7 @@ function Get-AzlWinRmSession {
     if (-not $State.Addresses.ContainsKey($Node)) { throw "No address for node $Node." }
     if ($State.Sessions.ContainsKey($Node) -and $State.Sessions[$Node].State -eq 'Opened') { return $State.Sessions[$Node] }
     $address = [string]$State.Addresses[$Node]
-    $arguments = @{ ComputerName = $address; Credential = $State.Credential; Authentication = $State.Authentication; UseSSL = $State.Ssl; Port = $State.Port; SessionOption = (New-AzlWinRmSessionOption -SkipCertificateCheck:([bool]$State.SkipCertificateCheck)) }
+    $arguments = @{ ComputerName = $address; Credential = (ConvertTo-AzlWinRmCredential -Credential $State.Credential); Authentication = $State.Authentication; UseSSL = $State.Ssl; Port = $State.Port; SessionOption = (New-AzlWinRmSessionOption -SkipCertificateCheck:([bool]$State.SkipCertificateCheck)) }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     if ($Transport) { Send-AzlTransportHeartbeat -Transport $Transport -Action Begin -Text "a session to $Node ($address)" }
     try { $State.Sessions[$Node] = New-PSSession @arguments }

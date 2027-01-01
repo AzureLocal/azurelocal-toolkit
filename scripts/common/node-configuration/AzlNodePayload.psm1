@@ -738,14 +738,20 @@ function Invoke-Action($a) {
             $bootKeys = @{}
             foreach ($d in @(Get-Disk -ErrorAction SilentlyContinue)) { if ($d.IsBoot -or $d.IsSystem) { $bootKeys[(Get-StorageDiskKey $d)] = $true } }
             $mayTouch = { param($disk) $k = Get-StorageDiskKey $disk; return ($k -and $approved.ContainsKey($k) -and -not $bootKeys.ContainsKey($k) -and ($skipBus -notcontains [string]$disk.BusType)) }
-            $leftPools = @()
+            $leftPools = @(); $stuckPools = @()
             foreach ($pool in @(Get-StoragePool -ErrorAction SilentlyContinue | Where-Object { -not $_.IsPrimordial })) {
                 $members = @(Get-PhysicalDisk -StoragePool $pool -ErrorAction SilentlyContinue)
                 $outside = @($members | Where-Object { -not (& $mayTouch $_) })
                 if ($members.Count -eq 0 -or $outside.Count -gt 0) { $leftPools += [string]$pool.FriendlyName; continue }
                 $pool | Set-StoragePool -IsReadOnly $false -ErrorAction SilentlyContinue
-                Get-VirtualDisk -StoragePool $pool -ErrorAction SilentlyContinue | Remove-VirtualDisk -Confirm:$false
-                $pool | Remove-StoragePool -Confirm:$false
+                # A pool of an earlier cluster has only this node's share of its disks here, so it can stay read-only and refuse both calls. That does not stop the wipe: the
+                # disks are reset one by one below, which takes the pool off them (the order of the "clean drives" script on Microsoft Learn). The next Read says what is left.
+                # https://learn.microsoft.com/windows-server/storage/storage-spaces/deploy-storage-spaces-direct#step-31-clean-drives
+                try {
+                    Get-VirtualDisk -StoragePool $pool -ErrorAction SilentlyContinue | Remove-VirtualDisk -Confirm:$false -ErrorAction Stop
+                    $pool | Remove-StoragePool -Confirm:$false -ErrorAction Stop
+                }
+                catch { $stuckPools += ([string]$pool.FriendlyName + ' (' + $_.Exception.Message + ')') }
             }
             foreach ($pd in @(Get-PhysicalDisk -ErrorAction SilentlyContinue)) {
                 if (& $mayTouch $pd) { $pd | Reset-PhysicalDisk -ErrorAction SilentlyContinue }
@@ -758,7 +764,7 @@ function Invoke-Action($a) {
                 if ($d.IsReadOnly) { Set-Disk -Number $d.Number -IsReadOnly $false -ErrorAction SilentlyContinue }
                 if ([string]$d.PartitionStyle -ne 'RAW') { Clear-Disk -Number $d.Number -RemoveData -RemoveOEM -Confirm:$false; $cleared += $d.Number }
             }
-            return ('storage cleared; disks reset: ' + ($cleared -join ',') + $(if ($leftPools.Count) { '; pool(s) left alone because they hold a disk that was not approved: ' + ($leftPools -join ', ') } else { '' }))
+            return ('storage cleared; disks reset: ' + ($cleared -join ',') + $(if ($leftPools.Count) { '; pool(s) left alone because they hold a disk that was not approved: ' + ($leftPools -join ', ') } else { '' }) + $(if ($stuckPools.Count) { '; pool(s) that refused to be removed, their disks were reset one by one: ' + ($stuckPools -join ', ') } else { '' }))
         }
         default { throw ('Unknown action ' + [string](Get-P $a 'kind' '')) }
     }

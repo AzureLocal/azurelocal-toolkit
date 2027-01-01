@@ -64,7 +64,7 @@ Describe 'Every Terraform variable is registered' {
         'src/terraform/modules/landing-zone/variables.tf', 'src/terraform/modules/networking/variables.tf', 'src/terraform/modules/identity/variables.tf',
         'src/terraform/modules/monitoring/variables.tf', 'src/terraform/modules/security/variables.tf', 'src/terraform/modules/compute/variables.tf',
         'src/terraform/modules/cicd-runner/variables.tf', 'src/terraform/modules/resource-providers/variables.tf', 'src/terraform/modules/cost-budgets/variables.tf',
-        'src/terraform/modules/arc-gateway/variables.tf', 'src/terraform/modules/entra-identity/variables.tf'
+        'src/terraform/modules/arc-gateway/variables.tf', 'src/terraform/modules/entra-identity/variables.tf', 'src/terraform/modules/azure-local-cluster/variables.tf'
     ) {
         $declared = @(Get-TfVariableName (Join-Path $script:Repo $_) | Sort-Object -Unique)
         $file = $_
@@ -76,7 +76,7 @@ Describe 'Every Terraform variable is registered' {
 
     It 'finds every variables.tf under src/terraform (a new one must be listed above)' {
         $found = @(Get-ChildItem (Join-Path $script:Repo 'src\terraform') -Recurse -Filter variables.tf -File | Where-Object { $_.FullName -notmatch '\\\.terraform\\' } | ForEach-Object { Get-RelativePath $_.FullName })
-        $found.Count | Should -Be 16
+        $found.Count | Should -Be 17
     }
 
     It 'the backend settings of the cicd-infra example are the registered ones' {
@@ -567,7 +567,7 @@ Describe 'The generator, run on the example file' {
         $jsonText | Should -Not -Match '(?i)"[^"]*password"\s*:' -Because $r.Output
 
         $backend = Get-Content $backendPath -Raw
-        $backend | Should -Match 'key = "azure-local-cluster.tfstate"' -Because $r.Output
+        $backend | Should -Match 'key = "azure-local-cluster-[A-Za-z0-9-]+\.tfstate"' -Because $r.Output
         $backend | Should -Match 'use_azuread_auth = true' -Because $r.Output
 
         $defaultOutput = Join-Path $TestDrive 'cluster-default'
@@ -589,6 +589,54 @@ Describe 'The generator, run on the example file' {
         $r = Invoke-Generator -InfrastructureFile $withoutIntentsPath -OutputDirectory $explicitOutput -Argument @('-Target', 'AzureLocalCluster')
         $r.Exit | Should -Be 2 -Because $r.Output
         $r.Output | Should -Match 'networking\.intents' -Because $r.Output
+    }
+
+    It 'keeps the node name apart from its Arc machine name, and sends three intents with the overrides of the file' {
+        $doc = ConvertFrom-Yaml (Get-Content $script:Example -Raw) -Ordered
+        $doc.nodes[0].arc_machine_name = 'arc-machine-1'
+        $null = $doc.nodes[1].Remove('arc_machine_name')
+        $doc.networking.intents = @(
+            [ordered]@{ name = 'management'; traffic = @('management'); adapters = @('Port1', 'Port2') }
+            [ordered]@{ name = 'compute'; traffic = @('compute'); adapters = @('Port5', 'Port6') }
+            [ordered]@{ name = 'storage'; traffic = @('storage'); adapters = @('Port3', 'Port4'); overrides = [ordered]@{ adapter = [ordered]@{ jumbo_packet = 4088 } } }
+        )
+        $file = Join-Path $TestDrive 'three-intents.yml'
+        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml $doc)
+        $out = Join-Path $TestDrive 'three-intents'
+        $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory $out -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 0 -Because $r.Output
+        $tf = Get-Content (Join-Path $out 'terraform/azure-local-cluster/terraform.tfvars.json') -Raw | ConvertFrom-Json -AsHashtable
+        $tf.servers[0].name | Should -Be $doc.nodes[0].name -Because 'the deployment gets the node name'
+        $tf.servers[0].arc_machine_name | Should -Be 'arc-machine-1' -Because 'zero touch provisioning names the Arc machine differently'
+        $tf.servers[1].ContainsKey('arc_machine_name') | Should -BeFalse
+        @($tf.network_intents | ForEach-Object { $_.trafficType }) | Should -Be @('Management', 'Compute', 'Storage')
+        $tf.network_intents[2].overrideAdapterProperty | Should -BeTrue
+        $tf.network_intents[2].adapterPropertyOverrides.jumboPacket | Should -Be '4088'
+    }
+
+    It 'takes the address of a server from the management port of network_adapters, and names the key when neither shape has one' {
+        $doc = ConvertFrom-Yaml (Get-Content $script:Example -Raw) -Ordered
+        foreach ($node in $doc.nodes) {
+            $address = if ($node.Contains('management')) { [string]$node.management.ip_address } else { [string]@($node.network_adapters | Where-Object { 'management' -in @($_.roles) })[0].ip_address }
+            $node.Remove('management')
+            $node['network_adapters'] = @(
+                [ordered]@{ name = 'Port1'; roles = @('management', 'provisioning'); ip_assignment = 'static'; ip_address = $address }
+                [ordered]@{ name = 'Port3'; roles = @('compute'); ip_assignment = 'none' }
+            )
+        }
+        $file = Join-Path $TestDrive 'network-adapters.yml'
+        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml $doc)
+        $out = Join-Path $TestDrive 'network-adapters'
+        $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory $out -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 0 -Because $r.Output
+        $tf = Get-Content (Join-Path $out 'terraform/azure-local-cluster/terraform.tfvars.json') -Raw | ConvertFrom-Json -AsHashtable
+        @($tf.servers | ForEach-Object { $_.ipv4Address }) | Should -Be @('192.0.2.11', '192.0.2.12')
+
+        $doc.nodes[0].network_adapters[0].Remove('ip_address')
+        Set-Content -LiteralPath $file -Value (ConvertTo-Yaml $doc)
+        $r = Invoke-Generator -InfrastructureFile $file -OutputDirectory (Join-Path $TestDrive 'network-adapters-none') -Argument @('-Target', 'AzureLocalCluster')
+        $r.Exit | Should -Be 2 -Because $r.Output
+        ($r.Output -replace '\s+', ' ') | Should -Match 'nodes\[0\]: .*network_adapters\[\]\.ip_address'
     }
 
     It 'exits with 2 when the infrastructure file cannot be read' {

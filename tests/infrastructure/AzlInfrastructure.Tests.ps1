@@ -1585,6 +1585,35 @@ Describe 'Schema 5.6.33: planning scopes and tool cuts (_metadata.scope)' {
     }
 }
 
+Describe 'Schema 5.6.49: the settings file of an environment (_metadata.scope estate)' {
+    BeforeAll {
+        function Get-EstateFinding([string]$Body) {
+            $file = Join-Path $TestDrive 'estate.yml'
+            Set-Content -LiteralPath $file -Value ("_metadata:`n  schema_version: '5.6.49'`n  scope: estate`n" + $Body)
+            @(Test-AzlInfrastructure -Path $file)
+        }
+    }
+
+    It 'requires no key: a file with only shared settings has no finding' {
+        Get-EstateFinding "tenant:`n  name: contoso`n" | Should -BeNullOrEmpty
+    }
+    It 'the same file with scope full is refused, so estate is what relaxes it' {
+        $file = Join-Path $TestDrive 'full.yml'
+        Set-Content -LiteralPath $file -Value "_metadata:`n  schema_version: '5.6.49'`n  scope: full`ntenant:`n  name: contoso`n"
+        @(Test-AzlInfrastructure -Path $file | Where-Object Severity -eq 'error') | Should -Not -BeNullOrEmpty
+    }
+    It 'still reports an unknown key' {
+        @(Get-EstateFinding "tenant:`n  name: contoso`n  nmae: x`n" | Where-Object { $_.Path -eq 'tenant.nmae' -and $_.Severity -eq 'error' }) | Should -Not -BeNullOrEmpty
+    }
+    It 'still reports a wrong type' {
+        @(Get-EstateFinding "tenant:`n  name: [a, b]`n" | Where-Object { $_.Path -like 'tenant.name*' -and $_.Severity -eq 'error' }) | Should -Not -BeNullOrEmpty
+    }
+    It 'still reports a reference to a vault the file does not have (AZL-001)' {
+        $body = "devops:`n  platform: gitlab`n  runners:`n    - name: runner01`n      registration_secret: keyvault://kv-missing/runner-token`n"
+        @(Get-EstateFinding $body | Where-Object Id -eq 'AZL-001') | Should -Not -BeNullOrEmpty
+    }
+}
+
 Describe 'Schema 5.6.34: what the Azure foundation, post-deployment and OS-install scripts stop on (AZL-071 to AZL-079)' {
     BeforeAll { $script:Full = Join-Path $repo 'config\variables\examples\infrastructure.example.yml' }
 

@@ -1,0 +1,99 @@
+# Azure sign-in check, GitHub Actions. Read only: it signs in as the deployment pipelines do and reads the subscription once a minute.
+#
+# Copy to .github/workflows/sign-in-check.yml. It runs one script:
+#   pwsh -File scripts/common/pipeline/Test-AzlPipelineSignIn.ps1 ...
+#
+# Why. The access token of an OIDC sign-in lasts about one hour (https://github.com/Azure/login#readme), and a cluster deployment waits between
+# 2.5 and 3 hours in one job (https://learn.microsoft.com/azure/azure-local/deploy/deployment-azure-resource-manager-template). The long steps of
+# the deployment workflows renew the sign-in themselves (scripts/common/pipeline/AzlPipelineSignIn.psm1). This workflow shows that it works on
+# your runner, with your identity, before a deployment depends on it:
+#   renew 4 minutes, 200 minutes    the sign-in survives a run longer than three hours
+#   renew 2 minutes, 5 minutes      a quick proof that a renewal is made (the log says how long the ID token lasts)
+#   renew off, 200 minutes          when a sign-in that is left alone stops working (a measurement; the run ends green and the summary says when)
+# The runner is busy for the whole time: do not start a long check when a deployment is about to run on the same runner.
+#
+# Settings (set by task 05 of the CI/CD setup): ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, AZL_AUTH_METHOD, AZL_RUNNER_OS, AZL_RUNNER_LABEL,
+# AZL_AZ_POWERSHELL_VERSION. It binds no environment and changes nothing, so it needs no approval.
+name: Azure sign-in check (read only)
+run-name: "Azure sign-in check: ${{ inputs.minutes }} minutes, renew every ${{ inputs.renew_every_minutes }} minutes"
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'How long to keep reading the subscription (the runner is busy for this long)'
+        type: choice
+        options: ['5', '20', '75', '200', '400']
+        default: '5'
+      renew_every_minutes:
+        description: 'Renew the sign-in this often (0: do not renew, to measure how long a sign-in lasts)'
+        type: choice
+        options: ['4', '30', '2', '0']
+        default: '4'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: azure-local-sign-in-check
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  # Git for Windows refuses a path longer than 260 characters unless core.longpaths is set, and the task folders of the toolkit are deep. Git reads these three
+  # variables as configuration (https://git-scm.com/docs/git-config#ENVIRONMENT), so the checkout works on a Windows runner that was not set up for long paths.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: 'core.longpaths'
+  GIT_CONFIG_VALUE_0: 'true'
+  AZL_AZ_POWERSHELL_VERSION: ${{ vars.AZL_AZ_POWERSHELL_VERSION }}
+
+jobs:
+  check:
+    name: Read the subscription once a minute (read only)
+    runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
+    # The longest choice plus 20 minutes for the setup: the toolkit's limit, not a figure from Microsoft.
+    timeout-minutes: 420
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the PowerShell modules (devops.pipelines.tool_versions)
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable Az | Where-Object Version -EQ $env:AZL_AZ_POWERSHELL_VERSION)) { Install-Module Az -RequiredVersion $env:AZL_AZ_POWERSHELL_VERSION -Scope CurrentUser -Force -Repository PSGallery }
+
+      - name: Azure login (OIDC)
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.ARM_CLIENT_ID }}
+          tenant-id: ${{ vars.ARM_TENANT_ID }}
+          subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
+          enable-AzPSSession: true
+
+      # The runner gives the ID token endpoint to actions, not to run steps, so this step hands it on
+      # (https://docs.github.com/en/actions/reference/security/oidc#methods-for-requesting-the-oidc-token).
+      - name: Let the next step renew the Azure sign-in
+        id: oidc
+        if: ${{ vars.AZL_AUTH_METHOD == 'oidc' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+            core.setOutput('url', process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            core.setOutput('token', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)
+
+      - name: Read the subscription until the time is up (Test-AzlPipelineSignIn.ps1)
+        shell: pwsh
+        env:
+          PIPELINE_OIDC_REQUEST_URL: ${{ steps.oidc.outputs.url }}
+          PIPELINE_OIDC_REQUEST_TOKEN: ${{ steps.oidc.outputs.token }}
+          CHECK_MINUTES: ${{ inputs.minutes }}
+          RENEW_EVERY_MINUTES: ${{ inputs.renew_every_minutes }}
+        run: |
+          ./scripts/common/pipeline/Test-AzlPipelineSignIn.ps1 -Minutes ([int]$env:CHECK_MINUTES) -RenewEveryMinutes ([int]$env:RENEW_EVERY_MINUTES) -SummaryFile $env:GITHUB_STEP_SUMMARY
+          exit $LASTEXITCODE

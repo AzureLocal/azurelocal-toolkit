@@ -8,6 +8,12 @@ passed with the same parameters is not run again. Guide: [docs/arm-deployment-gu
 Pipelines: `pipelines/github-actions/arm-deployment.yml`, `pipelines/gitlab/stages/arm-deployment.yml`,
 `pipelines/azure-devops/arm-deployment.yml`.
 
+**`Invoke-AzureLocalTerraformDeployment.ps1`** deploys the same cluster with Terraform. It runs the checks of the ARM script, which submits nothing here, turns
+the ARM parameters into Terraform variables and applies `src/terraform/environments/azure-local-cluster`. Mode `Plan` changes nothing; mode `Deploy`
+validates and deploys in one apply, and needs the state storage of `devops.state`. Exit codes 0, 1 and 2. What it does not deploy (local identity, SAN,
+fixed storage addresses and others) it refuses. It has not deployed a cluster yet. Details: [the root's README](../../../../src/terraform/environments/azure-local-cluster/README.md).
+Pipeline: `pipelines/github-actions/terraform-cluster-deployment.yml`.
+
 `Invoke-AzureLocalClusterDeployment.ps1` below is the earlier, lower-level script (one mode per run, no report, no resume). The
 `active-directory` and `local-identity` folders hold thin wrappers (`Invoke-VerifyADPrerequisites-Orchestrated.ps1`, `Invoke-CreateLocalIdentityAccounts-Orchestrated.ps1`, `Invoke-VerifyLocalIdentityConfig-Orchestrated.ps1`) over the pre-cluster verification, the OS configuration and the post-deployment verification, and the Azure CLI scripts: the legacy scripts that
 read the older `variables.yml` layout are removed ([docs/arm-deployment-audit.md](../../../../docs/arm-deployment-audit.md), section 1.4). The run settings file of the entry scripts is `-SettingsFile`.

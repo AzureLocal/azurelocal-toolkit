@@ -638,6 +638,71 @@ function Get-AzlSessionFailureKind {
     return 'Other'
 }
 
+function Get-AzlProvisioningAdminCredential {
+    <#
+    .SYNOPSIS
+        The administrator that zero touch provisioning creates on a node (provisioning.simplified.admin), for a node that does not have identity.local_admin yet.
+    .DESCRIPTION
+        Zero touch provisioning creates exactly one account: provisioning.simplified.admin. identity.local_admin, when it is another account, is created later by the
+        LocalAdmin step of the OS configuration, so the first session to a freshly provisioned node needs the provisioning account. Nothing is returned when
+        scenario.os_install is not simplified, when the file has no such account, or when it is the account that was refused already (-Exclude).
+        https://learn.microsoft.com/azure/azure-local/deploy/simplified-machine-provisioning?view=azloc-2611#step-3-provision-machines-from-azure
+    .OUTPUTS
+        $null, or Credential and Source (the field, never the password). A password that cannot be read throws.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'The password was just read from the Key Vault and only ever lives in memory; WinRM needs a PSCredential.')]
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowNull()][System.Collections.IDictionary]$Infrastructure, [string]$Exclude = '')
+    if (-not $Infrastructure -or [string](Get-AzlProp $Infrastructure 'scenario.os_install' '') -ne 'simplified') { return $null }
+    $user = [string](Get-AzlProp $Infrastructure 'provisioning.simplified.admin.username' '')
+    $reference = [string](Get-AzlProp $Infrastructure 'provisioning.simplified.admin.password' '')
+    if (-not $user -or -not $reference) { return $null }
+    if ($Exclude -and $user -ieq ($Exclude -split '[\\/]')[-1]) { return $null }
+    $secure = ConvertTo-SecureString -String (Get-AzlSecret -Reference $reference -Infrastructure $Infrastructure) -AsPlainText -Force
+    return [pscustomobject]@{ Credential = [pscredential]::new($user, $secure); Source = "provisioning.simplified.admin ($reference)" }
+}
+
+function Read-AzlFirstContactIdentity {
+    <#
+    .SYNOPSIS
+        The identity read of one address with the configured credential and, when the node REFUSES it, once with the account zero touch provisioning created.
+    .DESCRIPTION
+        Only a refusal (Get-AzlSessionFailureKind) is tried again, and only when the credential came from the file: a credential the operator passed (-Source parameter)
+        is never replaced. A node that has identity.local_admin accepts the first try, so a run after the LocalAdmin step uses the named account. When both are refused
+        the error is the first refusal and names both accounts.
+    .PARAMETER Reader
+        { param([pscredential]$Credential, $State) } returning the identity, or throwing.
+    .OUTPUTS
+        Identity, Credential (the one the node accepted), Source, Note ('' when the configured credential was accepted).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][scriptblock]$Reader,
+        [Parameter(Mandatory)][pscredential]$Credential,
+        [string]$Source = '',
+        [AllowNull()][System.Collections.IDictionary]$Infrastructure,
+        [AllowNull()][object]$State
+    )
+    try { return [pscustomobject]@{ Identity = (& $Reader $Credential $State); Credential = $Credential; Source = $Source; Note = '' } }
+    catch {
+        $first = $_
+        if ($Source -eq 'parameter' -or (Get-AzlSessionFailureKind -Message $first.Exception.Message) -ne 'Refused') { throw }
+        $other = $null
+        try { $other = Get-AzlProvisioningAdminCredential -Infrastructure $Infrastructure -Exclude $Credential.UserName }
+        catch { Write-Warning "The node refused '$($Credential.UserName)', and the password of provisioning.simplified.admin can't be read: $($_.Exception.Message)" }
+        if (-not $other) { throw $first }
+    }
+    try { $identity = & $Reader $other.Credential $State }
+    catch {
+        if ((Get-AzlSessionFailureKind -Message $_.Exception.Message) -ne 'Refused') { throw }
+        throw "$($first.Exception.Message) Both accounts were refused: '$($Credential.UserName)' (identity.local_admin) and '$($other.Credential.UserName)' (provisioning.simplified.admin)."
+    }
+    return [pscustomobject]@{
+        Identity = $identity; Credential = $other.Credential; Source = $other.Source
+        Note     = "the node refused '$($Credential.UserName)' (identity.local_admin does not exist until the LocalAdmin step has run) and accepted '$($other.Credential.UserName)', the account zero touch provisioning created; this run uses it for this node."
+    }
+}
+
 function Select-AzlVerifiedNodeAddress {
     <#
     .SYNOPSIS
@@ -736,4 +801,4 @@ function Select-AzlVerifiedNodeAddress {
     [pscustomobject]@{ Verified = $false; Checked = $true; Address = ''; Source = ''; UseSsl = $false; Port = 0; Dropped = $dropped.ToArray(); Log = $log.ToArray(); Message = $message; Unreachable = $onlyUnreachable }
 }
 
-Export-ModuleMember -Function Get-AzlSessionFailureKind, Get-AzlNodeExpectedIdentity, Test-AzlNodeIdentity, Read-AzlNodeIdentity, Select-AzlVerifiedNodeAddress, Format-AzlSourceAgreement, Resolve-AzlNodeAddress,ConvertTo-AzlAddressMacKey, ConvertFrom-AzlArpOutput, ConvertFrom-AzlCidr, Test-AzlAddressInCidr, Get-AzlNeighborEntry, Get-AzlLocalIPv4Network, Test-AzlAddressPort, Invoke-AzlSubnetSweep
+Export-ModuleMember -Function Get-AzlProvisioningAdminCredential, Read-AzlFirstContactIdentity, Get-AzlSessionFailureKind, Get-AzlNodeExpectedIdentity, Test-AzlNodeIdentity, Read-AzlNodeIdentity, Select-AzlVerifiedNodeAddress, Format-AzlSourceAgreement, Resolve-AzlNodeAddress,ConvertTo-AzlAddressMacKey, ConvertFrom-AzlArpOutput, ConvertFrom-AzlCidr, Test-AzlAddressInCidr, Get-AzlNeighborEntry, Get-AzlLocalIPv4Network, Test-AzlAddressPort, Invoke-AzlSubnetSweep

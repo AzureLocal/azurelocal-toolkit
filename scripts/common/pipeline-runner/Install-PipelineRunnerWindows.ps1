@@ -22,7 +22,7 @@
     NO SECRET IS IN THIS FILE and none is written to disk. Log: <Base>\logs\bootstrap.log. State: <Base>\state.
 
 .PARAMETER Base
-    Root folder of the runner install. Default C:\azl-runner.
+    Root folder of the runner install. Default: azl-runner on the system drive.
 
 .PARAMETER GitHubRepository
     With -Register: the repository (owner/name) or organization the runner registers with, from ScmUrl.
@@ -62,7 +62,7 @@
     Installs the tooling only.
 
 .EXAMPLE
-    .\Install-PipelineRunnerWindows.ps1 -Register -ScmUrl https://github.com/owner/repo -VaultName kv-tppoc-platform -SecretName github-runner-registration-credential -IdentityClientId 00000000-0000-0000-0000-000000000000 -RunnerVersion 2.329.0 -RunnerSha256 <hash>
+    .\Install-PipelineRunnerWindows.ps1 -Register -ScmUrl https://github.com/owner/repo -VaultName kv-iic-mgmt-01 -SecretName github-runner-registration-credential -IdentityClientId 00000000-0000-0000-0000-000000000000 -RunnerVersion 2.329.0 -RunnerSha256 <hash>
     Installs the tooling (if missing) and registers the runner.
 
 .NOTES
@@ -70,7 +70,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Base = 'C:\azl-runner',
+    [string]$Base = (Join-Path $env:SystemDrive 'azl-runner'),
     [string]$GitHubRepository = '',
     [string]$ScmUrl = '',
     [string]$Labels = 'azl,windows',
@@ -165,7 +165,14 @@ try {
         Write-Step "Installing Terraform $TerraformVersion"
         $tfDir = 'C:\Program Files\Terraform'
         New-Item -ItemType Directory -Path $tfDir -Force | Out-Null
-        Get-Download "https://releases.hashicorp.com/terraform/$TerraformVersion/terraform_$($TerraformVersion)_windows_amd64.zip" (Join-Path $dl 'terraform.zip')
+        # The archive is checked against the SHA256SUMS file HashiCorp publishes with the release (https://developer.hashicorp.com/terraform/install).
+        $tfBase = "https://releases.hashicorp.com/terraform/$TerraformVersion"
+        $tfArchive = "terraform_$($TerraformVersion)_windows_amd64.zip"
+        $tfSums = Join-Path $dl 'terraform_SHA256SUMS'
+        Get-Download "$tfBase/terraform_$($TerraformVersion)_SHA256SUMS" $tfSums
+        $tfLine = Get-Content -LiteralPath $tfSums | Where-Object { $_ -match "^[0-9a-f]{64}\s+\*?$([regex]::Escape($tfArchive))$" } | Select-Object -First 1
+        if (-not $tfLine) { throw "SHA256SUMS of Terraform $TerraformVersion has no line for $tfArchive" }
+        Get-Download "$tfBase/$tfArchive" (Join-Path $dl 'terraform.zip') $tfLine.Substring(0, 64)
         Expand-Archive -LiteralPath (Join-Path $dl 'terraform.zip') -DestinationPath $tfDir -Force
         Add-MachinePath $tfDir
 

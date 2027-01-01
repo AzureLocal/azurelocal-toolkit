@@ -7,7 +7,13 @@
 param()
 
 BeforeDiscovery {
-    $script:RunExternal = $env:AZL_CHECK_EXTERNAL_TOOLS -eq '1'
+    # The checkouts of the tools: AZL_<TOOL>_REPO, else the folder next to this repository. A tool that is not on the machine is skipped (CI has only the toolkit).
+    $beside = Split-Path -Parent (Resolve-Path (Join-Path $PSScriptRoot '..\..')).ProviderPath
+    $script:ExternalRepos = @(foreach ($name in 'ztp', 'sonar') {
+            $given = [Environment]::GetEnvironmentVariable("AZL_$($name.ToUpperInvariant())_REPO")
+            $root = @($given, (Join-Path $beside "azurelocal-$name"), "D:\git\azurelocal\azurelocal-$name" | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }) | Select-Object -First 1
+            @{ Tool = $name; Root = [string]$root }
+        })
 }
 
 BeforeAll {
@@ -66,8 +72,8 @@ Describe 'Script parameters are registered' {
     }
 }
 
-Describe 'Tool mappings (ztp, sonar, ranger, loadtools, draftsman, trailwright)' {
-    It '<_>.csv is current and names only registry paths' -ForEach 'ztp', 'sonar', 'ranger', 'loadtools', 'draftsman', 'trailwright', 'surveyor', 'beacon', 's2d_cartographer' {
+Describe 'Tool mappings' {
+    It '<_>.csv is current and names only registry paths' -ForEach 'ztp', 'sonar', 'ranger', 'loadtools', 'draftsman', 'trailwright', 'surveyor', 'beacon', 's2d_cartographer', 'copilot' {
         $file = Join-Path $script:Repo "config\variables\tool-mappings\$_.csv"
         $file | Should -Exist
         $out = Join-Path $TestDrive 'maps'
@@ -79,12 +85,9 @@ Describe 'Tool mappings (ztp, sonar, ranger, loadtools, draftsman, trailwright)'
 }
 
 Describe 'Tools in other repositories' {
-    It 'every parameter of azurelocal-ztp is registered' -Skip:(-not $script:RunExternal) {
-        $root = if ($env:AZL_ZTP_REPO) { $env:AZL_ZTP_REPO } else { 'D:\git\azurelocal\azurelocal-ztp' }
-        @(& (Join-Path $script:Scripts 'Test-ToolParameterRegistration.ps1') -Tool ztp -Root $root -Registry $script:Registry) | Should -BeNullOrEmpty
-    }
-    It 'every parameter of azurelocal-sonar is registered' -Skip:(-not $script:RunExternal) {
-        $root = if ($env:AZL_SONAR_REPO) { $env:AZL_SONAR_REPO } else { 'D:\git\azurelocal\azurelocal-sonar' }
-        @(& (Join-Path $script:Scripts 'Test-ToolParameterRegistration.ps1') -Tool sonar -Root $root -Registry $script:Registry) | Should -BeNullOrEmpty
+    It 'every parameter of azurelocal-<Tool> is registered' -ForEach $script:ExternalRepos {
+        if (-not $Root) { Set-ItResult -Skipped -Because "the repository azurelocal-$Tool is not on this machine (AZL_$($Tool.ToUpperInvariant())_REPO, or next to this repository)"; return }
+        $found = @(& (Join-Path $script:Scripts 'Test-ToolParameterRegistration.ps1') -Tool $Tool -Root $Root -Registry $script:Registry)
+        @($found | ForEach-Object { "$(Split-Path -Leaf $_.Script) -$($_.Parameter)" }) | Should -BeNullOrEmpty
     }
 }

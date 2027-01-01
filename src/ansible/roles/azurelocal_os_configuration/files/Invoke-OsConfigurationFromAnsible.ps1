@@ -81,6 +81,13 @@ if ($AzureAuth -eq 'ManagedIdentity') {
     catch { Write-RunFailure "Azure sign-in with the managed identity failed: $($_.Exception.Message)" 2 }
 }
 
+# In a CI/CD step the Azure sign-in lasts about one hour and a run can last longer: renew it in this process, as the pipelines do.
+$signInModule = Join-Path (Split-Path -Parent $WrapperPath) '../../../common/pipeline/AzlPipelineSignIn.psm1'
+if ([Environment]::GetEnvironmentVariable('PIPELINE_OIDC_REQUEST_URL') -and (Test-Path -LiteralPath $signInModule)) {
+    Import-Module $signInModule
+    $null = Start-AzlPipelineSignInRefresh
+}
+
 $LASTEXITCODE = 0
 try { & $WrapperPath @arguments }
 catch { Write-RunFailure "The wrapper stopped with an error: $($_.Exception.Message)" 1 }
