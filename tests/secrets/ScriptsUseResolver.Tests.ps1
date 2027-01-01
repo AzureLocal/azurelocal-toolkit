@@ -285,7 +285,7 @@ Describe 'The shared helpers read through the resolver' {
             $infra = New-Infra
             $infra.identity = [ordered]@{ local_admin = [ordered]@{ username = 'azl-admin'; password = 'env://AZL_TEST_SCRIPT_CANARY' } }
             $c = & $adapter.Azure.GetNodeCredential $infra
-            $c.UserName | Should -Be 'azl-admin'
+            $c.UserName | Should -BeExactly '.\azl-admin'
             $c.GetNetworkCredential().Password | Should -Be $script:Canary
         }
     }

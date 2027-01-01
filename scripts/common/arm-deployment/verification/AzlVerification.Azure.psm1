@@ -967,6 +967,8 @@ function Get-AzlVerificationAdapterDefault {
         $user = [string](Get-AzlProp $Infrastructure 'identity.local_admin.username' '')
         $reference = [string](Get-AzlProp $Infrastructure 'identity.local_admin.password' '')
         if (-not $user -or -not $reference) { throw 'identity.local_admin has no username or password reference in the file.' }
+        # A local account of the node: .\name, because a workgroup runner running as SYSTEM is refused the bare name.
+        if ($user -notmatch '[\\@]') { $user = ".\$user" }
         [pscredential]::new($user, (ConvertTo-SecureString -String (Get-AzlSecret -Reference $reference -Infrastructure $Infrastructure) -AsPlainText -Force))
     }
     $azure['TestEndpoint'] = {
