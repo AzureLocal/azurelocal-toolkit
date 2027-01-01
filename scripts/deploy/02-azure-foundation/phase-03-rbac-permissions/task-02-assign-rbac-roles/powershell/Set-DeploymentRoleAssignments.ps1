@@ -34,6 +34,10 @@
                                                  from key_vaults[]. Source: Learn, Simplified machine provisioning.
                                                  https://learn.microsoft.com/azure/azure-local/deploy/simplified-machine-provisioning
 
+        ZtpKeyVaultGroup       resource group    Contributor on the resource group of that vault. SIMPLIFIED PROVISIONING (ZTP) ONLY. The ZTP template runs a nested
+                                                 deployment in the vault's resource group, which needs Microsoft.Resources/deployments/write there. Needed when the vault is
+                                                 not in the cluster resource group. Source: azurelocal-ztp prerequisites, Roles.
+
         TerraformState         storage account   Storage Blob Data Contributor on the account of devops.state, for the identity that runs Terraform.
                                                  Source: Learn, Store Terraform state in Azure Storage. The account, resource group and subscription come
                                                  from devops.state (subscription_id, else azure.subscription_id). No azure.role_sets override.
@@ -66,7 +70,7 @@
     The master infrastructure.yml (schema 5). Only the keys above are read.
 
 .PARAMETER RoleSet
-    Deployment, DeploymentSubscription, ArcRegistration, ArbDeployment, HciResourceProvider, ZtpKeyVault or TerraformState.
+    Deployment, DeploymentSubscription, ArcRegistration, ArbDeployment, HciResourceProvider, ZtpKeyVault, ZtpKeyVaultGroup or TerraformState.
 
 .PARAMETER PrincipalObjectId
     The object id (GUID) of the principal. Not a secret. Overrides the object id of the file. Not used by HciResourceProvider.
@@ -98,7 +102,7 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$InfrastructureFile,
-    [Parameter(Mandatory)][ValidateSet('Deployment', 'DeploymentSubscription', 'ArcRegistration', 'ArbDeployment', 'HciResourceProvider', 'ZtpKeyVault', 'TerraformState')][string]$RoleSet,
+    [Parameter(Mandatory)][ValidateSet('Deployment', 'DeploymentSubscription', 'ArcRegistration', 'ArbDeployment', 'HciResourceProvider', 'ZtpKeyVault', 'ZtpKeyVaultGroup', 'TerraformState')][string]$RoleSet,
     [string]$PrincipalObjectId,
     [ValidateSet('User', 'Group', 'ServicePrincipal')][string]$PrincipalType,
     [string]$PrincipalName,
@@ -127,6 +131,7 @@ $RoleSets = @{
     ArbDeployment          = @{ Level = 'Subscription'; Key = 'arb_deployment'; Roles = @('Contributor', 'Reader', 'Azure Connected Machine Onboarding', 'Azure Connected Machine Resource Administrator', 'Key Vault Secrets Officer', 'User Access Administrator') }
     HciResourceProvider    = @{ Level = 'ResourceGroup'; Key = 'hci_resource_provider'; Roles = @('Azure Connected Machine Resource Manager') }
     ZtpKeyVault            = @{ Level = 'KeyVault'; Key = 'ztp_key_vault'; Roles = @('Role Based Access Control Administrator') }
+    ZtpKeyVaultGroup       = @{ Level = 'ResourceGroup'; Key = 'ztp_key_vault_group'; Roles = @('Contributor') }
     TerraformState         = @{ Level = 'StorageAccount'; Key = 'terraform_state'; Roles = @('Storage Blob Data Contributor') }
 }
 # Built-in role definition id of Role Based Access Control Administrator, the same in every tenant.
@@ -156,10 +161,10 @@ $fromFile = Get-AzlInfrastructureValue -Infrastructure $infra -Path "azure.role_
 $roles = @(@($fromFile) | Where-Object { $null -ne $_ -and -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim() } | Select-Object -Unique)
 if ($roles.Count -eq 0) { $roles = @($set.Roles) }
 
-if ($RoleSet -eq 'ZtpKeyVault') {
+if ($RoleSet -in 'ZtpKeyVault', 'ZtpKeyVaultGroup') {
     $osInstall = ([string](Get-AzlInfrastructureValue -Infrastructure $infra -Path 'scenario.os_install')).Trim()
     if ($osInstall -ne 'simplified') {
-        Write-Line "Role set ZtpKeyVault is for simplified provisioning (ZTP) only; scenario.os_install is '$osInstall'. Nothing to assign."
+        Write-Line "Role set $RoleSet is for simplified provisioning (ZTP) only; scenario.os_install is '$osInstall'. Nothing to assign."
         exit 0
     }
     if (-not $Scope) {
@@ -172,6 +177,7 @@ if ($RoleSet -eq 'ZtpKeyVault') {
         $vaultSubscription = Get-Field $vault[0] 'subscription_id'
         if (-not $vaultSubscription) { $vaultSubscription = $subscriptionId }
         $Scope = "/subscriptions/$vaultSubscription/resourceGroups/$(Get-Field $vault[0] 'resource_group')/providers/Microsoft.KeyVault/vaults/$vaultName"
+        if ($RoleSet -eq 'ZtpKeyVaultGroup') { $Scope = $Scope -replace '/providers/Microsoft\.KeyVault/vaults/[^/]+$', '' }
     }
 }
 
@@ -218,7 +224,7 @@ elseif ($PrincipalName) {
 }
 elseif (-not $objectId) {
     switch ($RoleSet) {
-        { $_ -in 'Deployment', 'DeploymentSubscription', 'ZtpKeyVault', 'TerraformState' } { $objectId = Get-Field (Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.automation_identity') 'object_id'; if (-not $type) { $type = 'ServicePrincipal' } }
+        { $_ -in 'Deployment', 'DeploymentSubscription', 'ZtpKeyVault', 'ZtpKeyVaultGroup', 'TerraformState' } { $objectId = Get-Field (Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.automation_identity') 'object_id'; if (-not $type) { $type = 'ServicePrincipal' } }
         'ArcRegistration' { $arc = Get-AzlInfrastructureValue -Infrastructure $infra -Path 'azure.arc_registration_identity'; $objectId = Get-Field $arc 'object_id'; if (-not $type) { $type = Get-Field $arc 'principal_type' } }
     }
 }
