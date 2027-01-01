@@ -7,7 +7,7 @@
 # (and src/terraform/, when the engine is terraform).
 #
 # One click. Actions > this workflow > Run workflow. Nothing is typed. The choices:
-#   mode        Plan (the default) runs the plan of every stage and changes nothing. Deploy does the work.
+#   mode        Plan (the default) runs the plan of every stage and changes nothing. Deploy does the work. See "A plan that starts from bare metal" below.
 #   start_at    first (the default): the first stage that applies to the infrastructure file. Or a stage: the run starts there.
 #   stop_after  the last stage of the run. The default is cluster-deployment: the run stops when the cluster is deployed.
 #   deployment_engine  arm (the default) deploys the cluster with arm-deployment.yml, terraform with terraform-cluster-deployment.yml. Both make the same checks
@@ -32,6 +32,16 @@
 #
 # A stage that fails stops the run in mode Deploy. In mode Plan every stage still runs its plan, so one run shows every plan.
 # To go on after a failure, start a new run with start_at at the stage that failed.
+#
+# A plan that starts from bare metal. In mode Plan nothing is installed. When zero touch provisioning is part of the run, the later stages therefore have no
+# installed machine and no new Arc machine to look at. Job 0 tells them so (machines_not_installed), and they leave out only what needs the machines:
+#   OS configuration     checks the infrastructure file and that the local administrator password can be read. Opens no session to a machine.
+#   Pre-cluster checks   list the checks, as in every plan.
+#   Cluster deployment   makes every check of the resource group, the providers, the permissions, the names, the secrets, DNS and Active Directory. Leaves out
+#                        the checks of the Arc machines, of the OS configuration report and of the installed build.
+#   Post-deployment      checks the infrastructure file. The plan of its steps is left out: it reads the cluster, and there is none yet.
+# The name of the job and the run page say what was not checked and why. An error in anything that is checked still fails the plan. In mode Deploy, and in a
+# plan that starts after zero touch provisioning (start_at os-configuration or later), every check is made.
 name: Azure Local cluster deployment (all stages)
 run-name: "Cluster deployment (${{ inputs.mode }}): ${{ inputs.start_at }} to ${{ inputs.stop_after }}"
 
@@ -114,6 +124,7 @@ jobs:
       post_deployment_mode: ${{ steps.resolve.outputs.post_deployment_mode }}
       handoff_run_id: ${{ steps.resolve.outputs.handoff_run_id }}
       os_configuration_run_id: ${{ steps.resolve.outputs.os_configuration_run_id }}
+      machines_not_installed: ${{ steps.resolve.outputs.machines_not_installed }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -162,6 +173,7 @@ jobs:
       mode: ${{ needs.plan.outputs.os_configuration_mode }}
       approved_bootstrap: ${{ inputs.approved_bootstrap }}
       handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
+      machines_not_installed: ${{ needs.plan.outputs.machines_not_installed == 'true' }}
     secrets: inherit
 
   pre-cluster-verification:
@@ -188,6 +200,7 @@ jobs:
       pre_cluster_verification_run_id: ${{ inputs.mode == 'Deploy' && needs.pre-cluster-verification.result == 'success' && github.run_id || '' }}
       resume: ${{ inputs.resume }}
       acknowledge_known_issues: ${{ inputs.acknowledge_known_issues }}
+      machines_not_installed: ${{ needs.plan.outputs.machines_not_installed == 'true' }}
     secrets: inherit
 
   cluster-deployment-terraform:
@@ -203,6 +216,7 @@ jobs:
       pre_cluster_verification_run_id: ${{ inputs.mode == 'Deploy' && needs.pre-cluster-verification.result == 'success' && github.run_id || '' }}
       resume: ${{ inputs.resume }}
       acknowledge_known_issues: ${{ inputs.acknowledge_known_issues }}
+      machines_not_installed: ${{ needs.plan.outputs.machines_not_installed == 'true' }}
     secrets: inherit
 
   post-deployment:
@@ -212,4 +226,5 @@ jobs:
     uses: ./.github/workflows/post-deployment.yml
     with:
       mode: ${{ needs.plan.outputs.post_deployment_mode }}
+      machines_not_installed: ${{ needs.plan.outputs.machines_not_installed == 'true' }}
     secrets: inherit

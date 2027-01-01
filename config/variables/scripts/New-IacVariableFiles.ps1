@@ -723,6 +723,11 @@ function Add-BackendHcl([string]$TargetName, [string]$AreaSuffix, [string]$Folde
         if (-not $have -and $e.HasDefault) { $value = if ($e.Type -eq 'boolean') { $e.Default -eq 'true' } else { $e.Default }; $have = $true }
         if (-not $have) { $ctx.Errors.Add("$($e.Name): $($e.Keys -join ', ') is missing or empty in the file."); continue }
         if ($e.Type -eq 'boolean' -and $value -isnot [bool]) { $value = ([string]$value) -eq 'true' }
+        # One state file for each cluster: two clusters that share a state account must not share a state.
+        if ($name -eq 'key' -and $TargetName -eq 'AzureLocalCluster') {
+            $cluster = Get-KeyValue $infra 'cluster.name'
+            if ($cluster.Found -and -not (Test-Empty $cluster.Value)) { $value = ([string]$value) -replace '\.tfstate$', "-$($cluster.Value).tfstate" }
+        }
         Test-SecretReference $value $e.Name
         $lines.Add("$name = $(ConvertTo-HclValue $value)")
     }

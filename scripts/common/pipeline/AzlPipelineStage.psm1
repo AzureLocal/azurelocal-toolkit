@@ -78,7 +78,8 @@ function Resolve-AzlPipelineStage {
 
     .OUTPUTS
         One object: Mode, StartAt, StopAfter (as resolved), Stages (the ids that run, in order), Rows (one per stage of the table: Id, Number, Name,
-        Runs, StageMode, Reason, Applies: the stage applies to this file, whether or not it is in the range).
+        Runs, StageMode, Reason, Applies: the stage applies to this file, whether or not it is in the range), and MachinesNotInstalled: true only in mode
+        Plan when zero touch provisioning is one of the stages. That run installs nothing, so its later stages have no installed machines to check.
     #>
     [CmdletBinding()]
     param(
@@ -145,11 +146,12 @@ function Resolve-AzlPipelineStage {
     $run = @($rows | Where-Object Runs | ForEach-Object Id)
     if ($run.Count -eq 0) { throw "No stage runs between '$($ids[$startIndex])' and '$StopAfter' for this infrastructure file." }
     [pscustomobject]@{
-        Mode      = $Mode
-        StartAt   = $ids[$startIndex]
-        StopAfter = $StopAfter
-        Stages    = $run
-        Rows      = @($rows)
+        Mode                 = $Mode
+        StartAt              = $ids[$startIndex]
+        StopAfter            = $StopAfter
+        Stages               = $run
+        Rows                 = @($rows)
+        MachinesNotInstalled = ($Mode -eq 'Plan' -and 'ztp' -in $run)
     }
 }
 

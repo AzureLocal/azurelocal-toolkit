@@ -271,7 +271,7 @@ Describe 'deploy-cluster.yml: one run, any stage or range, no run ID typed' {
         $text = ($plan['steps'] | ForEach-Object { [string]$_['run'] }) -join "`n"
         $text | Should -Match 'Test-InfrastructureFile\.ps1'
         $text | Should -Match 'Resolve-AzlPipelineStage\.ps1'
-        foreach ($o in 'stages', 'ztp_mode', 'os_configuration_mode', 'pre_cluster_verification_mode', 'cluster_deployment_mode', 'post_deployment_mode', 'handoff_run_id', 'os_configuration_run_id') {
+        foreach ($o in 'stages', 'ztp_mode', 'os_configuration_mode', 'pre_cluster_verification_mode', 'cluster_deployment_mode', 'post_deployment_mode', 'handoff_run_id', 'os_configuration_run_id', 'machines_not_installed') {
             [string]$plan['outputs'][$o] | Should -Be ('${{ steps.resolve.outputs.' + $o + ' }}')
         }
     }
@@ -376,8 +376,10 @@ Describe 'The OS configuration through Ansible (input with_ansible)' {
         $ansible = @($steps | Where-Object { [string]$_['run'] -match 'playbooks/02-os-configuration\.yml' })
         $script = @($steps | Where-Object { [string]$_['run'] -match '& \$env:OSCONFIG_SCRIPT' })
         $ansible.Count | Should -Be 1; $script.Count | Should -Be 1
-        [string]$ansible[0]['if'] | Should -Be '${{ inputs.with_ansible }}'
-        [string]$script[0]['if'] | Should -Be '${{ !inputs.with_ansible }}'
+        # the plan job runs neither when the run also installs the machines (mode Plan only); the apply job always runs one of them
+        $not = if ($Job -eq 'plan') { " && !(inputs.machines_not_installed && inputs.mode == 'Plan')" } else { '' }
+        [string]$ansible[0]['if'] | Should -Be ('${{ inputs.with_ansible' + $not + ' }}')
+        [string]$script[0]['if'] | Should -Be ('${{ !inputs.with_ansible' + $not + ' }}')
         [string]$ansible[0]['run'] | Should -Match "azurelocal_os_configuration_phase = '$Phase'"
         [array]::IndexOf($steps, $check) | Should -BeLessThan ([array]::IndexOf($steps, $ansible[0]))
     }
@@ -387,6 +389,169 @@ Describe 'The OS configuration through Ansible (input with_ansible)' {
         $names = @([regex]::Matches($text, '\bazurelocal_os_configuration_[a-z_]+') | ForEach-Object Value | Sort-Object -Unique)
         $names.Count | Should -BeGreaterThan 7
         foreach ($n in $names) { $defaults.Contains($n) | Should -BeTrue -Because $n }
+    }
+}
+
+Describe 'A plan that also contains zero touch provisioning: no check needs the machines, which are not installed yet' {
+    BeforeDiscovery {
+        # the files that take machines_not_installed, the jobs that must read it and the jobs of deploy-cluster.yml that pass it
+        $script:NotInstalledFiles = @(
+            @{ File = 'os-configuration.yml'; Caller = 'os-configuration'; NamedJob = 'plan'; Name = '2.1 Plan the OS configuration (read only)' }
+            @{ File = 'arm-deployment.yml'; Caller = 'cluster-deployment'; NamedJob = 'preconditions'; Name = '4.1 Check the preconditions (read only)' }
+            @{ File = 'terraform-cluster-deployment.yml'; Caller = 'cluster-deployment-terraform'; NamedJob = 'plan'; Name = '4.1 Check and validate the Terraform (changes nothing)' }
+            @{ File = 'post-deployment.yml'; Caller = 'post-deployment'; NamedJob = 'validate'; Name = '5.1 Check the infrastructure file (read only)' }
+        )
+        $script:SkipFiles = @(@{ File = 'arm-deployment.yml'; Job = 'preconditions' }, @{ File = 'terraform-cluster-deployment.yml'; Job = 'plan' })
+        $script:RangeCases = @(
+            @{ Mode = 'Plan'; Os = 'simplified'; StartAt = 'first'; StopAfter = 'cluster-deployment'; Expected = 'true' }
+            @{ Mode = 'Plan'; Os = 'simplified'; StartAt = 'ztp'; StopAfter = 'post-deployment'; Expected = 'true' }
+            @{ Mode = 'Plan'; Os = 'simplified'; StartAt = 'os-configuration'; StopAfter = 'cluster-deployment'; Expected = 'false' }
+            @{ Mode = 'Plan'; Os = 'simplified'; StartAt = 'cluster-deployment'; StopAfter = 'cluster-deployment'; Expected = 'false' }
+            @{ Mode = 'Plan'; Os = 'iso'; StartAt = 'first'; StopAfter = 'cluster-deployment'; Expected = 'false' }
+            @{ Mode = 'Deploy'; Os = 'simplified'; StartAt = 'first'; StopAfter = 'cluster-deployment'; Expected = 'false' }
+            @{ Mode = 'Deploy'; Os = 'simplified'; StartAt = 'os-configuration'; StopAfter = 'cluster-deployment'; Expected = 'false' }
+        )
+    }
+    BeforeAll {
+        Import-Module ([IO.Path]::Combine($script:Repo, 'scripts', 'common', 'arm-deployment', 'AzlArmDeploymentRun.psm1'))
+        Import-Module ([IO.Path]::Combine($script:Folder, 'AzlPipelineMachinePlan.psm1')) -Force
+        $script:Guard = "inputs.machines_not_installed && inputs.mode == 'Plan'"
+        $script:One = Get-Workflow 'deploy-cluster.yml'
+        $script:Example = [IO.Path]::Combine($script:Repo, 'config', 'variables', 'examples', 'infrastructure.ztp.example.yml')
+        function New-Folder { $d = Join-Path $TestDrive ([guid]::NewGuid().ToString('N').Substring(0, 8)); $null = New-Item -ItemType Directory -Path $d; $d }
+        function New-DeploymentFile([string]$Deployment) {
+            $file = Join-Path (New-Folder) 'infrastructure.yml'
+            Set-Content -LiteralPath $file -Value "deployment:`n$Deployment`n"
+            $file
+        }
+        # Runs the script of one step the way the runner does: from the repository root, with the environment of the job.
+        function Invoke-Step($Step, [string]$InfrastructureFile, [string]$Temp) {
+            $saved = @{}
+            $values = @{ AZL_INFRASTRUCTURE_FILE = $InfrastructureFile; RUNNER_TEMP = $Temp; GITHUB_STEP_SUMMARY = (Join-Path $Temp 'summary.md'); GITHUB_ENV = (Join-Path $Temp 'env.txt') }
+            foreach ($k in $values.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $values[$k]) }
+            Push-Location $script:Repo
+            try { & ([scriptblock]::Create([string]$Step['run'])) 6>$null }
+            finally { Pop-Location; foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
+        }
+    }
+
+    It 'job 0 says machines_not_installed=<Expected> for mode <Mode>, <Os>, <StartAt> to <StopAfter>' -ForEach $script:RangeCases {
+        $r = Invoke-Entry @{ InfrastructureFile = (New-File -OsInstall $Os); Mode = $Mode; StartAt = $StartAt; StopAfter = $StopAfter; RunId = '900' }
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Values['machines_not_installed'] | Should -Be $Expected
+        if ($Expected -eq 'true') { $r.Summary | Should -Match 'This plan does not check the installed machines' } else { $r.Summary | Should -Not -Match 'does not check the installed machines' }
+    }
+
+    It '<File>: takes the answer from job 0, defaults to false and is not offered when the file is run by hand' -ForEach $script:NotInstalledFiles {
+        [string]$script:One['jobs'][$Caller]['with']['machines_not_installed'] | Should -Be "`${{ needs.plan.outputs.machines_not_installed == 'true' }}"
+        $on = Get-On (Get-Workflow $File)
+        $on['workflow_call']['inputs']['machines_not_installed']['type'] | Should -Be 'boolean'
+        $on['workflow_call']['inputs']['machines_not_installed']['default'] | Should -BeFalse
+        $on['workflow_dispatch']['inputs'].Contains('machines_not_installed') | Should -BeFalse
+    }
+
+    It '<File>: reads the input only together with mode Plan, so a mode that changes something never leaves a check out' -ForEach $script:NotInstalledFiles {
+        $text = [IO.File]::ReadAllText([IO.Path]::Combine($script:Workflows, $File))
+        $reads = [regex]::Matches($text, 'inputs\.machines_not_installed').Count
+        $reads | Should -BeGreaterThan 1
+        [regex]::Matches($text, [regex]::Escape($script:Guard)).Count | Should -Be $reads
+    }
+
+    It '<File>: the job says in its name that the machines are left out, and keeps its name in every other run' -ForEach $script:NotInstalledFiles {
+        $actual = [string](Get-Workflow $File)['jobs'][$NamedJob]['name']
+        $actual | Should -Match 'not installed yet|no cluster yet'
+        ($actual -replace '\$\{\{.*?\}\}', '') | Should -Be $Name
+        $actual | Should -Match "\|\| '' \}\}"
+    }
+
+    It 'post-deployment.yml: checks the file and leaves out only the plan that reads the cluster' {
+        $jobs = (Get-Workflow 'post-deployment.yml')['jobs']
+        $jobs['validate'].Contains('if') | Should -BeFalse
+        [string]$jobs['plan']['if'] | Should -Be ('${{ !(' + $script:Guard + ') }}')
+        $temp = New-Folder
+        Invoke-Step -Step (@($jobs['validate']['steps']) | Where-Object { [string]$_['if'] -eq ('${{ ' + $script:Guard + ' }}') }) -InfrastructureFile $script:Example -Temp $temp
+        Get-Content -LiteralPath (Join-Path $temp 'summary.md') -Raw | Should -Match 'that cluster does not exist yet'
+    }
+
+    It 'leaves out only preconditions that exist, and keeps every check that needs no installed machine' {
+        $left = @((Get-AzlPipelineMachineCheck -Infrastructure @{}).Name)
+        $left | Should -Be @('ArcMachinesConnected', 'ArcMachineNaming', 'OsConfigurationConverged', 'OsBuildConsistent', 'SbeValidatedWithSolution')
+        $known = @(Get-AzlArmPreconditionName)
+        foreach ($n in $left) { $known | Should -Contain $n }
+        foreach ($n in 'AzureContext', 'ResourceGroup', 'ResourceProviders', 'Permissions', 'NamesAvailable', 'KeyVaultSecrets', 'DnsAndTime', 'ActiveDirectoryPrepared', 'NoLeftoverFailedDeployment') { $left | Should -Not -Contain $n }
+    }
+
+    It 'still compares the SBE with the solution when the file gives the full solution version' {
+        @((Get-AzlPipelineMachineCheck -Infrastructure @{ deployment = @{ solution_version = '12.2611.1004.9' } }).Name) | Should -Not -Contain 'SbeValidatedWithSolution'
+        @((Get-AzlPipelineMachineCheck -Infrastructure @{ deployment = @{ solution_version = '2611' } }).Name) | Should -Contain 'SbeValidatedWithSolution'
+    }
+
+    It '<File>: the step gives the names to the deployment script, keeps the skips of the file and other settings, and lists each check on the run page' -ForEach $script:SkipFiles {
+        $steps = @((Get-Workflow $File)['jobs'][$Job]['steps'])
+        $step = @($steps | Where-Object { [string]$_['run'] -match 'Write-AzlPipelineMachineCheckSetting' })
+        $step.Count | Should -Be 1
+        [string]$step[0]['if'] | Should -Be ('${{ ' + $script:Guard + ' }}')
+        # after the settings of the verification result and the modules, before the script reads the file
+        $script = $steps | Where-Object { [string]$_['run'] -match '\$p\.SettingsFile = \$env:ARM_SETTINGS_FILE' }
+        [array]::IndexOf($steps, $step[0]) | Should -BeLessThan ([array]::IndexOf($steps, $script))
+        [array]::IndexOf($steps, $step[0]) | Should -BeGreaterThan ([array]::IndexOf($steps, ($steps | Where-Object { [string]$_['run'] -match 'preClusterVerificationReportDirectory' })))
+
+        $temp = New-Folder
+        $settings = Join-Path $temp 'arm-settings.json'
+        '{ "preClusterVerificationReportDirectory": "kept" }' | Set-Content -LiteralPath $settings
+        $file = New-DeploymentFile "  solution_version: 12.2611.1004.9`n  skip_preconditions: [DnsAndTime, ArcMachineNaming]"
+        Invoke-Step -Step $step[0] -InfrastructureFile $file -Temp $temp
+        Get-Content -LiteralPath (Join-Path $temp 'env.txt') | Should -Match '^ARM_SETTINGS_FILE=.*arm-settings\.json$'
+        # read back by the deployment run itself
+        $run = Get-AzlArmRunSetting -Infrastructure (ConvertFrom-Yaml (Get-Content -LiteralPath $file -Raw) -Ordered) -SettingsFile $settings
+        @($run.skipPreconditions) | Should -Be @('DnsAndTime', 'ArcMachineNaming', 'ArcMachinesConnected', 'OsConfigurationConverged', 'OsBuildConsistent')
+        $run.preClusterVerificationReportDirectory | Should -Be 'kept'
+        $page = Get-Content -LiteralPath (Join-Path $temp 'summary.md') -Raw
+        $page | Should -Match 'a plan installs nothing'
+        foreach ($n in 'ArcMachinesConnected', 'ArcMachineNaming', 'OsConfigurationConverged', 'OsBuildConsistent') { $page | Should -Match "\| ``$n`` \| \S" }
+        $page | Should -Not -Match 'SbeValidatedWithSolution'
+    }
+
+    Context 'the OS configuration checks its input' {
+        It 'passes a good file with a readable password, and says what it did not check and why' {
+            Mock Test-AzlSecretReference -ModuleName AzlPipelineMachinePlan { [pscustomobject]@{ Resolvable = $true; Message = '' } }
+            $dir = Join-Path (New-Folder) 'osconfig-plan'
+            $r = Write-AzlPipelineOsConfigurationInputCheck -InfrastructureFile $script:Example -ReportDirectory $dir 3>$null
+            $r.Problems | Should -BeNullOrEmpty
+            $r.Passed | Should -BeTrue
+            $page = Get-Content -LiteralPath (Join-Path $dir 'summary.md') -Raw
+            $page | Should -Match '\*\*The machines were not checked\.\*\*'
+            $page | Should -Match 'a plan installs nothing'
+            $page | Should -Match 'The wipe list'
+            Should -Invoke Test-AzlSecretReference -ModuleName AzlPipelineMachinePlan -Times 1 -Exactly
+        }
+
+        It 'fails when the password cannot be read' {
+            Mock Test-AzlSecretReference -ModuleName AzlPipelineMachinePlan { [pscustomobject]@{ Resolvable = $false; Message = 'The secret is not there.' } }
+            $dir = New-Folder
+            $r = Write-AzlPipelineOsConfigurationInputCheck -InfrastructureFile $script:Example -ReportDirectory $dir 3>$null
+            $r.Passed | Should -BeFalse
+            $r.Problems | Should -Be @('identity.local_admin.password cannot be read: The secret is not there.')
+            Get-Content -LiteralPath (Join-Path $dir 'summary.md') -Raw | Should -Match '\*\*failed\*\*'
+        }
+
+        It 'fails when the infrastructure file has an error' {
+            Mock Test-AzlSecretReference -ModuleName AzlPipelineMachinePlan { throw 'not reached' }
+            $r = Write-AzlPipelineOsConfigurationInputCheck -InfrastructureFile (New-DeploymentFile '  solution_version: 1') -ReportDirectory (New-Folder) 3>$null
+            $r.Passed | Should -BeFalse
+            $r.Problems[0] | Should -Match 'error\(s\)'
+        }
+
+        It 'the step writes to the folder the summary step reads, and fails the job on a problem' {
+            $steps = @((Get-Workflow 'os-configuration.yml')['jobs']['plan']['steps'])
+            $step = @($steps | Where-Object { [string]$_['run'] -match 'Write-AzlPipelineOsConfigurationInputCheck' })
+            $step.Count | Should -Be 1
+            [string]$step[0]['if'] | Should -Be ('${{ ' + $script:Guard + ' }}')
+            [string]$step[0]['run'] | Should -Match '-ReportDirectory "\$env:RUNNER_TEMP/osconfig-plan"'
+            [string]$step[0]['run'] | Should -Match 'if \(-not \$check\.Passed\) \{ exit 1 \}'
+            $login = $steps | Where-Object { [string]$_['uses'] -match '^azure/login@' }
+            [array]::IndexOf($steps, $login) | Should -BeLessThan ([array]::IndexOf($steps, $step[0])) -Because 'the password is read from Key Vault'
+        }
     }
 }
 

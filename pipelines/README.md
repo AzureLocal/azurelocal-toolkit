@@ -73,7 +73,7 @@ The choices of a run, all with a default:
 
 | Input | Choices | Default | What it does |
 | --- | --- | --- | --- |
-| `mode` | `Plan`, `Deploy` | `Plan` | `Plan` runs the plan of every stage in the range and changes nothing. `Deploy` does the work. |
+| `mode` | `Plan`, `Deploy` | `Plan` | `Plan` runs the plan of every stage in the range and changes nothing ([what it cannot check](#a-plan-that-starts-from-bare-metal) when the run also installs the machines). `Deploy` does the work. |
 | `start_at` | `first`, or a stage | `first` | The stage the run starts at. `first` is the first stage that applies to the infrastructure file. |
 | `stop_after` | a stage | `cluster-deployment` | The last stage of the run. The default stops when the cluster is deployed. |
 | `ztp_from` | `Resolve`, `none`, or a step of zero touch provisioning | `Resolve` | `Resolve` installs from the first step. `none` continues where a stopped run ended. |
@@ -97,6 +97,26 @@ or was made for another file.
 
 **A failure.** In mode `Deploy` a stage that fails stops the run. In mode `Plan` every stage still runs its plan. To go on after a failure,
 start a new run with `start_at` at the stage that failed.
+
+#### A plan that starts from bare metal
+
+A plan installs nothing. When zero touch provisioning is part of a run in mode `Plan`, the machines do not run the new operating system yet, and
+their Azure Arc machines do not exist or belong to the previous installation. The later stages then leave out only the checks that need the machines:
+
+| Stage | Checked in that plan | Not checked |
+| --- | --- | --- |
+| OS configuration | the infrastructure file; the password of `identity.local_admin.password` can be read | the connection to each machine, its Arc machine, what would change on it, the wipe list |
+| Pre-cluster verification | lists its checks, as in every plan | |
+| Cluster deployment (ARM or Terraform) | every other precondition: the resource group, the providers, the permissions, the names, the secrets, DNS, Active Directory, a leftover failed deployment; with Terraform also `terraform validate` | `ArcMachinesConnected`, `ArcMachineNaming`, `OsConfigurationConverged`, `OsBuildConsistent`; and `SbeValidatedWithSolution` when `deployment.solution_version` is not a full version such as `12.2611.1004.9` |
+| Post-deployment | the infrastructure file | the plan of its steps, which reads the cluster |
+
+The job name says that the machines are left out, and the run page lists each check that was not made with the reason. In the deployment report these
+checks are `Skipped`. A check that is made still fails the plan when it finds an error, so a green plan means that everything that can be checked
+before the installation is in order. It does not mean that the machines were checked.
+
+Nothing is left out in mode `Deploy`, or in a plan that starts after zero touch provisioning. For the full plan, install the machines first
+(`mode` `Deploy`, `start_at` and `stop_after` `ztp`), then start a run in mode `Plan` with `start_at` `os-configuration`. That run also shows the
+wipe list before anything is wiped.
 
 **Terraform, Ansible and PowerShell.** The cluster deployment stage submits Microsoft's ARM template, or runs Terraform when
 `deployment_engine` is `terraform` ([Cluster deployment with Terraform](#cluster-deployment-with-terraform)). Ansible is a choice of the OS configuration: `with_ansible` runs

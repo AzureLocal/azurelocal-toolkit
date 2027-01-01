@@ -16,6 +16,9 @@
                                                       the stage id with - written as _
                       handoff_run_id                  the run that holds the artifact ztp-handoff the OS configuration and the later stages read
                       os_configuration_run_id         the run that holds the artifact os-configuration-report the later stages read
+                      machines_not_installed          true in mode Plan when zero touch provisioning is one of the stages: this run installs nothing,
+                                                      so the later stages leave out the checks that need the installed machines and say which. false
+                                                      in mode Deploy and when the run starts after zero touch provisioning
       -SummaryFile  a Markdown table of the stages (appended), for the run page.
 
     Run IDs. A stage reads the artifact of an earlier stage: the OS configuration, the pre-cluster verification and the cluster deployment read the
@@ -102,6 +105,7 @@ if ($OutputFile) {
     $lines.Add("stop_after=$($plan.StopAfter)")
     foreach ($row in $plan.Rows) { $lines.Add(($row.Id -replace '-', '_') + "_mode=$($row.StageMode)") }
     foreach ($k in $runIds.Keys) { $lines.Add("$k=$($runIds[$k])") }
+    $lines.Add("machines_not_installed=$($plan.MachinesNotInstalled.ToString().ToLowerInvariant())")
     Add-Content -LiteralPath $OutputFile -Value $lines
 }
 
@@ -115,6 +119,10 @@ $summary.Add('')
 $summary.Add('| # | Stage | Runs | Mode of the stage | Why not |')
 $summary.Add('| --- | --- | --- | --- | --- |')
 foreach ($row in $plan.Rows) { $summary.Add("| $($row.Number) | $($row.Name) (``$($row.Id)``) | $(if ($row.Runs) { 'yes' } else { 'no' }) | $($row.StageMode) | $($row.Reason) |") }
+if ($plan.MachinesNotInstalled -and @($plan.Stages).Count -gt 1) {
+    $summary.Add('')
+    $summary.Add('**This plan does not check the installed machines.** Zero touch provisioning is part of the run and a plan installs nothing, so the later stages check what they can without the new operating system. Each one lists what it did not check, and why. After the installation, a run in mode `Plan` with `start_at` `os-configuration` checks everything.')
+}
 if ($sources.Count) {
     $summary.Add('')
     $summary.Add('| File from an earlier stage | Taken from |')

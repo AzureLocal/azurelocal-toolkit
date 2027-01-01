@@ -157,6 +157,20 @@ Describe 'Set-DeploymentRoleAssignments.ps1' {
         }
     }
 
+    Context 'the TerraformState set' {
+        It 'assigns the blob data role on the state account of devops.state, in its own subscription' {
+            $file = New-InfraFile
+            Add-Content -LiteralPath $file -Value (ConvertTo-Yaml ([ordered]@{ devops = @{ state = @{ subscription_id = $global:AzlDraUser; resource_group = 'rg-state'; storage_account = 'stcontosostate01' } } }))
+            $r = Invoke-RoleRun $file @{ RoleSet = 'TerraformState' }
+            $r.ExitCode | Should -Be 0 -Because $r.Text
+            Should -Invoke New-AzRoleAssignment -Times 1 -Exactly -ParameterFilter {
+                $RoleDefinitionName -eq 'Storage Blob Data Contributor' -and $ObjectId -eq $global:AzlDraPrincipal -and
+                $Scope -eq "/subscriptions/$($global:AzlDraUser)/resourceGroups/rg-state/providers/Microsoft.Storage/storageAccounts/stcontosostate01"
+            }
+        }
+        It 'stops when the file does not name the state account' { (Invoke-RoleRun (New-InfraFile) @{ RoleSet = 'TerraformState' }).ExitCode | Should -Be 2 }
+    }
+
     Context 'the ZtpKeyVault set (simplified provisioning only)' {
         BeforeAll {
             function New-ZtpFile([string]$OsInstall) {

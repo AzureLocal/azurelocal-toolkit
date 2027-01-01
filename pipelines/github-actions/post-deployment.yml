@@ -9,6 +9,8 @@
 #
 # Jobs
 #   validate  Read only. Checks the master file against the schema (Test-InfrastructureFile.ps1) before anything reads Azure or the cluster. Always runs.
+#             In a plan of deploy-cluster.yml that also contains zero touch provisioning (machines_not_installed) this is the only job: the plan of the steps reads
+#             the cluster, and there is none yet. The run page says so.
 #   plan      Read only, and always before an apply. The orchestrator with -Mode Plan: every selected step runs with -WhatIf, reads Azure and the cluster and changes
 #             nothing. The reviewer reads this job's summary. The run FAILS (exit code 1 a step failed, 2 bad input or a refusal, 3 stopped after a step with
 #             warnings), and the report is published even then.
@@ -73,6 +75,10 @@ on:
         type: boolean
         required: false
         default: false
+      machines_not_installed:  # set by deploy-cluster.yml only: mode Plan of a run that also installs the machines
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       mode:
@@ -127,7 +133,7 @@ env:
 
 jobs:
   validate:
-    name: 5.1 Check the infrastructure file (read only)
+    name: 5.1 Check the infrastructure file (read only${{ inputs.machines_not_installed && inputs.mode == 'Plan' && '; no plan of the steps, there is no cluster yet' || '' }})
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Reads and checks one file: the toolkit's limit for a read-only check, not a figure from Microsoft.
     timeout-minutes: 15
@@ -147,9 +153,22 @@ jobs:
           ./scripts/common/infrastructure/Test-InfrastructureFile.ps1 -Path $env:AZL_INFRASTRUCTURE_FILE
           exit $LASTEXITCODE
 
+      - name: Say on the run page that the steps were not planned (there is no cluster yet)
+        if: ${{ inputs.machines_not_installed && inputs.mode == 'Plan' }}
+        shell: pwsh
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value @(
+            '## Post-deployment: not planned'
+            ''
+            'The infrastructure file was checked. The plan of the steps was left out: it reads the cluster. Zero touch provisioning is part of this run, and a plan installs and deploys nothing, so that cluster does not exist yet.'
+            'After the cluster deployment, start a run in mode `Plan` with `start_at` and `stop_after` `post-deployment` to see it.'
+          )
+
   plan:
     name: 5.2 Plan the post-deployment (read only)
     needs: validate
+    # Skipped only in a plan of a run that also installs the machines: it reads the cluster, which that run has not deployed. Job 5.1 says so.
+    if: ${{ !(inputs.machines_not_installed && inputs.mode == 'Plan') }}
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Every selected step with -WhatIf reads Azure and the cluster and changes nothing: the toolkit's limit for a read-only check, not a figure from Microsoft.
     timeout-minutes: 60

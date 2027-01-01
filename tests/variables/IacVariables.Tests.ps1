@@ -567,7 +567,7 @@ Describe 'The generator, run on the example file' {
         $jsonText | Should -Not -Match '(?i)"[^"]*password"\s*:' -Because $r.Output
 
         $backend = Get-Content $backendPath -Raw
-        $backend | Should -Match 'key = "azure-local-cluster.tfstate"' -Because $r.Output
+        $backend | Should -Match 'key = "azure-local-cluster-[A-Za-z0-9-]+\.tfstate"' -Because $r.Output
         $backend | Should -Match 'use_azuread_auth = true' -Because $r.Output
 
         $defaultOutput = Join-Path $TestDrive 'cluster-default'

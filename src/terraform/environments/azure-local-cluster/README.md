@@ -86,7 +86,7 @@ Every provider sets `use_oidc = true`. The backend uses Entra ID authentication 
 
 ## State
 
-The state is in the storage account of `devops.state` (`storage_account`, `resource_group`, `container`), as the blob `azure-local-cluster.tfstate`. The account must exist before the first deployment: `src/terraform/backend` creates it. The identity that deploys needs Storage Blob Data Contributor on the container ([Store Terraform state in Azure Storage](https://learn.microsoft.com/azure/developer/terraform/store-state-in-azure-storage)). The state holds the two passwords and the witness key, so give access to nobody else. Mode Plan of the script does not read the state and needs no storage account.
+The state is in the storage account of `devops.state` (`storage_account`, `resource_group`, `container`), as the blob `azure-local-cluster-<cluster.name>.tfstate`, one for each cluster. The account must exist before the first deployment: `src/terraform/backend` creates it. The identity that deploys needs Storage Blob Data Contributor on the container ([Store Terraform state in Azure Storage](https://learn.microsoft.com/azure/developer/terraform/store-state-in-azure-storage)). The state holds the two passwords and the witness key, so give access to nobody else. Mode Plan of the script does not read the state and needs no storage account.
 
 ## Run
 

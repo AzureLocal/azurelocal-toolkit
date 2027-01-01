@@ -6,5 +6,5 @@
 resource_group_name  = "example-resource-group"
 storage_account_name = "examplestorageaccount"
 container_name       = "tfstate"
-key                  = "azure-local-cluster.tfstate"
+key                  = "azure-local-cluster-iic-clus01.tfstate"
 use_azuread_auth     = true

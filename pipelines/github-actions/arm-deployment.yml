@@ -8,7 +8,9 @@
 # Jobs
 #   preconditions   Read-only. Generates the ARM parameters and runs every precondition (the OS configuration converged, Arc
 #                   machines Connected and named after the hosts, Key Vault secrets present, resource providers, permissions,
-#                   names, DNS, Active Directory, no leftover failed deployment). Always runs.
+#                   names, DNS, Active Directory, no leftover failed deployment). Always runs. In a plan of deploy-cluster.yml that also
+#                   contains zero touch provisioning (machines_not_installed), the checks that need the installed machines are left out
+#                   and listed on the run page: the Arc machines, the OS configuration report and the installed build do not exist yet.
 #   validate        Mode Validate. Runs for mode Validate and ValidateAndDeploy. A Validate that already passed with the same
 #                   parameters is not submitted again; one that is running is attached to.
 #   deploy          Mode Deploy (2.5 to 3 hours). Runs for mode ValidateAndDeploy and Deploy, and only after a reviewer of the
@@ -84,6 +86,10 @@ on:
         type: string
         required: false
         default: ''
+      machines_not_installed:  # set by deploy-cluster.yml only: mode Plan of a run that also installs the machines
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       os_configuration_run_id:
@@ -157,7 +163,7 @@ env:
 
 jobs:
   preconditions:
-    name: 4.1 Check the preconditions (read only)
+    name: 4.1 Check the preconditions (read only${{ inputs.machines_not_installed && inputs.mode == 'Plan' && '; without the machines, they are not installed yet' || '' }})
     runs-on: [self-hosted, "${{ vars.AZL_RUNNER_OS }}", "${{ vars.AZL_RUNNER_LABEL }}"]
     # Read-only checks that make no long wait: the toolkit's limit for them, not a figure from Microsoft.
     timeout-minutes: 30
@@ -232,6 +238,17 @@ jobs:
           tenant-id: ${{ vars.ARM_TENANT_ID }}
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
+
+      # Only in a plan of a run that also installs the machines: the checks that need the installed machines are left out through the documented setting
+      # skipPreconditions (deployment.skip_preconditions), and the run page lists each one with the reason. Every other check runs and can fail this job.
+      - name: Leave out the checks that need the installed machines (they are not installed yet)
+        if: ${{ inputs.machines_not_installed && inputs.mode == 'Plan' }}
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineMachinePlan.psm1
+          $settings = "$env:RUNNER_TEMP/arm-settings.json"
+          $null = Write-AzlPipelineMachineCheckSetting -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -SettingsFile $settings -SummaryFile $env:GITHUB_STEP_SUMMARY
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ARM_SETTINGS_FILE=$settings"
 
       - name: Check the preconditions (Invoke-AzureLocalArmDeployment.ps1 -Mode Plan)
         shell: pwsh

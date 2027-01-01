@@ -6,6 +6,8 @@
 #
 # Job 1 `plan` is read only. It publishes the plan report and the wipe list (which disks on which node would be wiped, when
 # os_configuration.clear_storage is true) as an artifact and in the job summary.
+# In a plan of deploy-cluster.yml that also contains zero touch provisioning (machines_not_installed), the machines do not run the new operating system yet:
+# the job then checks the infrastructure file and the local administrator password, opens no session to a machine, and says what it did not check.
 # Job 2 `confirm-storage-wipe` runs only for mode Apply when os_configuration.clear_storage is true in the master file: a second, separate
 # approval (the environment of AZL_ENVIRONMENT_OS_CONFIGURATION_CLEAR_STORAGE) that the reviewer gives after reading the wipe list. While that
 # variable is empty and the plan would wipe, the job storage-wipe-approval-environment-not-set fails instead and Apply does not run. The same two
@@ -71,6 +73,10 @@ on:
         type: boolean
         required: false
         default: false
+      machines_not_installed:  # set by deploy-cluster.yml only: mode Plan of a run that also installs the machines
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       with_ansible:
@@ -127,7 +133,7 @@ env:
 
 jobs:
   plan:
-    name: 2.1 Plan the OS configuration (read only)
+    name: 2.1 Plan the OS configuration (read only${{ inputs.machines_not_installed && inputs.mode == 'Plan' && '; without the machines, they are not installed yet' || '' }})
     runs-on: [self-hosted, "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_OS || vars.AZL_RUNNER_OS }}", "${{ inputs.with_ansible && vars.AZL_ANSIBLE_RUNNER_LABEL || vars.AZL_RUNNER_LABEL }}"]
     outputs:
       clear_storage: ${{ steps.storage.outputs.clear_storage }}
@@ -185,9 +191,21 @@ jobs:
           subscription-id: ${{ vars.ARM_SUBSCRIPTION_ID }}
           enable-AzPSSession: true
 
+      # Only in a plan of a run that also installs the machines. The script has no plan without the nodes, so this step makes the checks it makes before it opens
+      # a session: the infrastructure file and the password. An error in one of them fails the job. The summary step below prints what was not checked.
+      - name: Check the file and the password only (the machines are not installed yet)
+        if: ${{ inputs.machines_not_installed && inputs.mode == 'Plan' }}
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/common/pipeline/AzlPipelineMachinePlan.psm1
+          $check = Write-AzlPipelineOsConfigurationInputCheck -InfrastructureFile $env:AZL_INFRASTRUCTURE_FILE -ReportDirectory "$env:RUNNER_TEMP/osconfig-plan"
+          foreach ($problem in $check.Problems) { Write-Error $problem -ErrorAction Continue }
+          if (-not $check.Passed) { exit 1 }
+          Write-Output 'The file and the password are in order. The machines were not checked: a plan installs nothing, so they do not run the new operating system yet.'
+
       # with_ansible: the role azurelocal_os_configuration starts the same script, so the reports and the artifacts are the same.
       - name: Plan the OS configuration with Ansible (playbooks/02-os-configuration.yml, phase plan)
-        if: ${{ inputs.with_ansible }}
+        if: ${{ inputs.with_ansible && !(inputs.machines_not_installed && inputs.mode == 'Plan') }}
         shell: pwsh
         run: |
           $root = "$env:RUNNER_TEMP/osconfig-ansible-plan"
@@ -203,7 +221,7 @@ jobs:
           exit $code
 
       - name: Plan the OS configuration (Invoke-AzureLocalOsConfiguration.ps1 -Mode Plan)
-        if: ${{ !inputs.with_ansible }}
+        if: ${{ !inputs.with_ansible && !(inputs.machines_not_installed && inputs.mode == 'Plan') }}
         shell: pwsh
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$env:RUNNER_TEMP/osconfig-plan" }
