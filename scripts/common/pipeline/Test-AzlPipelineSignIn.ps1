@@ -93,6 +93,8 @@ while ($true) {
     $expiry = Get-TokenExpiry
     $reads.Add([pscustomobject]@{ At = $now; Minute = [math]::Round(($now - $start).TotalMinutes, 1); Ok = $ok; Detail = $detail; TokenExpires = $expiry })
     Write-Information -MessageData (("{0} UTC  minute {1,6}  read {2}  ({3})  access token expires {4}" -f $now.ToString('HH:mm:ss'), $reads[-1].Minute, $(if ($ok) { 'ok' } else { 'FAILED' }), $detail, $(if ($expiry) { $expiry.ToString('HH:mm:ss') + ' UTC' } else { 'unknown' }))) -InformationAction Continue
+    # With the renewal on, one failed read is the answer: do not keep the runner busy for the rest of the time.
+    if (-not $ok -and $RenewEveryMinutes -gt 0) { break }
     if ([datetime]::UtcNow -ge $deadline) { break }
     Start-Sleep -Seconds ([math]::Min($ReadEverySeconds, [math]::Max(1, [int]($deadline - [datetime]::UtcNow).TotalSeconds)))
 }
@@ -118,5 +120,9 @@ $lines.Add("| Access token expiry times seen | $(if ($expiries.Count) { ($expiri
 if ($SummaryFile) { Add-Content -LiteralPath $SummaryFile -Value $lines }
 $lines | ForEach-Object { Write-Information -MessageData $_ -InformationAction Continue }
 
-if ($failed.Count -gt 0 -and $RenewEveryMinutes -gt 0) { exit 1 }
+# A run that was long enough for a renewal and made none proves nothing: the reads succeed for an hour on the first sign-in alone.
+$renewed = @($renewals | Where-Object Status -EQ 'Renewed').Count
+$notRenewed = $RenewEveryMinutes -gt 0 -and $Minutes -gt $RenewEveryMinutes -and $renewed -eq 0
+if ($notRenewed) { Write-Information -MessageData "FAILED: the renewal was on and the sign-in was never renewed." -InformationAction Continue }
+if ($RenewEveryMinutes -gt 0 -and ($failed.Count -gt 0 -or $notRenewed)) { exit 1 }
 exit 0

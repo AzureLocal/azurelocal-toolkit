@@ -94,6 +94,14 @@ Describe 'AzlPipelineSignIn.psm1' {
             $global:AzlSignInCalls[0].Token | Should -Be 'id-token-from-github'
         }
 
+        It 'renews a federated sign-in, which Az.Accounts reports as ClientAssertion' {
+            $env:ACTIONS_ID_TOKEN_REQUEST_URL = 'https://token.example/id'; $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN = 'request-token'
+            $global:AzlSignInType = 'ClientAssertion'
+            Mock -ModuleName AzlPipelineSignIn Get-AzContext {
+                [pscustomobject]@{ Account = [pscustomobject]@{ Type = $global:AzlSignInType; Id = '11111111-1111-1111-1111-111111111111' }; Tenant = [pscustomobject]@{ Id = '22222222-2222-2222-2222-222222222222' }; Subscription = [pscustomobject]@{ Id = '33333333-3333-3333-3333-333333333333' } }
+            }
+            (Update-AzlPipelineSignIn -Force).Status | Should -Be 'Renewed'
+        }
         It 'adds the audience with ? when the endpoint has no query' {
             $env:ACTIONS_ID_TOKEN_REQUEST_URL = 'https://token.example/id'; $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN = 'request-token'
             (Update-AzlPipelineSignIn -Force).Status | Should -Be 'Renewed'

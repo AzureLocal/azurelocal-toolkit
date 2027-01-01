@@ -39,6 +39,7 @@ $script:Audience = 'api://AzureADTokenExchange'
 $script:LastSignIn = [datetime]::MinValue
 $script:Renewals = [System.Collections.Generic.List[object]]::new()
 $script:Timer = $null
+$script:WarnedNotAvailable = $false
 $script:Subscription = $null
 $script:MinimumIntervalMinutes = 30
 $script:SourceIdentifier = 'AzlPipelineSignInRefresh'
@@ -113,7 +114,8 @@ function Update-AzlPipelineSignIn {
     if (-not $source) { return (& $result 'NotAvailable' '' 'No CI/CD platform ID token source in this process.') }
     try {
         $context = Get-AzContext
-        if (-not $context -or -not $context.Account -or [string]$context.Account.Type -ne 'ServicePrincipal') {
+        # A sign-in with a federated token (azure/login, and this renewal) shows as ClientAssertion in Az.Accounts, not as ServicePrincipal.
+        if (-not $context -or -not $context.Account -or [string]$context.Account.Type -notin 'ServicePrincipal', 'ClientAssertion') {
             return (& $result 'NotAvailable' $source 'The Az context is not a service principal, so it is left as it is.')
         }
         $application = [string]$context.Account.Id
@@ -169,12 +171,19 @@ function Start-AzlPipelineSignInRefresh {
     $script:MinimumIntervalMinutes = $IntervalMinutes
     $script:LastSignIn = [datetime]::UtcNow
     $script:Renewals.Clear()
+    $script:WarnedNotAvailable = $false
     try { $context = Get-AzContext; if ($context -and $context.Subscription) { $script:Subscription = [string]$context.Subscription.Id } } catch { $script:Subscription = $null }
     $timer = [System.Timers.Timer]::new($CheckSeconds * 1000)
     $timer.AutoReset = $true
     $module = $ExecutionContext.SessionState.Module
     $null = Register-ObjectEvent -InputObject $timer -EventName Elapsed -SourceIdentifier $script:SourceIdentifier -MessageData $module -Action {
-        try { & $Event.MessageData { Update-AzlPipelineSignIn -MinimumIntervalMinutes $script:MinimumIntervalMinutes | Out-Null } }
+        try {
+            & $Event.MessageData {
+                $due = Update-AzlPipelineSignIn -MinimumIntervalMinutes $script:MinimumIntervalMinutes
+                # Never silent: a renewal that cannot be made is written once, so that a long step does not look renewed when it is not.
+                if ($due.Status -eq 'NotAvailable' -and -not $script:WarnedNotAvailable) { $script:WarnedNotAvailable = $true; Write-AzlPipelineSignInLine "WARNING: the sign-in is NOT renewed: $($due.Message)" }
+            }
+        }
         catch { [Console]::Out.WriteLine("[azure sign-in] WARNING: $($_.Exception.Message)") }
     }
     $timer.Start()
