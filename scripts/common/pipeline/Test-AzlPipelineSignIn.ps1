@@ -30,12 +30,12 @@
     The Markdown file the result is appended to.
 
 .EXAMPLE
-    ./scripts/common/pipeline/Test-AzlPipelineSignIn.ps1 -Minutes 200 -RenewEveryMinutes 30
+    ./scripts/common/pipeline/Test-AzlPipelineSignIn.ps1 -Minutes 200 -RenewEveryMinutes 4
 #>
 [CmdletBinding()]
 param(
     [ValidateRange(1, 1440)][int]$Minutes = 5,
-    [ValidateRange(0, 720)][int]$RenewEveryMinutes = 30,
+    [ValidateRange(0, 720)][int]$RenewEveryMinutes = 4,
     [ValidateRange(5, 3600)][int]$ReadEverySeconds = 60,
     [string]$SummaryFile = ''
 )

@@ -7,8 +7,8 @@
 # 2.5 and 3 hours in one job (https://learn.microsoft.com/azure/azure-local/deploy/deployment-azure-resource-manager-template). The long steps of
 # the deployment workflows renew the sign-in themselves (scripts/common/pipeline/AzlPipelineSignIn.psm1). This workflow shows that it works on
 # your runner, with your identity, before a deployment depends on it:
-#   renew 30 minutes, 200 minutes   the sign-in survives a run longer than three hours
-#   renew 2 minutes, 5 minutes      a quick proof that a renewal works at all (the access token expiry moves forward)
+#   renew 4 minutes, 200 minutes    the sign-in survives a run longer than three hours
+#   renew 2 minutes, 5 minutes      a quick proof that a renewal is made (the log says how long the ID token lasts)
 #   renew off, 200 minutes          when a sign-in that is left alone stops working (a measurement; the run ends green and the summary says when)
 # The runner is busy for the whole time: do not start a long check when a deployment is about to run on the same runner.
 #
@@ -28,8 +28,8 @@ on:
       renew_every_minutes:
         description: 'Renew the sign-in this often (0: do not renew, to measure how long a sign-in lasts)'
         type: choice
-        options: ['30', '2', '0']
-        default: '2'
+        options: ['4', '30', '2', '0']
+        default: '4'
 
 permissions:
   contents: read

@@ -41,7 +41,7 @@ $script:Renewals = [System.Collections.Generic.List[object]]::new()
 $script:Timer = $null
 $script:WarnedNotAvailable = $false
 $script:Subscription = $null
-$script:MinimumIntervalMinutes = 30
+$script:MinimumIntervalMinutes = 4
 $script:SourceIdentifier = 'AzlPipelineSignInRefresh'
 
 function Write-AzlPipelineSignInLine {
@@ -99,14 +99,15 @@ function Update-AzlPipelineSignIn {
         service principal context) or Failed (with the message; the current sign-in is left as it is).
 
     .PARAMETER MinimumIntervalMinutes
-        Do nothing when this process signed in less than this many minutes ago. Default 30: an access token lasts about 60 minutes.
+        Do nothing when this process signed in less than this many minutes ago. Default 4: Az asks for the next access token at a time of its own,
+        with the ID token it was given last, and a platform ID token lasts only minutes.
 
     .PARAMETER Force
         Sign in again now.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes only the Azure sign-in and a timer of this process; it changes no system.')]
     [CmdletBinding()]
-    param([ValidateRange(0, 1440)][int]$MinimumIntervalMinutes = 30, [switch]$Force)
+    param([ValidateRange(0, 1440)][int]$MinimumIntervalMinutes = 4, [switch]$Force)
     $now = [datetime]::UtcNow
     $result = { param($status, $platform, $message) [pscustomobject]@{ Status = $status; Platform = $platform; Message = $message; At = $now } }
     if (-not $Force -and ($now - $script:LastSignIn).TotalMinutes -lt $MinimumIntervalMinutes) { return (& $result 'NotDue' '' '') }
@@ -128,7 +129,18 @@ function Update-AzlPipelineSignIn {
         Connect-AzAccount @connect | Out-Null
         $script:LastSignIn = $now
         $script:Renewals.Add([pscustomobject]@{ At = $now; Status = 'Renewed' })
-        Write-AzlPipelineSignInLine "renewed on $source (number $(@($script:Renewals | Where-Object Status -EQ 'Renewed').Count) in this step)."
+        # The life of the ID token (never the token) goes to the log: the interval has to stay inside it.
+        $life = ''
+        try {
+            $part = @($idToken.Split('.'))
+            if ($part.Count -eq 3) {
+                $body = $part[1].Replace('-', '+').Replace('_', '/')
+                $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($body.PadRight($body.Length + (4 - $body.Length % 4) % 4, '='))) | ConvertFrom-Json
+                $life = " The ID token lasts $([math]::Round(($claims.exp - $claims.iat) / 60)) minutes."
+            }
+        }
+        catch { $life = '' }
+        Write-AzlPipelineSignInLine "renewed on $source (number $(@($script:Renewals | Where-Object Status -EQ 'Renewed').Count) in this step).$life"
         return (& $result 'Renewed' $source '')
     }
     catch {
@@ -150,7 +162,7 @@ function Start-AzlPipelineSignInRefresh {
         the last sign-in. Where no platform ID token source is found it says so and does nothing, so the same step works at a jump server.
 
     .PARAMETER IntervalMinutes
-        Minutes between two sign-ins. Default 30.
+        Minutes between two sign-ins. Default 4, which is inside the life of a platform ID token.
 
     .PARAMETER CheckSeconds
         How often the timer looks whether a sign-in is due. Default 60.
@@ -161,7 +173,7 @@ function Start-AzlPipelineSignInRefresh {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Changes only the Azure sign-in and a timer of this process; it changes no system.')]
     [CmdletBinding()]
     [OutputType([bool])]
-    param([ValidateRange(1, 1440)][int]$IntervalMinutes = 30, [ValidateRange(1, 3600)][int]$CheckSeconds = 60)
+    param([ValidateRange(1, 1440)][int]$IntervalMinutes = 4, [ValidateRange(1, 3600)][int]$CheckSeconds = 60)
     Stop-AzlPipelineSignInRefresh -Quiet
     $source = Get-AzlPipelineIdTokenSource
     if (-not $source) {

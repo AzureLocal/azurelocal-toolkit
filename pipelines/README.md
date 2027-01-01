@@ -146,7 +146,7 @@ Enterprise ([Deployments and environments](https://docs.github.com/en/actions/re
 
 **The Azure sign-in in a long job.** The access token of an OIDC sign-in lasts about one hour, and the cluster deployment waits 2.5 to 3 hours
 in one job. The long steps (zero touch provisioning install, OS configuration Apply, ARM Validate and Deploy, the Terraform deployment, post-deployment Apply) import
-`scripts/common/pipeline/AzlPipelineSignIn.psm1`, which asks the platform for a new ID token and signs in again every 30 minutes while the step
+`scripts/common/pipeline/AzlPipelineSignIn.psm1`, which asks the platform for a new ID token and signs in again every 4 minutes while the step
 runs. `sign-in-check.yml` ("Azure sign-in check (read only)") measures it on your runner without deploying anything: it signs in, reads the
 subscription once a minute for the time you choose and writes each renewal and each read to the run page. Run it once with 200 minutes before
 the first deployment of a repository. The GitLab and Azure DevOps parts of the module are written from the platform documentation and have not
