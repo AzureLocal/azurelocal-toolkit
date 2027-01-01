@@ -78,7 +78,7 @@ Describe 'The run settings that replace the literals of the run' {
         $s.reportDirectoryPrefix | Should -Be 'azl-arm'
         $s.verificationLdapTimeoutSeconds | Should -Be 20
         $s.verificationEndpointTimeoutSeconds | Should -Be 5
-        $s.verificationRemoteCallSeconds | Should -Be 180
+        $s.verificationRemoteCallSeconds | Should -Be 900
         $s.verificationSessionOpenSeconds | Should -Be 20
         $s.verificationSessionOperationSeconds | Should -Be 60
         $s.verificationPortTimeoutSeconds | Should -Be 3

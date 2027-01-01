@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Pre-cluster verification: a call to a node may take 900 seconds, not 180. The Environment Checker network validator needs longer than 180, so RD-005 was abandoned and blocked the run.
 - Node sessions from a pipeline runner: a local account name with no domain part is used as `.\name`. A runner that is not domain joined and runs as the SYSTEM account was refused the bare name over Negotiate (error 0x8009030d), which stopped the last stage of zero touch provisioning.
 - `Set-DeploymentRoleAssignments.ps1` has a new role set, `ZtpKeyVaultGroup`: Contributor on the resource group of the ZTP password vault. The ZTP template runs a nested deployment there, and a pipeline identity with roles on the vault alone is refused at submission.
 - Pipeline sign-in renewal: it never ran. A sign-in with a federated token shows as `ClientAssertion` in Az.Accounts, and the renewal accepted only `ServicePrincipal`, so a step failed when the first ID token ran out, after about 45 minutes. Both are accepted, the sign-in is renewed every 4 minutes instead of every 30 (a platform ID token lasts only minutes), a renewal that can't be made is now written to the log, and `Test-AzlPipelineSignIn.ps1` fails when a run that was long enough for a renewal made none.
