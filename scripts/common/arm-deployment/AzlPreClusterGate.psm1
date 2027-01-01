@@ -201,7 +201,7 @@ function Test-AzlPclGateResult {
     # The verdict is not taken on trust: the checks inside the report must agree with it.
     if (-not $checks.Count) { return (& $make $false "The result in $Directory says Pass but lists no check." $report) }
     if ($blocking.Count) { return (& $make $false "The result in $Directory says Pass but lists Failed or blocking check(s): $(& $ids $blocking)." $report) }
-    $loose = @($checks | Where-Object { [string](& $get $_ 'status') -eq 'Skipped' -and (& $get $_ 'accepted') -ne $true })
+    $loose = @($checks | Where-Object { [string](& $get $_ 'status') -eq 'Skipped' -and (& $get $_ 'accepted') -ne $true -and (& $get $_ 'nonBlocking') -ne $true })
     if ($loose.Count) { return (& $make $false "The result in $Directory says Pass but lists Skipped check(s) that were not accepted with -AcceptSkipped: $(& $ids $loose)." $report) }
     $unknown = @($checks | Where-Object { [string](& $get $_ 'status') -notin 'Passed', 'Warning', 'NotApplicable', 'Fixed', 'Skipped' })
     if ($unknown.Count) { return (& $make $false "The result in $Directory lists check(s) with an unknown status: $(& $ids $unknown)." $report) }

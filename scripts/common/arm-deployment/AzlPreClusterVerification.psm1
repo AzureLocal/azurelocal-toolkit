@@ -901,6 +901,7 @@ function Invoke-AzlPclCheckSet {
             $final = [pscustomobject]@{
                 Id = $def.Id; Category = $def.Category; Title = $def.Title; Source = $def.Source; Status = [string]$r.Status; Node = [string]$r.Node
                 Message = (Hide-AzlPclSecret $message); Remedy = (Hide-AzlPclSecret ([string]$r.Remedy)); Blocking = [bool]$blocking; Accepted = [bool]$isAccepted
+                NonBlocking = [bool](($r.Status -eq 'Skipped') -and -not $blocking -and -not $isAccepted)
                 Details = @($r.Details | ForEach-Object { Hide-AzlPclSecret ([string]$_) })
             }
             $all.Add($final)
@@ -1089,7 +1090,7 @@ function Invoke-AzlPreClusterVerification {
             switchPortChecklist = @($checklist)
             modules = @($extension.Modules | ForEach-Object { [ordered]@{ name = $_.Name; checks = $_.Checks; error = $_.Error } })
             categories = [ordered]@{}
-            checks = @($results | ForEach-Object { [ordered]@{ checkId = $_.Id; category = $_.Category; title = $_.Title; status = $_.Status; node = $_.Node; message = $_.Message; remedy = $_.Remedy; source = $_.Source; blocking = $_.Blocking; accepted = $_.Accepted; details = @($_.Details) } })
+            checks = @($results | ForEach-Object { [ordered]@{ checkId = $_.Id; category = $_.Category; title = $_.Title; status = $_.Status; node = $_.Node; message = $_.Message; remedy = $_.Remedy; source = $_.Source; blocking = $_.Blocking; nonBlocking = $_.NonBlocking; accepted = $_.Accepted; details = @($_.Details) } })
         }
         foreach ($cat in $script:CategoryNames) {
             $inCat = @($results | Where-Object { $_.Category -eq $cat })

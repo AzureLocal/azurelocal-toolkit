@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Pre-cluster verification: the deployment run no longer refuses a Pass because a non-blocking check was Skipped. The checks and the reader of their report disagreed, for example for AZ-009 with a pipeline identity that has no Microsoft Graph permission.
 - Pre-cluster verification: a call to a node may take 1800 seconds, not 180. The Environment Checker network validator can take about 15 minutes, so RD-005 was abandoned and blocked the run.
 - Node sessions from a pipeline runner: a local account name with no domain part is used as `.\name`. A runner that is not domain joined and runs as the SYSTEM account was refused the bare name over Negotiate (error 0x8009030d), which stopped the last stage of zero touch provisioning.
 - `Set-DeploymentRoleAssignments.ps1` has a new role set, `ZtpKeyVaultGroup`: Contributor on the resource group of the ZTP password vault. The ZTP template runs a nested deployment there, and a pipeline identity with roles on the vault alone is refused at submission.

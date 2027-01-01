@@ -556,6 +556,8 @@ Describe 'The result contract with the ARM run' {
         (Test-AzlPclGateResult -InfrastructureFile $script:Run.InfraFile -Directory $blocking -Now $script:Now).Passed | Should -BeFalse
         $skip = & $script:Tamper { param($j) $j.checks[1].status = 'Skipped'; $j.checks[1].accepted = $false }
         (Test-AzlPclGateResult -InfrastructureFile $script:Run.InfraFile -Directory $skip -Now $script:Now).Reason | Should -Match 'not accepted'
+        $soft = & $script:Tamper { param($j) $j.checks[1].status = 'Skipped'; $j.checks[1].accepted = $false; $j.checks[1].nonBlocking = $true }
+        (Test-AzlPclGateResult -InfrastructureFile $script:Run.InfraFile -Directory $soft -Now $script:Now).Passed | Should -BeTrue
         $cats = & $script:Tamper { param($j) $j.categories.Remove('storage') }
         (Test-AzlPclGateResult -InfrastructureFile $script:Run.InfraFile -Directory $cats -Now $script:Now).Reason | Should -Match 'storage'
         $noRun = & $script:Tamper { param($j) $j.Remove('runId') }

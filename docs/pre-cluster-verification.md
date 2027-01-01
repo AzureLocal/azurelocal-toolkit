@@ -119,7 +119,7 @@ cannot be written the run ends with exit code 1 and no `report.json`. No secret 
 ### What the ARM run does with it
 
 The precondition `PreClusterVerification` of Mode Validate and Deploy **fails** unless the latest `report.json` in the report directory
-(a) was made by `-Mode Verify`, (b) covers all six categories (no `-Category`), (c) has the verdict `Pass`, **and its own checks agree**: some checks, all six categories, no Failed or blocking check, no Skipped check
+(a) was made by `-Mode Verify`, (b) covers all six categories (no `-Category`), (c) has the verdict `Pass`, **and its own checks agree**: some checks, all six categories, no Failed or blocking check, no Skipped check (unless the check itself marks that skip as non-blocking)
 that was not accepted, `summary.md` next to it, (d) has the `fileHash` of the infrastructure file as it is now **and as it was when the ARM run parsed it**, and (e) is not older than the ARM run allows
 (`deployment.pre_cluster_verification_max_age_hours`, enforced by the ARM run itself from `completedUtc`) and has not expired (`expiresUtc`, at most 168 hours after `completedUtc`; a result dated in the future is refused).
 The failure names the reason (with the ids of the blocking checks) and the exact command, which is never cut. Checks that stayed Skipped with `-AcceptSkipped` are shown in the evidence, the ARM report and its summary.
