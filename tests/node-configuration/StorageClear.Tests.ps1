@@ -65,7 +65,7 @@ function Get-VirtualDisk {
 function Update-StorageProviderCache { [CmdletBinding()] param() Note 'Update-StorageProviderCache' }
 function Set-StoragePool { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject, $IsReadOnly) process { Note ('Set-StoragePool ' + $InputObject.FriendlyName) } }
 function Remove-VirtualDisk { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject, $Confirm) process { Note ('Remove-VirtualDisk ' + $InputObject.FriendlyName) } }
-function Remove-StoragePool { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject, $Confirm) process { Note ('Remove-StoragePool ' + $InputObject.FriendlyName) } }
+function Remove-StoragePool { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject, $Confirm) process { Note ('Remove-StoragePool ' + $InputObject.FriendlyName); if ($sc.poolRefuses) { Write-Error 'Not enough of the disks of this pool are present (read-only).' } } }
 function Reset-PhysicalDisk { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$InputObject) process { Note ('Reset-PhysicalDisk ' + $InputObject.SerialNumber) } }
 function Set-Disk { [CmdletBinding()] param($Number, $IsOffline, $IsReadOnly) Note ('Set-Disk ' + $Number) }
 function Clear-Disk { [CmdletBinding()] param($Number, [switch]$RemoveData, [switch]$RemoveOEM, $Confirm) Note ('Clear-Disk ' + $Number) }
@@ -87,7 +87,7 @@ function Clear-Disk { [CmdletBinding()] param($Number, [switch]$RemoveData, [swi
     # -Pools adds an old pool with two disks and a virtual disk, and a second pool that holds a disk nobody approved (an S2D pool is deployed-cluster evidence).
     function New-Scenario([hashtable]$With = @{}, [switch]$Pools) {
         $s = [ordered]@{
-            registry = $false; registryName = ''; serviceStatus = ''; csv = $false; csvFiles = @()
+            registry = $false; registryName = ''; serviceStatus = ''; csv = $false; csvFiles = @(); poolRefuses = $false
             disks  = @((New-D 0 'BOOT-0' 'SATA' 'GPT' $true), (New-D 3 'SN-3'), (New-D 4 'SN-4'), (New-D 5 'SN-5' 'SAS'), (New-D 6 'SN-SAN' 'Fibre Channel'), (New-D 7 'SN-USB' 'USB'))
             pools  = @([ordered]@{ FriendlyName = 'Primordial'; IsPrimordial = $true; IsClustered = $false })
             pdisks = @((New-PD 'SN-3' 'Primordial'))
@@ -202,6 +202,13 @@ Describe 'storage-clear on the node: only what the action names, and never a SAN
         @($script:Run.Calls) | Should -Contain 'Reset-PhysicalDisk SN-P1'
         @($script:Run.Calls) | Should -Contain 'Reset-PhysicalDisk SN-P2'
         @($script:Run.Calls) | Should -Not -Contain 'Reset-PhysicalDisk SN-P3'
+    }
+    It 'a pool that refuses to be removed (only this node''s share of its disks is here) does not stop the wipe: its disks are reset and the detail names it' {
+        $run = Invoke-Clear (New-Scenario @{ poolRefuses = $true } -Pools) @('SN-3', 'SN-4', 'SN-P1', 'SN-P2') $true
+        $run.Result.results[0].status | Should -Be 'changed'
+        $run.Result.results[0].detail | Should -Match 'refused to be removed.*OldPool \(Not enough'
+        foreach ($c in 'Reset-PhysicalDisk SN-P1', 'Reset-PhysicalDisk SN-P2', 'Clear-Disk 3', 'Clear-Disk 4') { @($run.Calls) | Should -Contain $c }
+        foreach ($c in 'Clear-Disk 5', 'Reset-PhysicalDisk SN-P3') { @($run.Calls) | Should -Not -Contain $c }
     }
     It 'does not touch a primordial pool' {
         @($script:Run.Calls | Where-Object { $_ -like '*Primordial*' }) | Should -BeNullOrEmpty

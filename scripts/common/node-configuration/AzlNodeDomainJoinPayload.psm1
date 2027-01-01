@@ -316,7 +316,9 @@ function ConvertTo-DjError($ex) {
             next = 'Check that the node''s DNS servers are the domain controllers (identity.active_directory.domain_controllers, rule AZL-052), that the node reaches them on the management network, and that domain_fqdn is right.' }
         @{ code = 2224; label = 'account exists'; pattern = 'account already exists'; meaning = 'A computer object with this name already exists in the domain (possibly in another OU).'
             next = 'Delete the computer object, or move it into the OU from the file, in Active Directory; or set identity.active_directory.join_options.allow_ou_move after a first join. Then run again.' }
-        @{ code = 5; label = 'access denied'; pattern = 'access is denied'; meaning = 'The join account is not allowed to create the computer object in the OU.'
+        @{ code = 2732; label = 'account reuse blocked'; pattern = 're-using the account was blocked'; meaning = 'A computer object with this name exists and another account created it, so Windows does not let the join account reuse it.'
+            next = 'If no machine uses the object, delete it in Active Directory and let the join account create it (Set-ADConfiguration.ps1, or the join itself). Then run again.' }
+        @{ code = 5; label = 'access denied'; pattern = 'access is denied'; meaning = 'The join account is not allowed to create the computer object in the OU, or to reuse the one that is there (another account created it).'
             next = 'Delegate to the join account on the OU: create and delete computer objects, reset password, write dNSHostName and servicePrincipalName (docs: Joining the domain).' }
         @{ code = 53; label = 'network path not found'; pattern = 'network path was not found'; meaning = 'The node could not reach a domain controller over the network.'
             next = 'Check routing and firewalls between the node and the domain controllers (TCP 135, 389, 445 and the dynamic RPC range) and the DNS servers of the management port.' }

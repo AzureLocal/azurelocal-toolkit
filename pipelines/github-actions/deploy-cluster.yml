@@ -81,6 +81,10 @@ on:
         description: 'OS configuration: approve the one-time WinRM bootstrap for this run (os_configuration.remoting.bootstrap_transport arc, smb or auto)'
         type: boolean
         default: false
+      confirm_wipe_deployed_cluster:
+        description: 'OS configuration: wipe also disks that hold the storage pool of an earlier cluster (one run; only when os_configuration.clear_storage is true)'
+        type: boolean
+        default: false
       resume:
         description: 'Cluster deployment: resubmit a deployment that failed (after you read the failing step)'
         type: boolean
@@ -172,6 +176,7 @@ jobs:
       with_ansible: ${{ inputs.with_ansible }}
       mode: ${{ needs.plan.outputs.os_configuration_mode }}
       approved_bootstrap: ${{ inputs.approved_bootstrap }}
+      confirm_wipe_deployed_cluster: ${{ inputs.confirm_wipe_deployed_cluster }}
       handoff_run_id: ${{ needs.plan.outputs.handoff_run_id }}
       machines_not_installed: ${{ needs.plan.outputs.machines_not_installed == 'true' }}
     secrets: inherit

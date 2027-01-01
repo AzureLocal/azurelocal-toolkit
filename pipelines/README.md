@@ -80,6 +80,7 @@ The choices of a run, all with a default:
 | `deployment_engine` | `arm`, `terraform` | `arm` | What deploys the cluster in stage 4: Microsoft's ARM template, or Terraform with the same checks and values ([below](#cluster-deployment-with-terraform)). |
 | `with_ansible` | on, off | off | On: the OS configuration runs through the Ansible playbook, on the Ansible runner (below). Off: the same script runs on the general runner. |
 | `approved_bootstrap` | on, off | off | Approves the one-time WinRM bootstrap of the OS configuration for this run. |
+| `confirm_wipe_deployed_cluster` | on, off | off | Lets the storage wipe of the OS configuration touch disks that hold the storage pool of an earlier cluster, for this run. It has an effect only when `os_configuration.clear_storage` is true. Nodes that were installed again can still hold that pool. |
 | `resume`, `acknowledge_known_issues` | | off, empty | For a new run after a cluster deployment that failed. |
 
 So "only zero touch provisioning" is `start_at` `ztp` and `stop_after` `ztp`; "the operating system is already installed" is `start_at`

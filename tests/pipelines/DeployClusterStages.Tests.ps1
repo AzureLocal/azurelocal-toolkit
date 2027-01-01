@@ -392,6 +392,22 @@ Describe 'The OS configuration through Ansible (input with_ansible)' {
     }
 }
 
+Describe 'The confirmation to wipe the disks of an earlier cluster (input confirm_wipe_deployed_cluster)' {
+    BeforeAll { $script:Os = Get-Workflow 'os-configuration.yml'; $script:One = Get-Workflow 'deploy-cluster.yml' }
+    It 'is off by default, and the one-run workflow passes its own choice on' {
+        $i = (Get-On $script:One)['workflow_dispatch']['inputs']['confirm_wipe_deployed_cluster']
+        $i['type'] | Should -Be 'boolean'
+        $i['default'] | Should -BeFalse
+        [string]$script:One['jobs']['os-configuration']['with']['confirm_wipe_deployed_cluster'] | Should -Be '${{ inputs.confirm_wipe_deployed_cluster }}'
+    }
+    It 'job <_> gives it to the script: the plan lists the disks the apply may wipe' -ForEach 'plan', 'apply' {
+        $step = @($script:Os['jobs'][$_]['steps'] | Where-Object { [string]$_['run'] -match '& \$env:OSCONFIG_SCRIPT' })
+        $step.Count | Should -Be 1
+        [string]$step[0]['env']['CONFIRM_WIPE_DEPLOYED_CLUSTER'] | Should -Be '${{ inputs.confirm_wipe_deployed_cluster }}'
+        [string]$step[0]['run'] | Should -Match 'if \(\$env:CONFIRM_WIPE_DEPLOYED_CLUSTER -eq ''true''\) \{ \$p\.ConfirmWipeDeployedCluster = \$true \}'
+    }
+}
+
 Describe 'A plan that also contains zero touch provisioning: no check needs the machines, which are not installed yet' {
     BeforeDiscovery {
         # the files that take machines_not_installed, the jobs that must read it and the jobs of deploy-cluster.yml that pass it

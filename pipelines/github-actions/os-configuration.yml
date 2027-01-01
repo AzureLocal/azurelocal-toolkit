@@ -223,9 +223,13 @@ jobs:
       - name: Plan the OS configuration (Invoke-AzureLocalOsConfiguration.ps1 -Mode Plan)
         if: ${{ !inputs.with_ansible && !(inputs.machines_not_installed && inputs.mode == 'Plan') }}
         shell: pwsh
+        env:
+          CONFIRM_WIPE_DEPLOYED_CLUSTER: ${{ inputs.confirm_wipe_deployed_cluster }}
         run: |
           $p = @{ InfrastructureFile = $env:AZL_INFRASTRUCTURE_FILE; Mode = 'Plan'; ReportDirectory = "$env:RUNNER_TEMP/osconfig-plan" }
           if ($env:HANDOFF_PATH -and (Test-Path -LiteralPath $env:HANDOFF_PATH)) { $p.HandoffPath = $env:HANDOFF_PATH }
+          # The plan gets the same confirmation as the Apply: without it the disks of such a node are not on the wipe list, and the Apply refuses disks that are not on it.
+          if ($env:CONFIRM_WIPE_DEPLOYED_CLUSTER -eq 'true') { $p.ConfirmWipeDeployedCluster = $true }
           & $env:OSCONFIG_SCRIPT @p
           exit $LASTEXITCODE
 

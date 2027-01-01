@@ -64,7 +64,8 @@
 .PARAMETER Method
     Auto (default; worked out per node), Ztp or Iso for every node.
 .PARAMETER Credential
-    The nodes' local administrator for WinRM. Default: identity.local_admin from the master file, its password read from the Key Vault.
+    The nodes' local administrator for WinRM. Default: identity.local_admin from the master file, its password read from the Key Vault. A node from zero touch provisioning
+    that refuses that account (the LocalAdmin step has not created it yet) is reached with provisioning.simplified.admin for this run; a credential given here is never replaced.
 .PARAMETER NodeAddress
     Node name -> the address to open the WinRM session to first, for a node that still holds the installer's address.
 .PARAMETER ClearStorage

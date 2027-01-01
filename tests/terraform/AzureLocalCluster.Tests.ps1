@@ -57,6 +57,10 @@ Describe 'azure-local-cluster root: files and rules' {
         $script:Main | Should -Match '(?s)module\s+"[^"]+"\s*\{[^}]*\bsource\s*=\s*"Azure/avm-res-azurestackhci-logicalnetwork/azurerm"[^}]*\bversion\s*=\s*"2\.0\.0"'
     }
 
+    It 'registers no resource provider on its own: the checks before the apply require the ones Azure Local needs' {
+        $script:Providers | Should -Match '(?m)^\s*resource_provider_registrations\s*=\s*"none"'
+    }
+
     It 'pins azuread only in providers.tf' {
         $script:Providers | Should -Match '(?s)\bazuread\s*=\s*\{[^}]*\bversion\s*=\s*"~> 2\.50\.0"'
         foreach ($file in $script:TfFiles | Where-Object Name -NE 'providers.tf') {

@@ -649,7 +649,37 @@ Describe 'AZ-019 no zombie role assignments' {
         $r.Message | Should -Match '55555555'
         $r.Remedy | Should -Match 'Remove-AzRoleAssignment'
     }
+    It 'warns, and does not block, when the signed-in identity cannot read the directory: then every principal looks deleted' {
+        $unknown = { param($Scope) , @([pscustomobject]@{ Role = 'Contributor'; PrincipalId = '55555555-0000-0000-0000-000000000005'; PrincipalType = 'Unknown'; DisplayName = ''; Scope = $Scope }) }
+        $r = (Invoke-AzCheck 'AZ-019' (New-AzContext -Override @{ ListRoleAssignments = $unknown; TestDirectoryRead = { $false } }))[0]
+        $r.Status | Should -Be 'Warning'
+        $r.Message | Should -Match 'cannot read Microsoft Entra ID'
+        (Invoke-AzCheck 'AZ-019' (New-AzContext -Override @{ ListRoleAssignments = $unknown; TestDirectoryRead = { $true } }))[0].Status | Should -Be 'Failed'
+    }
     It 'is Skipped without the adapter member' { (Invoke-AzCheck 'AZ-019' (New-AzContext -Override @{ ListRoleAssignments = $null }))[0].Status | Should -Be 'Skipped' }
+}
+
+Describe 'The object id of a pipeline identity (no Microsoft Graph permission)' {
+    BeforeAll {
+        function New-FakeJwt([string]$Json) { 'h.' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Json)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + '.s' }
+        $script:Oid = '66666666-0000-0000-0000-000000000006'
+    }
+    BeforeEach {
+        Mock -ModuleName AzlVerification.Azure Get-AzContext { [pscustomobject]@{ Account = [pscustomobject]@{ Id = '77777777-0000-0000-0000-000000000007'; Type = 'ServicePrincipal' } } }
+        Mock -ModuleName AzlVerification.Azure Get-AzADServicePrincipal { throw 'Insufficient privileges to complete the operation.' }
+    }
+    It 'comes from its own access token (<Kind>), and the directory is not asked' -ForEach @(@{ Kind = 'secure string' }, @{ Kind = 'plain text' }) {
+        $jwt = New-FakeJwt "{`"oid`":`"$script:Oid`",`"note`":`"a?b>c~`"}"
+        $token = if ($Kind -eq 'plain text') { $jwt } else { ConvertTo-SecureString $jwt -AsPlainText -Force }
+        Mock -ModuleName AzlVerification.Azure Get-AzAccessToken { [pscustomobject]@{ Token = $token } }.GetNewClosure()
+        & (Get-Module AzlVerification.Azure) { Get-AzlVerifyCallerObjectId } | Should -Be $script:Oid
+        Should -Invoke -ModuleName AzlVerification.Azure Get-AzADServicePrincipal -Times 0
+    }
+    It 'comes from the directory when the token cannot be read' {
+        Mock -ModuleName AzlVerification.Azure Get-AzAccessToken { [pscustomobject]@{ Token = 'opaque' } }
+        Mock -ModuleName AzlVerification.Azure Get-AzADServicePrincipal { [pscustomobject]@{ Id = '88888888-0000-0000-0000-000000000008' } }
+        & (Get-Module AzlVerification.Azure) { Get-AzlVerifyCallerObjectId } | Should -Be '88888888-0000-0000-0000-000000000008'
+    }
 }
 
 Describe 'AZ-020 no leftover Device Management Role assignment' {

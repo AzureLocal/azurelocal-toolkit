@@ -380,6 +380,55 @@ Export-ModuleMember -Function Get-AzlVerificationCheckDefinition
     }
 }
 
+Describe 'TrustedHosts of the machine that runs the verification' {
+    BeforeAll {
+        $script:TrustMod = @'
+function Get-AzlVerificationCheckDefinition {
+    @( @{ Id = 'TH-001'; Category = 'nodes'; Title = 'what TrustedHosts is during the checks'; Source = 'x'; Run = { param($Context) @{ Status = 'Passed'; Message = "trusted: $(& $Context.Adapters['TrustedHostsStore'].Get)" } } } )
+}
+Export-ModuleMember -Function Get-AzlVerificationCheckDefinition
+'@
+        # A TrustedHosts store that is a variable: the real one is never touched.
+        function New-PclTrustStore([string]$Initial, [switch]$Refuse) {
+            $state = @{ Value = $Initial; Writes = [System.Collections.Generic.List[string]]::new() }
+            [pscustomobject]@{
+                Supported = $true; State = $state
+                Get       = { $state.Value }.GetNewClosure()
+                Set       = { param($Value) if ($Refuse) { throw 'Access is denied.' }; $state.Value = $Value; $state.Writes.Add($Value) }.GetNewClosure()
+            }
+        }
+        function Invoke-TrustRun($Store, [string]$Class) {
+            $infra = Get-PclInfra
+            if (-not $infra.Contains('scenario')) { $infra['scenario'] = [ordered]@{} }
+            $infra['scenario']['environment_class'] = $Class
+            Invoke-PclRun -Infra $infra -ExtensionFolder (New-PclModuleFolder -Files @{ 'AzlVerification.Trust.psm1' = $script:TrustMod }) -Override @{ TrustedHostsStore = $Store } 3>$null
+        }
+    }
+    It 'names the nodes while the checks run, and puts the old value back' {
+        $store = New-PclTrustStore 'keep.example.invalid'
+        $r = Invoke-TrustRun $store 'dev'
+        $m = (Get-PclCheck $r 'TH-001').Message
+        $m | Should -Match '^trusted: keep\.example\.invalid,'
+        foreach ($n in & (Get-Module AzlPreClusterVerification) { param($i) Get-AzlRemotingNodeAddress -Infrastructure $i } $r.Infra) { $m | Should -Match ([regex]::Escape($n.Address)) }
+        $store.State.Value | Should -Be 'keep.example.invalid'
+        $store.State.Writes.Count | Should -Be 2
+    }
+    It 'leaves a machine that trusts every host as it is' {
+        $store = New-PclTrustStore '*'
+        $null = Invoke-TrustRun $store 'dev'
+        $store.State.Writes.Count | Should -Be 0
+    }
+    It 'still runs the checks when TrustedHosts cannot be written' {
+        $store = New-PclTrustStore '' -Refuse
+        (Get-PclCheck (Invoke-TrustRun $store 'dev') 'TH-001').Status | Should -Be 'Passed'
+    }
+    It 'is never touched by a run with a fake adapter and no store' {
+        Mock -ModuleName AzlPreClusterVerification Set-AzlTrustedHostsPolicy { }
+        $null = Invoke-PclRun
+        Should -Invoke -ModuleName AzlPreClusterVerification Set-AzlTrustedHostsPolicy -Times 0
+    }
+}
+
 Describe 'The Environment Checker is part of the Azure Local image' {
     BeforeAll {
         $script:RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))

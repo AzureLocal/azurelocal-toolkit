@@ -56,6 +56,7 @@ BeforeAll {
         @{ Argument = 'principal_type'; Pattern = '^ServicePrincipal$'; Reason = 'A managed identity is a service principal in Entra ID.' }
         @{ Argument = 'skip_service_principal_aad_check'; Pattern = '^true$'; Reason = 'The identity is created in the same run and may not have replicated yet; its type is known.' }
         @{ Argument = 'name'; Pattern = '^default$'; Reason = 'A subscription has one Defender for Cloud security contact and its name is always default (Microsoft Learn: Microsoft.Security securityContacts).' }
+        @{ Argument = 'resource_provider_registrations'; Pattern = '^none$'; Reason = 'A setting of the azurerm provider, not of a deployment: the resource providers are registered and checked by the toolkit before the apply, never by Terraform on its own.' }
         @{ Argument = 'use_oidc|use_azuread_auth'; Pattern = '^true$'; Reason = 'Sign-in is by OpenID Connect or the Azure CLI session and Entra ID, never a client secret, an access key or a SAS token (the toolkit forbids a secret).' }
         @{ Argument = 'type'; Pattern = '^Microsoft\.HybridCompute/gateways@\d{4}-\d{2}-\d{2}$'; Reason = 'The Azure resource type and API version of the Arc gateway (Microsoft Learn: Microsoft.HybridCompute gateways); azurerm has no resource for it.' }
         @{ Argument = 'gatewayType'; Pattern = '^Public$'; Reason = 'The one Arc gateway type Microsoft offers.' }

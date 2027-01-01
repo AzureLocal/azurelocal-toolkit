@@ -44,6 +44,10 @@ terraform {
 }
 
 provider "azurerm" {
+  # The checks before the apply require the resource providers Azure Local needs. By default the provider registers a long
+  # list of others in the subscription, and the plan fails when one of them cannot be registered.
+  resource_provider_registrations = "none"
+
   features {
     storage {
       # The witness account is created and read through Azure Resource Manager only, as the ARM template does;

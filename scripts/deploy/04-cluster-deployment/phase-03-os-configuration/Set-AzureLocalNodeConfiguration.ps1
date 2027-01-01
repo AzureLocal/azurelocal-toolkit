@@ -68,7 +68,8 @@
 .PARAMETER Credential
     The nodes' local administrator: for -Transport WinRM, and for copying the SBE package over WinRM (hardware.sbe.delivery winrm_copy) when the other steps go over Arc.
     Without it identity.local_admin from the master file is used, with its password read from the Key Vault (never printed). Run from a host that reaches the nodes'
-    management subnet on TCP 5985 (5986 with -UseSsl).
+    management subnet on TCP 5985 (5986 with -UseSsl). A node from zero touch provisioning
+    that refuses that account (the LocalAdmin step has not created it yet) is reached with provisioning.simplified.admin for this run; a credential given here is never replaced.
 .PARAMETER UseSsl
     WinRM over HTTPS (TCP 5986) with a full certificate check; a node needs a listener with a certificate. The remote management profile (scenario.environment_class) decides which endpoint the OS configuration run uses and passes this switch.
 .PARAMETER Authentication
@@ -332,7 +333,20 @@ else {
     # (also when the address is the operator's override); a machine that is not the node is dropped and the next candidate tried. No candidate proves it: exit 2, nothing changed.
     $verifyIdentity = $true
     if ($Settings -and $Settings.ContainsKey('addressResolution') -and $Settings['addressResolution'] -is [System.Collections.IDictionary] -and $Settings['addressResolution'].Contains('verifyIdentity')) { $verifyIdentity = [bool]$Settings['addressResolution']['verifyIdentity'] }
-    $identityReader = if ($Credential -and $verifyIdentity) { { param([string]$Address, [bool]$UseSsl, $State) Read-AzlNodeIdentity -Transport (New-AzlWinRmTransport -Address @{ $State.Name = $Address } -Credential $State.Credential -UseSsl:$UseSsl -Authentication $State.Authentication) -Node $State.Name } } else { $null }
+    # A node fresh from zero touch provisioning has only provisioning.simplified.admin: identity.local_admin is created by the LocalAdmin step. A node that refuses the account
+    # from the file is asked once with the provisioning account, and keeps it for this run (Read-AzlFirstContactIdentity). -Credential is never replaced.
+    $credentialByNode = @{}; $sourceByNode = @{}
+    $identityReader = if ($Credential -and $verifyIdentity) {
+        {
+            param([string]$Address, [bool]$UseSsl, $State)
+            $read = Read-AzlFirstContactIdentity -Credential $State.Credential -Source $State.Source -Infrastructure $State.Infrastructure -State @{ Name = $State.Name; Address = $Address; UseSsl = $UseSsl; Authentication = $State.Authentication } -Reader {
+                param([pscredential]$Try, $At)
+                Read-AzlNodeIdentity -Transport (New-AzlWinRmTransport -Address @{ $At.Name = $At.Address } -Credential $Try -UseSsl:$At.UseSsl -Authentication $At.Authentication) -Node $At.Name
+            }
+            if ($read.Note) { $State.ByNode[$State.Name] = $read.Credential; $State.SourceByNode[$State.Name] = $read.Source; Write-Warning "$($State.Name): first contact: $($read.Note)" }
+            $read.Identity
+        }
+    } else { $null }
     $identityProblems = [System.Collections.Generic.List[string]]::new()
     $identityRefusedOrWrong = $false # a node that did not answer (restarting?) is not a wrong machine and not a refused credential: exit 1, not 2
     foreach ($s in $specs) {
@@ -342,7 +356,7 @@ else {
         $chosen = [string]$addressByNode[$s.Name]
         $resolution = $resolutionByNode[$s.Name]
         $ordered = @([pscustomobject]@{ Address = $chosen; Source = $(if (@($resolution.Candidates | Where-Object Address -eq $chosen).Count) { @($resolution.Candidates | Where-Object Address -eq $chosen)[0].Source } else { 'remoting' }); Answers = $true; Port = $remoting.Port }) + @($resolution.Candidates | Where-Object { $_.Answers -and $_.Address -ne $chosen })
-        $selection = Select-AzlVerifiedNodeAddress -Resolution ([pscustomobject]@{ Candidates = $ordered }) -Expected (Get-AzlNodeExpectedIdentity -Infrastructure $infra -Node $nodeObject) -IdentityReader $identityReader -ReaderState @{ Name = $s.Name; Credential = $Credential; Authentication = $remoting.Authentication }
+        $selection = Select-AzlVerifiedNodeAddress -Resolution ([pscustomobject]@{ Candidates = $ordered }) -Expected (Get-AzlNodeExpectedIdentity -Infrastructure $infra -Node $nodeObject) -IdentityReader $identityReader -ReaderState @{ Name = $s.Name; Credential = $Credential; Source = $credentialSource; Infrastructure = $infra; ByNode = $credentialByNode; SourceByNode = $sourceByNode; Authentication = $remoting.Authentication }
         foreach ($dropped in @($selection.Dropped)) {
             Write-Warning "$($dropped.Text) ($($dropped.Reason)); dropped, the next candidate is tried."
             Send-AzlGuardEvent -Context $eventContext -Node $s.Name -State 'TransportResolved' -Step '' -Transport 'WinRM' -Evidence "$($dropped.Text) ($($dropped.Reason)); dropped (found by $($dropped.Source))." -Level Warning -Data @{ address = $dropped.Address; dropped = $true }
@@ -357,9 +371,10 @@ else {
         exit $(if ($identityRefusedOrWrong) { 2 } else { 1 })
     }
     foreach ($s in $specs) {
-        $nodeTransports[$s.Name] = New-AzlWinRmTransport -Address @{ $s.Name = $addressByNode[$s.Name] } -Credential $Credential -UseSsl:$remoting.UseSsl -Authentication $remoting.Authentication
+        $nodeCredential = $(if ($credentialByNode.ContainsKey($s.Name)) { $credentialByNode[$s.Name] } else { $Credential })
+        $nodeTransports[$s.Name] = New-AzlWinRmTransport -Address @{ $s.Name = $addressByNode[$s.Name] } -Credential $nodeCredential -UseSsl:$remoting.UseSsl -Authentication $remoting.Authentication
         $agreement = $(if ($resolutionByNode.ContainsKey($s.Name)) { [string]$resolutionByNode[$s.Name].Agreement } else { '' })
-        $why = "PowerShell remoting is the default transport; $($addressByNode[$s.Name]):$($remoting.Port) answers$(if ($bootstrapRecords.ContainsKey($s.Name)) { ' after the one-time bootstrap' }), credential from $credentialSource.$(if ($agreement) { " Address sources: $agreement$(if (-not $resolutionByNode[$s.Name].SourcesAgree) { ' (they disagree)' })." })"
+        $why = "PowerShell remoting is the default transport; $($addressByNode[$s.Name]):$($remoting.Port) answers$(if ($bootstrapRecords.ContainsKey($s.Name)) { ' after the one-time bootstrap' }), credential from $(if ($sourceByNode.ContainsKey($s.Name)) { $sourceByNode[$s.Name] } else { $credentialSource }).$(if ($agreement) { " Address sources: $agreement$(if (-not $resolutionByNode[$s.Name].SourcesAgree) { ' (they disagree)' })." })"
         Send-AzlGuardEvent -Context $eventContext -Node $s.Name -State 'TransportResolved' -Step '' -Transport 'WinRM' -Evidence $why -Data @{ address = $addressByNode[$s.Name]; port = $remoting.Port; authentication = $remoting.Authentication; ssl = $remoting.UseSsl; addressAgreement = $agreement }
     }
 }
